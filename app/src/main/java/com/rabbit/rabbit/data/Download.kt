@@ -18,7 +18,7 @@ data class Download(
     val url: String,
     val title: String?,
     val status: String?, // Pending, Downloading, Paused, Completed, Error
-    val progress: Int = 0,
+    val progress: Float = 0f,
     val filePath: String?, // mapped from file_path
     val engine: String?, // 'aria2' or 'yt-dlp'
     val format: String? = "video",

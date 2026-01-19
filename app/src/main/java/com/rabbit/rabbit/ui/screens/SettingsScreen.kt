@@ -23,10 +23,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rabbit.rabbit.ui.viewmodels.SettingsViewModel
+import java.util.Locale
+import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.widget.Toast
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("UNUSED_VALUE")
 fun SettingsScreen(navController: NavController) {
     val context = LocalContext.current
     val application = context.applicationContext as Application
@@ -100,7 +107,9 @@ fun SettingsScreen(navController: NavController) {
                         onCheckedChange = { viewModel.updateNightOwlEnabled(it) }
                     )
                     if (uiState.nightOwlEnabled) {
+                        @Suppress("UNUSED_VALUE")
                         var showStartPicker by remember { mutableStateOf(false) }
+                        @Suppress("UNUSED_VALUE")
                         var showEndPicker by remember { mutableStateOf(false) }
 
                         if (showStartPicker) {
@@ -114,7 +123,7 @@ fun SettingsScreen(navController: NavController) {
                                 onDismissRequest = { showStartPicker = false },
                                 confirmButton = {
                                     TextButton(onClick = {
-                                        viewModel.updateNightOwlStart(String.format(java.util.Locale.US, "%02d:%02d", state.hour, state.minute))
+                                        viewModel.updateNightOwlStart(String.format(Locale.US, "%02d:%02d", state.hour, state.minute))
                                         showStartPicker = false
                                     }) { Text("OK") }
                                 },
@@ -137,7 +146,7 @@ fun SettingsScreen(navController: NavController) {
                                 onDismissRequest = { showEndPicker = false },
                                 confirmButton = {
                                     TextButton(onClick = {
-                                        viewModel.updateNightOwlEnd(String.format(java.util.Locale.US, "%02d:%02d", state.hour, state.minute))
+                                        viewModel.updateNightOwlEnd(String.format(Locale.US, "%02d:%02d", state.hour, state.minute))
                                         showEndPicker = false
                                     }) { Text("OK") }
                                 },
@@ -155,7 +164,7 @@ fun SettingsScreen(navController: NavController) {
                         ) {
                             OutlinedTextField(
                                 value = uiState.nightOwlStart,
-                                onValueChange = { },
+                                onValueChange = { _ -> },
                                 label = { Text("Start Time") },
                                 modifier = Modifier.weight(1f).clickable { showStartPicker = true },
                                 enabled = false,
@@ -167,7 +176,7 @@ fun SettingsScreen(navController: NavController) {
                             )
                             OutlinedTextField(
                                 value = uiState.nightOwlEnd,
-                                onValueChange = { },
+                                onValueChange = { _ -> },
                                 label = { Text("End Time") },
                                 modifier = Modifier.weight(1f).clickable { showEndPicker = true },
                                 enabled = false,
@@ -260,7 +269,7 @@ fun SettingsScreen(navController: NavController) {
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Text("Clear Partial Downloads")
                         }
@@ -269,10 +278,10 @@ fun SettingsScreen(navController: NavController) {
                             onClick = { viewModel.showNukeDialog() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
-                                contentColor = androidx.compose.ui.graphics.Color.White
+                                containerColor = Color(0xFFD32F2F),
+                                contentColor = Color.White
                             ),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Text("NUKE (Delete Everything)")
                         }
@@ -295,6 +304,7 @@ fun SettingsScreen(navController: NavController) {
                             
                             val secret = "rabbitD626835"
                             val encodedSecret = android.util.Base64.encodeToString(secret.toByteArray(), android.util.Base64.NO_WRAP)
+                            @Suppress("SpellCheckingInspection")
                             val ariaNgUrl = "http://ariang.mayswind.net/latest/#!/settings/rpc/set/http/${uiState.localIp}/6800/jsonrpc/$encodedSecret"
                             
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,26 +322,26 @@ fun SettingsScreen(navController: NavController) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
-                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            val clip = android.content.ClipData.newPlainText("AriaNg Web UI", ariaNgUrl)
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clip = ClipData.newPlainText("AriaNg Web UI", ariaNgUrl)
                                             clipboard.setPrimaryClip(clip)
-                                            android.widget.Toast.makeText(context, "Link Copied! Open in Browser", android.widget.Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Link Copied! Open in Browser", Toast.LENGTH_SHORT).show()
                                         },
                                         modifier = Modifier.weight(1f),
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                        shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text("Copy Web UI Link", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     
                                     OutlinedButton(
                                         onClick = {
-                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            val clip = android.content.ClipData.newPlainText("RPC Secret", secret)
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clip = ClipData.newPlainText("RPC Secret", secret)
                                             clipboard.setPrimaryClip(clip)
-                                            android.widget.Toast.makeText(context, "Secret Copied", android.widget.Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Secret Copied", Toast.LENGTH_SHORT).show()
                                         },
                                         modifier = Modifier.weight(1f),
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                        shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text("Copy Secret")
                                     }
@@ -453,7 +463,7 @@ fun SettingsCategory(title: String, content: @Composable ColumnScope.() -> Unit)
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             ),

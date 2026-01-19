@@ -12,7 +12,7 @@ class Aria2ProcessManager(private val context: Context) {
 
     companion object {
         private var process: Process? = null
-        private const val rpcSecret = "rabbitD626835"
+        private const val RPC_SECRET = "rabbitD626835"
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -31,7 +31,7 @@ class Aria2ProcessManager(private val context: Context) {
         return try {
             process?.exitValue()
             false
-        } catch (e: IllegalThreadStateException) {
+        } catch (_: IllegalThreadStateException) {
             true
         }
     }
@@ -89,7 +89,7 @@ class Aria2ProcessManager(private val context: Context) {
                 "--enable-rpc",
                 "--rpc-listen-all=true",
                 "--rpc-allow-origin-all=true",
-                "--rpc-secret=$rpcSecret",
+                "--rpc-secret=$RPC_SECRET",
                 "--dir=${dataDir.absolutePath}",
                 "--input-file=${sessionFile.absolutePath}",
                 "--save-session=${sessionFile.absolutePath}",
@@ -183,6 +183,7 @@ class Aria2ProcessManager(private val context: Context) {
         }
     }
     
+    @Suppress("unused")
     fun stopAria2() {
         process?.destroy()
         process = null
@@ -261,14 +262,14 @@ class Aria2ProcessManager(private val context: Context) {
             // Use reflection for all versions to avoid 'unresolved reference' at compile time
             val f = p.javaClass.getDeclaredField("pid")
             f.isAccessible = true
-            f.getLong(p).toLong()
-        } catch (e: Exception) {
+            f.getLong(p)
+        } catch (_: Exception) {
             try {
                 // Alternative for some implementations
                 val f = p.javaClass.getDeclaredField("id")
                 f.isAccessible = true
                 f.getInt(p).toLong()
-            } catch (e2: Exception) {
+            } catch (_: Exception) {
                 -1L
             }
         }

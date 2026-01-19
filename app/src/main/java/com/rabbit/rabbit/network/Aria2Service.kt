@@ -25,15 +25,18 @@ interface Aria2Service {
     @POST("jsonrpc")
     suspend fun executeStringResult(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String>>
 
+    @Suppress("unused")
     @POST("jsonrpc")
     suspend fun executeVoidResult(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String?>> // Usually returns OK or GID
 
+    @Suppress("unused")
     @POST("jsonrpc")
     suspend fun getFiles(@Body request: JsonRpcRequest): Response<JsonRpcResponse<List<com.rabbit.rabbit.network.model.Aria2File>>>
 
     @POST("jsonrpc")
     suspend fun changeOption(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String>>
 
+    @Suppress("unused")
     @POST("jsonrpc")
     suspend fun saveSession(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String>>
 
@@ -43,6 +46,7 @@ interface Aria2Service {
     @POST("jsonrpc")
     suspend fun changeGlobalOption(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String>>
 
+    @Suppress("unused")
     @POST("jsonrpc")
     suspend fun shutdown(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String>>
 }

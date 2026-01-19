@@ -32,7 +32,7 @@ interface AppDao {
     suspend fun insertDownload(download: Download): Long
 
     @Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, eta = :eta WHERE gid = :gid")
-    suspend fun updateStatus(gid: String, status: String, progress: Int, speed: String?, eta: String?)
+    suspend fun updateStatus(gid: String, status: String, progress: Float, speed: String?, eta: String?)
 
     @Query("UPDATE downloads SET status = :status WHERE gid = :gid")
     suspend fun updateStatus(gid: String, status: String)
@@ -82,7 +82,7 @@ interface AppDao {
 
     // --- Settings ---
 
-    @Query("SELECT value FROM settings WHERE key = :key")
+    @Query("SELECT value FROM settings WHERE `key` = :key")
     suspend fun getSetting(key: String): String?
 
     @Query("SELECT * FROM settings")

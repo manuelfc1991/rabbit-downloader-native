@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import kotlin.math.pow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -182,8 +183,8 @@ fun DownloadDetailsScreen(
                                             .filterNotNull()
                                         
                                         // Combine and sort: videos by resolution desc, then audio by bitrate desc
-                                        videoFormats.sortedByDescending { 
-                                            it.resolution?.filter { it.isDigit() }?.toIntOrNull() ?: 0 
+                                        videoFormats.sortedByDescending { format -> 
+                                            format.resolution?.filter { char -> char.isDigit() }?.toIntOrNull() ?: 0 
                                         } + audioByQuality.sortedByDescending { it.abr ?: 0f }
                                     } ?: emptyList()
                                 
@@ -403,6 +404,7 @@ fun VideoInfoSection(title: String, url: String, duration: String, res: String, 
 }
 
 @Composable
+@Suppress("unused")
 fun TorrentHeader(title: String, hash: String?) {
     Column(modifier = Modifier.padding(16.dp)) {
         Text(
@@ -426,6 +428,7 @@ fun TorrentHeader(title: String, hash: String?) {
 }
 
 @Composable
+@Suppress("unused")
 fun TorrentStatsSection(task: Aria2Task?) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -508,7 +511,7 @@ fun TorrentFileItem(ariaFile: Aria2File) {
             val percentage = (completed.toDouble() / total.toDouble()) * 100
              if (completed > 0) percentage.toInt().coerceAtLeast(1) else 0
         } else 0
-    } catch(e: Exception) { 0 }
+    } catch(_: Exception) { 0 }
 
     Surface(
         modifier = Modifier
@@ -557,7 +560,7 @@ fun SelectableTorrentFileItem(ariaFile: Aria2File, isChecked: Boolean, onToggle:
             val percentage = (completed.toDouble() / total.toDouble()) * 100
             if (completed > 0) percentage.toInt().coerceAtLeast(1) else 0
         } else 0
-    } catch(e: Exception) { 0 }
+    } catch(_: Exception) { 0 }
 
     Surface(
         modifier = Modifier
@@ -614,12 +617,12 @@ fun SelectableTorrentFileItem(ariaFile: Aria2File, isChecked: Boolean, onToggle:
 private fun formatSize(bytes: Long): String {
     if (bytes <= 0) return "0.0 B"
     val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt()
-    return String.format("%.2f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
+    val digitGroups = (kotlin.math.log10(bytes.toDouble()) / kotlin.math.log10(1024.0)).toInt()
+    return String.format("%.2f %s", bytes / (1024.0.pow(digitGroups.toDouble())), units[digitGroups])
 }
 
 private fun shareFile(context: android.content.Context, path: String) {
-    val file = java.io.File(path)
+    val file = File(path)
     if (!file.exists()) return
     try {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -636,7 +639,7 @@ private fun shareFile(context: android.content.Context, path: String) {
 }
 
 private fun openFile(context: android.content.Context, path: String) {
-    val file = java.io.File(path)
+    val file = File(path)
     if (!file.exists()) return
     try {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

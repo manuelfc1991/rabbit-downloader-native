@@ -19,6 +19,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         )
     }
 
+    @Suppress("unused")
     val allDownloads: Flow<List<Download>> = appDao.getAllDownloads()
 
     fun getDownloadsByStatus(statuses: List<String>): Flow<List<Download>> {
@@ -29,6 +30,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.getDownloadsByStatusSync(statuses)
     }
 
+    @Suppress("unused")
     suspend fun getPendingDownloads(): List<Download> {
         return appDao.getPendingDownloads()
     }
@@ -37,6 +39,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.getDownloadByGid(gid)
     }
     
+    @Suppress("unused")
     suspend fun getDownloadByUrl(url: String): Download? {
         return appDao.getDownloadByUrl(url)
     }
@@ -45,7 +48,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.insertDownload(download)
     }
 
-    suspend fun updateStatus(gid: String, status: String, progress: Int? = null, speed: String? = null, eta: String? = null) {
+    suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, eta: String? = null) {
         if (progress != null) {
             val current = appDao.getDownloadByGid(gid)
             appDao.updateStatus(
@@ -70,6 +73,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateStatusForStatuses(pausedStatuses, "Pending")
     }
 
+    @Suppress("unused")
     suspend fun updateSpeedAndEta(gid: String, downloadSpeed: String?, uploadSpeed: String?, eta: String?) {
         appDao.updateSpeedAndEta(gid, downloadSpeed, uploadSpeed, eta)
     }
@@ -78,6 +82,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateTitle(gid, title)
     }
 
+    @Suppress("unused")
     suspend fun updateFilePath(gid: String, filePath: String) {
         appDao.updateFilePath(gid, filePath)
     }
@@ -100,10 +105,12 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateFormatSelection(gid, format, quality)
     }
 
+    @Suppress("unused")
     suspend fun incrementRetryCount(gid: String) {
         appDao.incrementRetryCount(gid)
     }
 
+    @Suppress("unused")
     suspend fun resetRetryCount(gid: String) {
         appDao.resetRetryCount(gid)
     }

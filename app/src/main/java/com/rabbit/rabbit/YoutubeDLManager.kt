@@ -65,7 +65,7 @@ class YoutubeDLManager(private val context: Context) {
 
                 android.util.Log.d("YoutubeDLManager", "Response code: ${response?.exitCode}")
                 
-                if (response != null && response.exitCode == 0 && !response.out.isNullOrBlank()) {
+                if (response != null && response.exitCode == 0 && response.out.isNotBlank()) {
                     parseMetadata(response.out)
                 } else {
                     if (response != null) {
@@ -183,7 +183,7 @@ class YoutubeDLManager(private val context: Context) {
                         onProgress(progress, etaInSeconds, speed, totalSize, downloadedSize)
                     }
                 }
-            } catch (e: com.yausername.youtubedl_android.YoutubeDL.CanceledException) {
+            } catch (_: YoutubeDL.CanceledException) {
                 // Expected when pause/stop is called
                 null
             } catch (e: Exception) {
@@ -223,7 +223,7 @@ class YoutubeDLManager(private val context: Context) {
         // [download]  10.0% of 100.00MiB at ... (Size is hidden, we won't return percentage)
         
         // 1. Try "X of Y" - skip if X is percentage
-        val ofRegex = "\\[download\\]\\s+([\\d.]+[a-zA-Z]+)\\s+of".toRegex()
+        val ofRegex = "\\[download]\\s+([\\d.]+[a-zA-Z]+)\\s+of".toRegex()
         val ofMatch = ofRegex.find(line)
         if (ofMatch != null) {
             val value = ofMatch.groupValues[1]
@@ -231,7 +231,7 @@ class YoutubeDLManager(private val context: Context) {
         }
         
         // 2. Try "X at Y"
-        val atRegex = "\\[download\\]\\s+([\\d.]+[a-zA-Z]+)\\s+at".toRegex()
+        val atRegex = "\\[download]\\s+([\\d.]+[a-zA-Z]+)\\s+at".toRegex()
         val atMatch = atRegex.find(line)
         if (atMatch != null) {
             val value = atMatch.groupValues[1]

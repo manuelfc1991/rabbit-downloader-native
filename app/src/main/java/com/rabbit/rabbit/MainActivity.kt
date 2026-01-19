@@ -110,9 +110,9 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
-            // Permission granted
+            android.util.Log.d("MainActivity", "Notification permission granted")
         } else {
-            // Permission denied - maybe show a rationale or just proceed
+            android.util.Log.w("MainActivity", "Notification permission denied")
         }
     }
 }

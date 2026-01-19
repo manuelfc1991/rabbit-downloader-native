@@ -197,8 +197,28 @@ class DownloadWorker(
                     startYoutubeDLDownload(download, this)
                 }
             } else if (download.engine == "aria2") {
-                if (download.status == "Pending") {
-                    addAria2Download(download)
+                if (download.status == "Pending" || download.status == "Waiting") {
+                    val gid = download.gid
+                    if (gid != null) {
+                        try {
+                            // 1. Try to unpause if it exists
+                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf("token:rabbitD626835", gid))
+                            Aria2Client.service.executeStringResult(unpauseReq)
+                            
+                            // 2. Check if it really is active/waiting now. If unpause failed (e.g. task removed or error), we might need to re-add? 
+                            // Actually, if it was removed, we can't unpause. If we re-add, we risk duplication if it was just completed.
+                            // For now, if GID exists, we assume unpause is enough.
+                            // If GID is missing (fresh magnet add), we add it.
+                        } catch (_: Exception) {
+                            // If unpause fails, it might not exist in Aria2 yet
+                            if (download.status == "Pending") {
+                                addAria2Download(download)
+                            }
+                        }
+                    } else if (download.status == "Pending") {
+                        // No GID yet, must be new
+                        addAria2Download(download)
+                    }
                 }
             }
         }
@@ -255,15 +275,14 @@ class DownloadWorker(
                     processId = gid,
                     speedLimit = repository.getSetting("download_limit", "0") ?: "0"
                 ) { progress, eta, speed, totalSize, downloadedSize ->
-                    val progressInt = progress.toInt()
                     launch progressJob@ {
                         // Fix for race condition: Check if user paused the download
                         val current = repository.getDownloadByGid(gid)
                         if (current == null || current.status == "Paused") return@progressJob
 
-                        if (progressInt >= 0) {
+                        if (progress >= 0) {
                             val etaText = formatEta(eta)
-                            repository.updateStatus(gid, "Downloading", progressInt, speed, etaText)
+                            repository.updateStatus(gid, "Downloading", progress, speed, etaText)
                             
                             if (!totalSize.isNullOrBlank()) {
                                 repository.updateFileSize(gid, totalSize)
@@ -288,7 +307,7 @@ class DownloadWorker(
                 }
                 
                 if (response != null && response.exitCode == 0) {
-                    repository.updateStatus(gid, "Completed", 100)
+                    repository.updateStatus(gid, "Completed", 100f)
                     notificationHelper.showCompleted(download.title ?: download.url)
                     repository.enqueueDownloadWork() 
                 } else if (!isStopped) {
@@ -431,6 +450,14 @@ class DownloadWorker(
                     if (download != null) {
                         val newGid = task.followedBy[0]
                         Log.d("DownloadWorker", "Magnet metadata downloaded. Transitioning GID: ${task.gid} -> $newGid")
+                        
+                        // Check if newGid is already tracked (e.g. from a duplicate add) which would cause PK collision
+                        val existingCollision = repository.getDownloadByGid(newGid)
+                        if (existingCollision != null) {
+                             Log.d("DownloadWorker", "Collision detected for $newGid, deleting duplicate before transition.")
+                             repository.deleteDownload(newGid)
+                        }
+                        
                         repository.updateGidByOldGid(task.gid, newGid)
                         repository.updateStatus(newGid, "Waiting")
                     }
@@ -481,12 +508,12 @@ class DownloadWorker(
             // Add Aria2 lines
             activeTasks.forEach { task ->
                 val name = repository.getDownloadByGid(task.gid)?.title ?: task.gid
-                lines.add("$name: ${calculateProgress(task)}% • ${formatSpeed(task.downloadSpeed.toLong())}")
+                lines.add("$name: ${String.format(Locale.US, "%.1f", calculateProgress(task))}% • ${formatSpeed(task.downloadSpeed.toLong())}")
             }
             
             // Add YoutubeDL lines
             youtubeDLActive.forEach { download ->
-                lines.add("${download.title ?: "Video"}: ${download.progress}% • ${download.downloadSpeed ?: "Starting"}")
+                lines.add("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")
             }
 
             val totalProgress = if (activeTasks.isNotEmpty() || youtubeDLActive.isNotEmpty()) {
@@ -554,14 +581,14 @@ class DownloadWorker(
         }
     }
 
-    private fun calculateProgress(task: com.rabbit.rabbit.network.model.Aria2Task): Int {
+    private fun calculateProgress(task: com.rabbit.rabbit.network.model.Aria2Task): Float {
         return try {
             val completed = task.completedLength.toDouble()
             val total = task.totalLength.toDouble()
             if (total > 0) {
-                ((completed / total) * 100).toInt().coerceIn(0, 100)
-            } else 0
-        } catch (_: Exception) { 0 }
+                ((completed / total) * 100).toFloat()
+            } else 0f
+        } catch (_: Exception) { 0f }
     }
 
     private fun getAria2TaskName(task: com.rabbit.rabbit.network.model.Aria2Task): String? {

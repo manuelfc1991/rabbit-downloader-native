@@ -91,7 +91,21 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             
             if (content != null) {
+                // Check for duplicates based on content hash or similar
                 val base64 = android.util.Base64.encodeToString(content, android.util.Base64.DEFAULT)
+                
+                // Simple check: do we have a download with this exact torrentData?
+                // Depending on DB schema, this might be heavy. 
+                // Alternatively, we check if we recently added one? 
+                // Better: Check if any existing "Pending" download has the same torrentData
+                val pending = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
+                val isDuplicate = pending.any { it.torrentData == base64 }
+
+                if (isDuplicate) {
+                    android.util.Log.d("DashboardViewModel", "Duplicate torrent file ignored")
+                    return@launch
+                }
+
                 repository.insertDownload(
                     Download(
                         url = uri.toString(),

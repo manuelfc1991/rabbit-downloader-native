@@ -111,6 +111,13 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             try {
                 withContext(NonCancellable) {
+                    // Check for duplicates
+                    val existing = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
+                    if (existing.any { it.url == url }) {
+                         Log.d("AddDownloadVM", "Duplicate URL ignored: $url")
+                         return@withContext
+                    }
+
                     if (isVideo) {
                         val meta = _metadata.value
                         Log.d("AddDownloadVM", "Inserting video download: ${meta?.title}")

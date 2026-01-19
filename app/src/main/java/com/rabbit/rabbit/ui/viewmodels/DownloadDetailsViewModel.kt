@@ -72,7 +72,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 val h = it / 3600
                 val m = (it % 3600) / 60
                 val s = it % 60
-                if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+                if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s) else String.format(java.util.Locale.US, "%d:%02d", m, s)
             }
             
             repository.updateMetadata(
@@ -133,7 +133,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     fun startDownload(gid: String) {
         viewModelScope.launch {
             // Set to Pending so Worker picks it up
-            repository.updateStatus(gid, "Pending", 0)
+            repository.updateStatus(gid, "Pending", 0f)
             repository.enqueueDownloadWork()
             _download.value = repository.getDownloadByGid(gid)
         }
@@ -142,7 +142,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     fun startDownloadWithFormat(formatId: String, gid: String) {
         viewModelScope.launch {
             repository.updateFormatSelection(gid, formatId, formatId)
-            repository.updateStatus(gid, "Pending", 0)
+            repository.updateStatus(gid, "Pending", 0f)
             repository.enqueueDownloadWork()
             _download.value = repository.getDownloadByGid(gid)
         }
