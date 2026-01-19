@@ -1,0 +1,118 @@
+package com.rabbit.rabbit
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.lifecycle.ViewModelProvider
+import androidx.activity.ComponentActivity
+import androidx.core.content.IntentCompat
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.rememberNavController
+import com.rabbit.rabbit.ui.navigation.NavGraph
+import com.rabbit.rabbit.ui.theme.TorrentAppTheme
+import com.rabbit.rabbit.ui.viewmodels.AppViewModel
+import com.rabbit.rabbit.ui.navigation.Screen
+
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        
+        val appViewModel: AppViewModel by lazy {
+             ViewModelProvider(this, AppViewModel.Factory(application))[AppViewModel::class.java]
+        }
+        
+        handleIntent(intent, appViewModel)
+        
+        checkNotificationPermission()
+        
+        // Initialize worker on startup if there's anything to do
+        appViewModel.enqueueDownloadWork()
+
+        setContent {
+            val isDarkMode by appViewModel.isDarkMode.collectAsState()
+            val useSystemTheme by appViewModel.useSystemTheme.collectAsState()
+            
+            TorrentAppTheme(
+                darkTheme = if (useSystemTheme) androidx.compose.foundation.isSystemInDarkTheme() else isDarkMode
+            ) {
+                val navController = rememberNavController()
+                val pendingUrl by appViewModel.pendingUrl.collectAsState()
+                
+                LaunchedEffect(pendingUrl) {
+                    pendingUrl?.let { url ->
+                        navController.navigate(Screen.AddDownload.createRoute(url))
+                        appViewModel.clearPendingUrl()
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    NavGraph(navController = navController)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val appViewModel = ViewModelProvider(this, AppViewModel.Factory(application))[AppViewModel::class.java]
+        handleIntent(intent, appViewModel)
+    }
+
+    private fun handleIntent(intent: Intent?, viewModel: AppViewModel) {
+        if (intent == null) return
+        
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                if ("text/plain" == intent.type) {
+                    intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
+                        viewModel.setPendingUrl(text)
+                    }
+                } else if (intent.type == "application/x-bittorrent" || intent.type == "application/octet-stream") {
+                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { uri ->
+                        viewModel.setPendingUrl(uri.toString())
+                    }
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { uri ->
+                    viewModel.setPendingUrl(uri.toString())
+                }
+            }
+        }
+    }
+
+    private fun checkNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        if (isGranted) {
+            // Permission granted
+        } else {
+            // Permission denied - maybe show a rationale or just proceed
+        }
+    }
+}

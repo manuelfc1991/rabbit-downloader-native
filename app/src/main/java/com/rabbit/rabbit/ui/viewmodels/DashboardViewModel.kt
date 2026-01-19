@@ -1,0 +1,122 @@
+package com.rabbit.rabbit.ui.viewmodels
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.rabbit.rabbit.data.AppDatabase
+import com.rabbit.rabbit.data.Download
+import com.rabbit.rabbit.data.DownloadRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class DashboardViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository: DownloadRepository
+    
+    private val _selectedTabIndex = MutableStateFlow(0)
+    val selectedTabIndex: StateFlow<Int> = _selectedTabIndex
+
+    val activeDownloads: StateFlow<List<Download>>
+    val finishedDownloads: StateFlow<List<Download>>
+
+    init {
+        val database = AppDatabase.getDatabase(application)
+        repository = DownloadRepository(database.appDao(), application)
+        
+        activeDownloads = repository.getDownloadsByStatus(listOf("Pending", "Downloading", "Waiting", "Paused", "Error"))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+        finishedDownloads = repository.getDownloadsByStatus(listOf("Completed"))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
+    fun onTabSelected(index: Int) {
+        _selectedTabIndex.value = index
+    }
+
+    fun pauseDownload(gid: String) {
+        viewModelScope.launch {
+            repository.updateStatus(gid, "Paused")
+            repository.enqueueDownloadWork()
+        }
+    }
+
+    fun resumeDownload(gid: String) {
+        viewModelScope.launch {
+            repository.updateStatus(gid, "Pending")
+            repository.enqueueDownloadWork()
+        }
+    }
+
+    fun pauseAll() {
+        viewModelScope.launch {
+            repository.pauseAllDownloads()
+            repository.enqueueDownloadWork()
+        }
+    }
+
+    fun resumeAll() {
+        viewModelScope.launch {
+            repository.resumeAllDownloads()
+            repository.enqueueDownloadWork()
+        }
+    }
+
+    fun deleteDownload(gid: String) {
+        viewModelScope.launch {
+            repository.deleteDownload(gid)
+            repository.enqueueDownloadWork()
+        }
+    }
+
+    fun addTorrentFile(uri: Uri) {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val content = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { 
+                        it.readBytes()
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            
+            if (content != null) {
+                val base64 = android.util.Base64.encodeToString(content, android.util.Base64.DEFAULT)
+                repository.insertDownload(
+                    Download(
+                        url = uri.toString(),
+                        title = "Torrent File",
+                        status = "Pending",
+                        gid = null,
+                        engine = "aria2",
+                        torrentData = base64,
+                        filePath = null
+                    )
+                )
+                repository.enqueueDownloadWork()
+            }
+        }
+    }
+
+
+    // Factory to ensure Application context is passed if not using Hilt
+    class Factory(private val application: Application) : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(DashboardViewModel::class.java)) {
+                @Suppress("UNCHECKED_CAST")
+                return DashboardViewModel(application) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class")
+        }
+    }
+}

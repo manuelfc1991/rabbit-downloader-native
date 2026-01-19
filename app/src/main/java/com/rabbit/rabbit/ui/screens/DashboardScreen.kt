@@ -1,0 +1,517 @@
+package com.rabbit.rabbit.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.AddLink
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.PauseCircleOutline
+import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import com.rabbit.rabbit.data.Download
+import com.rabbit.rabbit.ui.navigation.Screen
+import com.rabbit.rabbit.ui.viewmodels.DashboardViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DashboardScreen(navController: NavController) {
+    val context = LocalContext.current
+    val application = context.applicationContext as Application
+    val viewModel: DashboardViewModel = viewModel(
+        factory = DashboardViewModel.Factory(application)
+    )
+
+    val activeDownloads by viewModel.activeDownloads.collectAsState()
+    val finishedDownloads by viewModel.finishedDownloads.collectAsState()
+    val selectedTabIndex by viewModel.selectedTabIndex.collectAsState()
+    
+    var showMenu by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    val torrentFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            uri?.let { viewModel.addTorrentFile(it) }
+        }
+    )
+
+    val tabs = listOf("Active", "Finished")
+
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text("Rabbit Downloader") },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        actionIconContentColor = MaterialTheme.colorScheme.onBackground
+                    ),
+                    actions = {
+                        IconButton(onClick = { navController.navigate(Screen.AddDownload.route) }) {
+                            Icon(Icons.Default.AddLink, contentDescription = "Add Link")
+                        }
+                        IconButton(onClick = { /* Refresh logic if needed */ }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                        }
+                        
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+                        }
+                        
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Pause All", color = MaterialTheme.colorScheme.onSurface) },
+                                onClick = { 
+                                    viewModel.pauseAll()
+                                    showMenu = false 
+                                },
+                                leadingIcon = { Icon(Icons.Default.PauseCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Resume All", color = MaterialTheme.colorScheme.onSurface) },
+                                onClick = { 
+                                    viewModel.resumeAll()
+                                    showMenu = false 
+                                },
+                                leadingIcon = { Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            )
+                            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = { Text("Settings", color = MaterialTheme.colorScheme.onSurface) },
+                                onClick = { 
+                                    navController.navigate(Screen.Settings.route)
+                                    showMenu = false 
+                                },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("About", color = MaterialTheme.colorScheme.onSurface) },
+                                onClick = { 
+                                    showAboutDialog = true
+                                    showMenu = false 
+                                },
+                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            )
+                            Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DropdownMenuItem(
+                                text = { Text("Exit", color = MaterialTheme.colorScheme.onSurface) },
+                                onClick = { 
+                                    (context as? android.app.Activity)?.finish()
+                                    showMenu = false 
+                                },
+                                leadingIcon = { Icon(Icons.Default.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            )
+                        }
+                    }
+                )
+
+                if (showAboutDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showAboutDialog = false },
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        title = { Text("About Rabbit", color = MaterialTheme.colorScheme.onSurface) },
+                        text = {
+                            Column {
+                                Text("Rabbit Downloader", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                Text("Version 1.0.0 (Native)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("A premium, high-performance universal downloader powered by Aria2 and YT-DLP.", color = MaterialTheme.colorScheme.onSurface)
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text("© 2026 Rabbit Team", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showAboutDialog = false }) {
+                                Text("CLOSE", color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    )
+                }
+
+                TabRow(
+                    selectedTabIndex = selectedTabIndex,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.Indicator(
+                            Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    divider = {}
+                ) {
+                    tabs.forEachIndexed { index, title ->
+                        Tab(
+                            selected = selectedTabIndex == index,
+                            onClick = { viewModel.onTabSelected(index) },
+                            text = { 
+                                Text(
+                                    title, 
+                                    color = if (selectedTabIndex == index) MaterialTheme.colorScheme.primary 
+                                            else androidx.compose.ui.graphics.Color.Gray
+                                ) 
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { torrentFilePicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                shape = CircleShape
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Select Torrent File", tint = MaterialTheme.colorScheme.onPrimary)
+            }
+        },
+        bottomBar = {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
+                tonalElevation = 2.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val statusText = if (selectedTabIndex == 0) {
+                        if (activeDownloads.isEmpty()) "Engine: Idle"
+                        else "Engine: ${activeDownloads.size} Task${if (activeDownloads.size > 1) "s" else ""}"
+                    } else {
+                        "Finished: ${finishedDownloads.size} Task${if (finishedDownloads.size != 1) "s" else ""}"
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        val currentList = remember(selectedTabIndex, activeDownloads, finishedDownloads) {
+            if (selectedTabIndex == 0) activeDownloads else finishedDownloads
+        }
+
+        if (currentList.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (selectedTabIndex == 0) "No active downloads" else "No finished downloads",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 80.dp) // Space for FAB
+            ) {
+                items(currentList, key = { it.id }) { download ->
+                    DownloadItemCard(
+                        download = download,
+                        onActionClick = { action ->
+                            when (action) {
+                                "Pause" -> viewModel.pauseDownload(download.gid ?: "")
+                                "Resume" -> viewModel.resumeDownload(download.gid ?: "")
+                                "Delete" -> viewModel.deleteDownload(download.gid ?: "")
+                                "Open" -> {
+                                    android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
+                                    var currentPath = download.filePath
+                                    
+                                    // Path Rescue: If path is null but completed, try to find it
+                                    if (currentPath == null && download.status == "Completed") {
+                                        android.util.Log.d("RabbitOpen", "Path is null but completed, attempting rescue...")
+                                        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                        val rabbitDir = java.io.File(dir, "rabbit")
+                                        val title = download.title ?: ""
+                                        val rescuedFile = rabbitDir.listFiles()?.find { 
+                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                        }
+                                        if (rescuedFile != null) {
+                                            currentPath = rescuedFile.absolutePath
+                                            android.util.Log.d("RabbitOpen", "Rescued path: $currentPath")
+                                            // Optional: update DB here if possible, but let's just use it for now
+                                        }
+                                    }
+
+                                    currentPath?.let { path ->
+                                        android.util.Log.d("RabbitOpen", "File path to open: $path")
+                                        val file = java.io.File(path)
+                                        if (file.exists()) {
+                                            android.util.Log.d("RabbitOpen", "File exists, creating URI...")
+                                            try {
+                                                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                                android.util.Log.d("RabbitOpen", "URI created: $uri")
+                                                val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())
+                                                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                                                android.util.Log.d("RabbitOpen", "MIME type: $type")
+                                                
+                                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, type)
+                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                android.util.Log.d("RabbitOpen", "Launching viewer intent...")
+                                                context.startActivity(intent)
+                                            } catch (e: Exception) { 
+                                                android.util.Log.e("RabbitOpen", "Error opening file", e)
+                                                android.widget.Toast.makeText(context, "Error opening file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else {
+                                            android.util.Log.e("RabbitOpen", "File NOT FOUND at path: $path")
+                                            android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    } ?: run {
+                                        android.util.Log.e("RabbitOpen", "File path is NULL for this download")
+                                        android.widget.Toast.makeText(context, "Cannot open: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                "Share" -> {
+                                    android.util.Log.d("RabbitShare", "Share clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
+                                    var currentPath = download.filePath
+
+                                    // Path Rescue
+                                    if (currentPath == null && download.status == "Completed") {
+                                        android.util.Log.d("RabbitShare", "Path is null but completed, attempting rescue...")
+                                        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                        val rabbitDir = java.io.File(dir, "rabbit")
+                                        val title = download.title ?: ""
+                                        val rescuedFile = rabbitDir.listFiles()?.find { 
+                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                        }
+                                        if (rescuedFile != null) {
+                                            currentPath = rescuedFile.absolutePath
+                                            android.util.Log.d("RabbitShare", "Rescued path: $currentPath")
+                                        }
+                                    }
+
+                                    currentPath?.let { path ->
+                                        android.util.Log.d("RabbitShare", "File path to share: $path")
+                                        val file = java.io.File(path)
+                                        if (file.exists()) {
+                                            android.util.Log.d("RabbitShare", "File exists, creating URI...")
+                                            try {
+                                                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                                android.util.Log.d("RabbitShare", "URI created: $uri")
+                                                
+                                                val ext = file.extension.lowercase()
+                                                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+                                                android.util.Log.d("RabbitShare", "MIME type: $type")
+
+                                                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                    this.type = type
+                                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                                    clipData = android.content.ClipData.newRawUri(null, uri)
+                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                android.util.Log.d("RabbitShare", "Launching chooser...")
+                                                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share via"))
+                                            } catch (e: Exception) { 
+                                                android.util.Log.e("RabbitShare", "Error during sharing", e)
+                                                android.widget.Toast.makeText(context, "Error sharing: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        } else {
+                                            android.util.Log.e("RabbitShare", "File NOT FOUND at path: $path")
+                                            android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    } ?: run {
+                                        android.util.Log.e("RabbitShare", "File path is NULL in database for this download")
+                                        android.widget.Toast.makeText(context, "Cannot share: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        },
+                        onClick = {
+                            if (download.gid != null) {
+                                navController.navigate(Screen.DownloadDetails.createRoute(download.gid))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DownloadItemCard(
+    download: Download,
+    onActionClick: (String) -> Unit,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable(onClick = onClick),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = download.title ?: "Fetching Metadata...",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            val statusText = buildString {
+                append(download.status ?: "Pending")
+                append(" • ${download.progress}%")
+            }
+
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (download.status == "Error") MaterialTheme.colorScheme.error 
+                        else androidx.compose.ui.graphics.Color.Gray,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            LinearProgressIndicator(
+                progress = download.progress / 100f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Info Section
+                val infoText = buildString {
+                    val downloaded = download.downloadedSize ?: "0.0 B"
+                    val total = download.fileSize ?: "0.0 B"
+                    append("$downloaded / $total")
+                    append(" | ")
+                    append(download.downloadSpeed ?: "0.00 MB/s")
+                    append(" • ")
+                    append(download.eta ?: "-:--:--")
+                }
+                
+                Text(
+                    text = infoText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.ui.graphics.Color.Gray,
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Actions
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onActionClick("Delete") },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete, 
+                            contentDescription = "Delete", 
+                            tint = androidx.compose.ui.graphics.Color.Red,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    if (download.status == "Completed") {
+                        IconButton(
+                            onClick = { onActionClick("Share") },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Share, 
+                                contentDescription = "Share", 
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(16.dp))
+
+                        IconButton(
+                            onClick = { onActionClick("Open") },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.OpenInNew, 
+                                contentDescription = "Open", 
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    } else {
+                        val isPaused = download.status == "Paused" || download.status == "Stopped"
+                        IconButton(
+                            onClick = { if (isPaused) onActionClick("Resume") else onActionClick("Pause") },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                contentDescription = if (isPaused) "Resume" else "Pause",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

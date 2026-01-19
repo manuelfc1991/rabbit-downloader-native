@@ -1,0 +1,25 @@
+# Android Studio
+.gradle/
+build/
+*/build/
+.idea/
+*.iml
+local.properties
+
+# APK / AAB
+*.apk
+*.aab
+
+# NDK
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

@@ -1,0 +1,204 @@
+package com.rabbit.rabbit.ui.viewmodels
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.rabbit.rabbit.data.AppDatabase
+import com.rabbit.rabbit.data.Download
+import com.rabbit.rabbit.data.DownloadRepository
+import com.rabbit.rabbit.YoutubeDLManager
+import com.rabbit.rabbit.VideoMetadata
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.*
+
+class AddDownloadViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository: DownloadRepository
+    private val youtubeDLManager: YoutubeDLManager
+
+    private val _metadata = MutableStateFlow<VideoMetadata?>(null)
+    val metadata: StateFlow<VideoMetadata?> = _metadata.asStateFlow()
+
+    private val _isFetching = MutableStateFlow(false)
+    val isFetching: StateFlow<Boolean> = _isFetching.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _isSequential = MutableStateFlow(false)
+    val isSequential: StateFlow<Boolean> = _isSequential.asStateFlow()
+
+    private val _selectedFormatType = MutableStateFlow("Video") // "Video" or "Audio"
+    val selectedFormatType: StateFlow<String> = _selectedFormatType.asStateFlow()
+
+    init {
+        val database = AppDatabase.getDatabase(application)
+        repository = DownloadRepository(database.appDao(), application)
+        youtubeDLManager = YoutubeDLManager(application)
+    }
+
+    fun updateSequential(enabled: Boolean) {
+        _isSequential.value = enabled
+    }
+
+    fun updateFormatType(type: String) {
+        _selectedFormatType.value = type
+    }
+
+    private val _extractedName = MutableStateFlow<String?>(null)
+    val extractedName: StateFlow<String?> = _extractedName.asStateFlow()
+
+    fun onUrlChanged(url: String) {
+        if (url.isBlank()) {
+            _extractedName.value = null
+            return
+        }
+
+        // Try to extract filename from URL
+        var name: String? = null
+        if (url.startsWith("magnet:")) {
+             try {
+                val uri = android.net.Uri.parse(url)
+                name = uri.getQueryParameter("dn") ?: "Magnet Download"
+            } catch (e: Exception) { }
+        } else {
+             try {
+                 val uri = android.net.Uri.parse(url)
+                 name = uri.lastPathSegment
+                 if (name.isNullOrBlank()) {
+                     name = android.webkit.URLUtil.guessFileName(url, null, null)
+                 }
+             } catch (e: Exception) { }
+        }
+        _extractedName.value = name
+    }
+
+    private var fetchJob: kotlinx.coroutines.Job? = null
+
+    fun fetchMetadata(url: String) {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            try {
+                _isFetching.value = true
+                _error.value = null
+                // Small delay to debounce rapid typing
+                kotlinx.coroutines.delay(300)
+                
+                val result = youtubeDLManager.getMetadata(url)
+                if (result == null) {
+                    // Don't show error for generic files, just rely on extracted name
+                    // _error.value = "Failed to extract video info..." 
+                }
+                if (isActive) {
+                    _metadata.value = result
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("AddDownloadVM", "Error fetching metadata for $url", e)
+                _error.value = "Metadata fetch failed: ${e.message}"
+            } finally {
+                _isFetching.value = false
+            }
+        }
+    }
+
+    fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedQuality: String? = null, isSequential: Boolean = false) {
+        android.util.Log.d("AddDownloadVM", "addDownload() called for $url (isVideo=$isVideo)")
+        viewModelScope.launch {
+            try {
+                withContext(NonCancellable) {
+                    if (isVideo) {
+                        val meta = _metadata.value
+                        Log.d("AddDownloadVM", "Inserting video download: ${meta?.title}")
+                        repository.insertDownload(
+                            Download(
+                                url = url,
+                                title = meta?.title ?: "Video Download",
+                                status = "Pending",
+                                gid = "youtubedl_${System.currentTimeMillis()}",
+                                engine = "yt-dlp",
+                                filePath = null,
+                                thumbnailUrl = meta?.thumbnail,
+                                format = selectedFormat ?: "best",
+                                quality = selectedQuality ?: "best",
+                                isSequential = isSequential
+                            )
+                        )
+                        Log.d("AddDownloadVM", "Video inserted, triggering worker")
+                        repository.enqueueDownloadWork()
+                    } else {
+                        // Check if it's a known video domain even if metadata failed
+                        val isLikelyVideo = url.contains("xhamster") || url.contains("youtube") || url.contains("youtu.be") || 
+                                           url.contains("vimeo") || url.contains("tiktok") || url.contains("x.com") || url.contains("twitter") ||
+                                           url.contains("dailymotion") || url.contains("instagram") || url.contains("facebook") ||
+                                           url.contains("video") || url.contains("movie") || url.contains(".m3u8")
+
+                        // Use cached extracted name if available, otherwise try to parse
+                        var extractedTitle = _extractedName.value
+                        if (extractedTitle.isNullOrBlank()) {
+                              if (!url.startsWith("magnet:")) {
+                                 try {
+                                     val uri = android.net.Uri.parse(url)
+                                     extractedTitle = uri.lastPathSegment
+                                     if (extractedTitle.isNullOrBlank()) {
+                                         extractedTitle = android.webkit.URLUtil.guessFileName(url, null, null)
+                                     }
+                                 } catch (e: Exception) { }
+                            } else {
+                                try {
+                                    val uri = android.net.Uri.parse(url)
+                                    extractedTitle = uri.getQueryParameter("dn")
+                                } catch (e: Exception) { }
+                            }
+                        }
+
+                        val finalTitle = if (!extractedTitle.isNullOrBlank()) {
+                            extractedTitle
+                        } else if (isLikelyVideo) {
+                            "Video Download (Pending)"
+                        } else if (url.startsWith("magnet:")) {
+                            "Magnet Download"
+                        } else {
+                            "File Download"
+                        }
+                        
+                        // If it looks like a direct file link (has extension), prefer Aria2 unless it's strictly a video site
+                        val hasExtension = extractedTitle?.contains(".") == true
+                        val forceAria = hasExtension && !isLikelyVideo
+
+                        Log.d("AddDownloadVM", "Inserting general download: $finalTitle (engine=${if (isLikelyVideo && !forceAria) "yt-dlp" else "aria2"})")
+                        repository.insertDownload(
+                            Download(
+                                url = url,
+                                title = finalTitle,
+                                status = "Pending",
+                                gid = if (isLikelyVideo && !forceAria) "youtubedl_${System.currentTimeMillis()}" else null,
+                                engine = if (isLikelyVideo && !forceAria) "yt-dlp" else "aria2",
+                                filePath = null,
+                                isSequential = isSequential
+                            )
+                        )
+                        Log.d("AddDownloadVM", "General download inserted, triggering worker")
+                        repository.enqueueDownloadWork()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AddDownloadVM", "FAILED to add download", e)
+            }
+        }
+    }
+
+    class Factory(private val application: Application) : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(AddDownloadViewModel::class.java)) {
+                @Suppress("UNCHECKED_CAST")
+                return AddDownloadViewModel(application) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class")
+        }
+    }
+}
