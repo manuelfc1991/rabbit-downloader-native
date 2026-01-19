@@ -238,6 +238,10 @@ class DownloadWorker(
         val gid = download.gid ?: return
         val job = scope.launch(Dispatchers.IO) {
             try {
+                // Double check status before starting
+                val startupCheck = repository.getDownloadByGid(gid)
+                if (startupCheck == null || startupCheck.status == "Paused") return@launch
+
                 repository.updateStatus(gid, "Downloading")
                 val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 val rabbitDir = File(dir, "rabbit").apply { mkdirs() }
@@ -252,7 +256,11 @@ class DownloadWorker(
                     speedLimit = repository.getSetting("download_limit", "0") ?: "0"
                 ) { progress, eta, speed, totalSize, downloadedSize ->
                     val progressInt = progress.toInt()
-                    launch {
+                    launch progressJob@ {
+                        // Fix for race condition: Check if user paused the download
+                        val current = repository.getDownloadByGid(gid)
+                        if (current == null || current.status == "Paused") return@progressJob
+
                         if (progressInt >= 0) {
                             val etaText = formatEta(eta)
                             repository.updateStatus(gid, "Downloading", progressInt, speed, etaText)
@@ -374,7 +382,8 @@ class DownloadWorker(
 
             // Sync Filename/Title if missing
             val newTitle = getAria2TaskName(task)
-            if (download != null && !newTitle.isNullOrBlank() && (download.title.isNullOrBlank() || download.title == "Torrent File" || download.title == "Fetching Metadata...")) {
+            if (download != null && !newTitle.isNullOrBlank() && 
+                (download.title.isNullOrBlank() || download.title == "Torrent File" || download.title == "Fetching Metadata..." || download.title == "Magnet Download" || download.title == "File Download")) {
                 repository.updateTitle(task.gid, newTitle)
             }
 
@@ -416,18 +425,41 @@ class DownloadWorker(
             val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 10))
             val stoppedTasks = Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList()
             for (task in stoppedTasks) {
+                // Handle Magnet Link / Metadata transition
+                if (!task.followedBy.isNullOrEmpty()) {
+                    val download = repository.getDownloadByGid(task.gid)
+                    if (download != null) {
+                        val newGid = task.followedBy[0]
+                        Log.d("DownloadWorker", "Magnet metadata downloaded. Transitioning GID: ${task.gid} -> $newGid")
+                        repository.updateGidByOldGid(task.gid, newGid)
+                        repository.updateStatus(newGid, "Waiting")
+                    }
+                    continue
+                }
+
+                // Try to update title one last time for stopped/error tasks
+                val newTitle = getAria2TaskName(task)
+                val existingDownload = repository.getDownloadByGid(task.gid)
+                if (existingDownload != null && !newTitle.isNullOrBlank() && 
+                    (existingDownload.title.isNullOrBlank() || existingDownload.title == "Torrent File" || existingDownload.title == "Magnet Download" || existingDownload.title == "File Download")) {
+                    repository.updateTitle(task.gid, newTitle)
+                }
+
                 val status = when(task.status) {
                     "complete" -> "Completed"
-                    "error" -> "Error"
+                    "error" -> {
+                        Log.e("DownloadWorker", "Task ${task.gid} error. Code: ${task.errorCode}, Msg: ${task.errorMessage}")
+                        "Error"
+                    }
                     "removed" -> "Paused" // Handle manual removals as paused in DB if not deleted
                     else -> null
                 }
                 if (status != null) {
-                    val download = repository.getDownloadByGid(task.gid)
-                    if (download != null && download.status != status && download.status != "Completed") {
+                    val downloadToUpdate = repository.getDownloadByGid(task.gid)
+                    if (downloadToUpdate != null && downloadToUpdate.status != status && downloadToUpdate.status != "Completed") {
                          repository.updateStatus(task.gid, status)
                          if (status == "Completed") {
-                             notificationHelper.showCompleted(download.title ?: "A download")
+                             notificationHelper.showCompleted(downloadToUpdate.title ?: "A download")
                          }
                     }
                 }
