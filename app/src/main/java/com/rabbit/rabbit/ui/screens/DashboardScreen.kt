@@ -406,7 +406,7 @@ fun DownloadItemCard(
 
             val statusText = buildString {
                 append(download.status ?: "Pending")
-                append(" • ${download.progress}%")
+                append(" • ${String.format(java.util.Locale.US, "%.1f", download.progress)}%")
             }
 
             Text(
