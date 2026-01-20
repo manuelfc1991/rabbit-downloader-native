@@ -69,7 +69,7 @@ class NotificationHelper(private val context: Context) {
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setLargeIcon(getBitmapFromResource(R.mipmap.ic_launcher))
             .setContentTitle("Remote Access Active")
-            .setContentText("Aria2 RPC is running at $ip:6800")
+            .setContentText("Remote control service is active at $ip:6800")
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
