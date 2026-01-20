@@ -50,17 +50,28 @@
                 <data android:scheme="magnet" />
             </intent-filter>
 
-            <!-- Torrent File Share/Open -->
+            <!-- Torrent File MIME-based -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
-                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-bittorrent" />
+                <data android:mimeType="application/x-torrent" />
+                <data android:mimeType="application/torrent" />
+            </intent-filter>
+
+            <!-- Torrent File Extension-based (Fallback) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="file" />
                 <data android:scheme="content" />
-                <data android:mimeType="application/x-bittorrent" />
                 <data android:host="*" />
+                <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.torrent" />
+                <data android:pathSuffix=".torrent" />
             </intent-filter>
         </activity>
         
