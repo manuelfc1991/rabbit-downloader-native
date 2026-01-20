@@ -82,14 +82,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val autoTheme = (repository.getSetting("auto_theme", "false") ?: "false").toBoolean()
         
         if (nightOwlEnabled) {
-            // Night Owl Mode: Use time-based theme switching
+            // Night Owl Mode: Enforce Dark Mode at night, but respect manual setting during day
             _useSystemTheme.value = false
             val start = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
             val end = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
             val isNightTime = isWithinTimeRange(start, end)
-            // Only update theme if it's actually different to avoid unnecessary recomposition
-            if (_isDarkMode.value != isNightTime) {
-                _isDarkMode.value = isNightTime
+            
+            if (isNightTime) {
+                // Force Dark Mode active during the schedule
+                if (!_isDarkMode.value) _isDarkMode.value = true
+            } else {
+                // During day, revert to manual setting
+                val manualDarkMode = (repository.getSetting("dark_mode", "true") ?: "true").toBoolean()
+                if (_isDarkMode.value != manualDarkMode) {
+                    _isDarkMode.value = manualDarkMode
+                }
             }
         } else if (autoTheme) {
             // Auto Theme: Follow system theme
