@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.*
+import com.rabbit.rabbit.util.PolicyValidator
 
 class AddDownloadViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -88,6 +89,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 _error.value = null
                 // Small delay to debounce rapid typing
                 kotlinx.coroutines.delay(300)
+
+                if (PolicyValidator.isRestricted(url)) {
+                    _error.value = PolicyValidator.getRestrictedMessage()
+                    _isFetching.value = false
+                    return@launch
+                }
                 
                 val result = youtubeDLManager.getMetadata(url)
                 if (result == null) {
@@ -109,6 +116,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedQuality: String? = null, isSequential: Boolean = false) {
         android.util.Log.d("AddDownloadVM", "addDownload() called for $url (isVideo=$isVideo)")
         viewModelScope.launch {
+            if (PolicyValidator.isRestricted(url)) {
+                _error.value = PolicyValidator.getRestrictedMessage()
+                return@launch
+            }
             try {
                 withContext(NonCancellable) {
                     // Check for duplicates

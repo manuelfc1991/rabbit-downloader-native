@@ -11,6 +11,7 @@ import com.rabbit.rabbit.data.AppDatabase
 import com.rabbit.rabbit.data.DownloadRepository
 import com.rabbit.rabbit.network.Aria2Client
 import com.rabbit.rabbit.network.model.JsonRpcRequest
+import com.rabbit.rabbit.util.PolicyValidator
 import com.rabbit.rabbit.data.Download
 import kotlinx.coroutines.*
 import java.io.File
@@ -192,6 +193,13 @@ class DownloadWorker(
             Log.d("DownloadWorker", "Resuming/Syncing ${active.size} active downloads")
         }
         active.forEach { download ->
+            // Final safety check for Play Store compliance
+            if (PolicyValidator.isRestricted(download.url)) {
+                Log.w("DownloadWorker", "Blocking restricted download in worker: ${download.url}")
+                repository.updateStatus(download.gid ?: "", "Error")
+                return@forEach
+            }
+            
             if (download.engine == "yt-dlp") {
                 val gid = download.gid
                 if (gid != null && !activeYoutubeDLJobs.containsKey(gid)) {

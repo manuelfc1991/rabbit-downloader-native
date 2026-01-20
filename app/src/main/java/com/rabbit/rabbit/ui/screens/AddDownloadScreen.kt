@@ -21,7 +21,9 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.rabbit.rabbit.ui.viewmodels.AddDownloadViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+import com.rabbit.rabbit.util.PolicyValidator
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) {
     val context = LocalContext.current
@@ -47,6 +49,13 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
         if (trimmed.isEmpty()) return@LaunchedEffect
         
         viewModel.onUrlChanged(trimmed)
+
+        // Block restricted domains first
+        if (PolicyValidator.isRestricted(trimmed)) {
+            // Error is handled inside ViewModel's fetchMetadata/onUrlChanged if needed, 
+            // but let's make it consistent.
+            return@LaunchedEffect
+        }
         
         val isPotentialVideo = trimmed.startsWith("http") && 
             !trimmed.contains(".torrent", ignoreCase = true) && 
@@ -150,23 +159,25 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Sequential Checkbox
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { viewModel.updateSequential(!isSequential) }
-                ) {
-                    Checkbox(
-                        checked = isSequential,
-                        onCheckedChange = { viewModel.updateSequential(it) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = MaterialTheme.colorScheme.primary,
-                            uncheckedColor = MaterialTheme.colorScheme.outline
+                if (!PolicyValidator.isRestricted(text.trim())) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { viewModel.updateSequential(!isSequential) }
+                    ) {
+                        Checkbox(
+                            checked = isSequential,
+                            onCheckedChange = { viewModel.updateSequential(it) },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = MaterialTheme.colorScheme.primary,
+                                uncheckedColor = MaterialTheme.colorScheme.outline
+                            )
                         )
-                    )
-                    Text(
-                        text = "Sequential Download",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                        Text(
+                            text = "Sequential Download",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
 
                 // Video Metadata / Options
@@ -188,7 +199,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     )
                 }
 
-                if (metadata != null || (extractedName != null && !isFetching)) {
+                if ((metadata != null || (extractedName != null && !isFetching)) && !PolicyValidator.isRestricted(text.trim())) {
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     // Thumbnail and Title Preview
@@ -420,10 +431,16 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     
                     Button(
                         onClick = {
-                            if (text.isNotBlank()) {
+                            val trimmed = text.trim()
+                            if (trimmed.isNotBlank()) {
+                                if (PolicyValidator.isRestricted(trimmed)) {
+                                    // Let validation happen in VM to show error
+                                    viewModel.addDownload(trimmed)
+                                    return@Button
+                                }
                                 val isVideo = metadata != null
                                 viewModel.addDownload(
-                                    url = text.trim(),
+                                    url = trimmed,
                                     isVideo = isVideo,
                                     selectedFormat = if (selectedFormatType == "Audio") "bestaudio" else null,
                                     selectedQuality = selectedQuality,

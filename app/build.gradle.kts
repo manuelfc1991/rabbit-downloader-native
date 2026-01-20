@@ -43,6 +43,19 @@ android {
     
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("Boolean", "ENABLE_POLICY_FILTER", "true")
+        }
+        create("github") {
+            dimension = "distribution"
+            buildConfigField("Boolean", "ENABLE_POLICY_FILTER", "false")
+        }
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
