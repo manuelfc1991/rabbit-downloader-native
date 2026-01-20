@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -41,6 +42,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.rabbit.rabbit.data.Download
 import com.rabbit.rabbit.ui.navigation.Screen
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import com.rabbit.rabbit.R
 import com.rabbit.rabbit.ui.viewmodels.DashboardViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,9 +62,61 @@ fun DashboardScreen(navController: NavController) {
     val activeDownloads by viewModel.activeDownloads.collectAsState()
     val finishedDownloads by viewModel.finishedDownloads.collectAsState()
     val selectedTabIndex by viewModel.selectedTabIndex.collectAsState()
+    val showDisclaimer by viewModel.showDisclaimer.collectAsState()
     
     var showMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+
+    if (showDisclaimer) {
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.95f),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            onDismissRequest = { /* Prevent dismissal without action */ },
+            icon = { 
+                AndroidView(
+                    factory = { ctx ->
+                        ImageView(ctx).apply {
+                            setImageResource(R.mipmap.ic_launcher)
+                        }
+                    },
+                    modifier = Modifier.size(48.dp)
+                )
+            },
+            title = { Text("Terms & Conditions") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Text("Welcome to Rabbit Downloader!", style = MaterialTheme.typography.titleSmall)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("IMPORTANT LEGAL NOTICE:", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("This app is a general-purpose download manager tool. By using this app, you agree to:")
+                    Text("1. Only download content you have legal rights to access")
+                    Text("2. Comply with all applicable copyright laws")
+                    Text("3. Respect the terms of service of content providers")
+                    Text("4. Not use this app for piracy or illegal activities")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Rabbit Downloader is designed for legitimate uses such as:")
+                    Text("• Downloading open-source software")
+                    Text("• Downloading Linux distributions")
+                    Text("• Downloading public domain content")
+                    Text("• Downloading your own content from various platforms")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("DISCLAIMER: The developers of Rabbit Downloader are not responsible for how you use this tool. Downloading copyrighted material without permission is illegal.", color = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("By proceeding, you acknowledge that you have read, understood, and agree to be bound by these terms.")
+                }
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.acceptDisclaimer() }) {
+                    Text("I Agree")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { (context as? android.app.Activity)?.finish() }) {
+                    Text("Decline")
+                }
+            }
+        )
+    }
     var downloadToDelete by remember { mutableStateOf<String?>(null) }
 
     val torrentFilePicker = rememberLauncherForActivityResult(

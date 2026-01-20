@@ -27,6 +27,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val activeDownloads: StateFlow<List<Download>>
     val finishedDownloads: StateFlow<List<Download>>
 
+    private val _showDisclaimer = MutableStateFlow(false)
+    val showDisclaimer: StateFlow<Boolean> = _showDisclaimer
+
     init {
         val database = AppDatabase.getDatabase(application)
         repository = DownloadRepository(database.appDao(), application)
@@ -36,6 +39,20 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
         finishedDownloads = repository.getDownloadsByStatus(listOf("Completed"))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            
+        checkDisclaimer()
+    }
+    
+    private fun checkDisclaimer() {
+        val prefs = getApplication<Application>().getSharedPreferences("rabbit_prefs", android.content.Context.MODE_PRIVATE)
+        val accepted = prefs.getBoolean("disclaimer_accepted", false)
+        _showDisclaimer.value = !accepted
+    }
+
+    fun acceptDisclaimer() {
+        val prefs = getApplication<Application>().getSharedPreferences("rabbit_prefs", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("disclaimer_accepted", true).apply()
+        _showDisclaimer.value = false
     }
 
     fun onTabSelected(index: Int) {
