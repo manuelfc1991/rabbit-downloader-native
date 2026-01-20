@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,6 +169,9 @@ fun DownloadDetailsScreen(
                                 VideoThumbnailHeader(metadata?.thumbnail ?: download?.thumbnailUrl, download?.status)
                             }
                             item {
+                                MainProgressBar(download)
+                            }
+                            item {
                                 VideoInfoSection(download?.title ?: "Video Download", download?.url ?: "", download?.duration ?: metadata?.duration?.let { formatDuration(it) } ?: "--:--", download?.resolution ?: "Unknown", download?.fileSize ?: "---")
                             }
                             
@@ -245,6 +249,10 @@ fun DownloadDetailsScreen(
                                         title = download?.title ?: "File Download", 
                                         url = if (aria2Task?.infoHash != null) "Info Hash: ${aria2Task?.infoHash}" else download?.url
                                     )
+                                }
+                                
+                                item {
+                                    MainProgressBar(download)
                                 }
                                 
                                 item {
@@ -384,6 +392,7 @@ fun StatusBadge(status: String?, modifier: Modifier = Modifier) {
         modifier = modifier.padding(16.dp),
         color = when(status) {
             "Completed" -> Color(0xFF43A047)
+            "Starting" -> Color(0xFFFFB300) // Amber/Yellow
             "Downloading" -> Color(0xFF1E88E5)
             "Error" -> Color(0xFFE53935)
             else -> Color(0xFF757575)
@@ -757,4 +766,49 @@ private fun formatDuration(seconds: Int): String {
     val m = (seconds % 3600) / 60
     val s = seconds % 60
     return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+}
+
+@Composable
+fun MainProgressBar(download: com.rabbit.downloader.data.Download?) {
+    if (download == null || download.status == "Pending" || download.status == "Starting") return
+    
+    val progress = download.progress
+    val isCompleted = download.status == "Completed"
+    
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isCompleted) "Completed" else "Downloading...",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isCompleted) Color(0xFF43A047) else MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "${String.format(java.util.Locale.US, "%.1f", progress)}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        val animatedProgress by animateFloatAsState(
+            targetValue = progress / 100f,
+            animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+            label = "progress"
+        )
+
+        LinearProgressIndicator(
+            progress = animatedProgress,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            color = if (isCompleted) Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+    }
 }

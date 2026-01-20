@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -496,20 +497,32 @@ fun DownloadItemCard(
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (download.status == "Error") MaterialTheme.colorScheme.error 
-                        else androidx.compose.ui.graphics.Color.Gray,
+                color = when (download.status) {
+                    "Error" -> MaterialTheme.colorScheme.error
+                    "Starting" -> MaterialTheme.colorScheme.primary
+                    "Downloading" -> MaterialTheme.colorScheme.primary
+                    "Completed" -> androidx.compose.ui.graphics.Color(0xFF43A047)
+                    else -> androidx.compose.ui.graphics.Color.Gray
+                },
+                modifier = Modifier.padding(top = 4.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             
             Spacer(modifier = Modifier.height(12.dp))
             
+            val animatedProgress by animateFloatAsState(
+                targetValue = download.progress / 100f,
+                animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+                label = "progress"
+            )
+
             LinearProgressIndicator(
-                progress = download.progress / 100f,
+                progress = animatedProgress,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = if (download.status == "Completed") androidx.compose.ui.graphics.Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 

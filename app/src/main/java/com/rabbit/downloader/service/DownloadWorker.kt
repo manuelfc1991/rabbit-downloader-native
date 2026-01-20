@@ -97,7 +97,7 @@ class DownloadWorker(
                 syncGlobalSettings()
 
                 // Check if we should keep running
-                val activeCount = repository.getDownloadsByStatusSync(listOf("Downloading", "Waiting", "Pending")).size
+                val activeCount = repository.getDownloadsByStatusSync(listOf("Downloading", "Starting", "Waiting", "Pending")).size
                 val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
                 
                 if (activeCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
@@ -187,7 +187,7 @@ class DownloadWorker(
     }
 
     private suspend fun CoroutineScope.resumeActiveDownloads() {
-        val activeStatuses = listOf("Pending", "Downloading", "Waiting")
+        val activeStatuses = listOf("Pending", "Starting", "Downloading", "Waiting")
         val active = repository.getDownloadsByStatusSync(activeStatuses)
         if (active.isNotEmpty()) {
             Log.d("DownloadWorker", "Resuming/Syncing ${active.size} active downloads")
@@ -207,7 +207,7 @@ class DownloadWorker(
                     startYoutubeDLDownload(download, this)
                 }
             } else if (download.engine == "aria2") {
-                if (download.status == "Pending" || download.status == "Waiting") {
+                if (download.status == "Pending" || download.status == "Waiting" || download.status == "Starting") {
                     val gid = download.gid
                     if (gid != null) {
                         try {
@@ -304,7 +304,7 @@ class DownloadWorker(
                 val startupCheck = repository.getDownloadByGid(gid)
                 if (startupCheck == null || startupCheck.status == "Paused") return@launch
 
-                repository.updateStatus(gid, "Downloading")
+                repository.updateStatus(gid, "Starting")
                 
                 val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 var targetDir = File(baseDir, "Rabbit")
@@ -336,7 +336,8 @@ class DownloadWorker(
 
                         if (progress >= 0) {
                             val etaText = formatEta(eta)
-                            repository.updateStatus(gid, "Downloading", progress, speed, etaText)
+                            val status = if (progress > 0) "Downloading" else "Starting"
+                            repository.updateStatus(gid, status, progress, speed, etaText)
                             
                             if (!totalSize.isNullOrBlank()) {
                                 repository.updateFileSize(gid, totalSize)
@@ -463,8 +464,9 @@ class DownloadWorker(
             val progress = calculateProgress(task)
             val speed = formatSpeed(task.downloadSpeed.toLong())
             val eta = calculateEta(task)
-            Log.d("DownloadWorker", "Updating ${task.gid}: progress=$progress%, completed=${task.completedLength}, total=${task.totalLength}")
-            repository.updateStatus(task.gid, "Downloading", progress, speed, eta)
+            val status = if (progress > 0) "Downloading" else "Starting"
+            Log.d("DownloadWorker", "Updating ${task.gid}: status=$status, progress=$progress%, completed=${task.completedLength}, total=${task.totalLength}")
+            repository.updateStatus(task.gid, status, progress, speed, eta)
             repository.updateFileSize(task.gid, formatSize(task.totalLength.toLong()))
             repository.updateDownloadedSize(task.gid, formatSize(task.completedLength.toLong()))
         }
@@ -538,7 +540,8 @@ class DownloadWorker(
                 if (status != null) {
                     val downloadToUpdate = repository.getDownloadByGid(task.gid)
                     if (downloadToUpdate != null && downloadToUpdate.status != status && downloadToUpdate.status != "Completed") {
-                         repository.updateStatus(task.gid, status)
+                         val finalProgress = if (status == "Completed") 100f else calculateProgress(task)
+                         repository.updateStatus(task.gid, status, finalProgress)
                          if (status == "Completed") {
                              notificationHelper.showCompleted(downloadToUpdate.title ?: "A download")
                          }
@@ -548,7 +551,7 @@ class DownloadWorker(
         } catch (_: Exception) {}
 
         // --- YoutubeDL STATS ---
-        val youtubeDLActive = repository.getDownloadsByStatusSync(listOf("Downloading"))
+        val youtubeDLActive = repository.getDownloadsByStatusSync(listOf("Downloading", "Starting"))
             .filter { it.engine == "yt-dlp" }
 
         // --- NOTIFICATION ---

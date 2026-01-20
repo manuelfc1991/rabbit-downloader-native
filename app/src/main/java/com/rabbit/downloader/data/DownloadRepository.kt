@@ -64,7 +64,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     }
 
     suspend fun pauseAllDownloads() {
-        val activeStatuses = listOf("Downloading", "Pending", "Waiting")
+        val activeStatuses = listOf("Downloading", "Starting", "Pending", "Waiting")
         appDao.updateStatusForStatuses(activeStatuses, "Paused")
     }
 
