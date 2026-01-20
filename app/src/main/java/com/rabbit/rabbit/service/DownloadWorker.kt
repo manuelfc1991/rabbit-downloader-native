@@ -230,6 +230,38 @@ class DownloadWorker(
             val options = mutableMapOf<String, String>()
             if (download.isSequential) options["sequential-download"] = "true"
 
+            // Auto-Categorization Logic
+            val autoCat = repository.getSetting("auto_categorize_files", "false")?.toBoolean() ?: false
+            if (autoCat) {
+                val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                var category = "Other"
+
+                // 1. Check if it is a Torrent/Magnet
+                if (!download.torrentData.isNullOrBlank() || download.url.startsWith("magnet:")) {
+                    category = "Torrent"
+                } else {
+                    // 2. Check File Extension from URL
+                    val lowerUrl = download.url.lowercase()
+                    if (lowerUrl.endsWith(".zip") || lowerUrl.endsWith(".rar") || lowerUrl.endsWith(".7z") || lowerUrl.endsWith(".tar") || lowerUrl.endsWith(".gz") || lowerUrl.endsWith(".iso")) {
+                        category = "Compressed"
+                    } else if (lowerUrl.endsWith(".exe") || lowerUrl.endsWith(".apk") || lowerUrl.endsWith(".msi") || lowerUrl.endsWith(".deb") || lowerUrl.endsWith(".rpm")) {
+                        category = "Software"
+                    } else if (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg") || lowerUrl.endsWith(".png") || lowerUrl.endsWith(".gif") || lowerUrl.endsWith(".webp")) {
+                        category = "Images"
+                    } else if (lowerUrl.endsWith(".pdf") || lowerUrl.endsWith(".doc") || lowerUrl.endsWith(".docx") || lowerUrl.endsWith(".xls") || lowerUrl.endsWith(".txt")) {
+                        category = "Documents"
+                    } else if (lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov")) {
+                        category = "Video"
+                    } else if (lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")) {
+                        category = "Music"
+                    }
+                }
+
+                val targetDir = File(File(baseDir, "Rabbit"), category)
+                if (!targetDir.exists()) targetDir.mkdirs()
+                options["dir"] = targetDir.absolutePath
+            }
+
             val resp = if (!download.torrentData.isNullOrBlank()) {
                 val params = listOf(token, download.torrentData, emptyList<String>(), options)
                 val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.addTorrent", params = params)
@@ -263,12 +295,24 @@ class DownloadWorker(
                 if (startupCheck == null || startupCheck.status == "Paused") return@launch
 
                 repository.updateStatus(gid, "Downloading")
-                val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                val rabbitDir = File(dir, "rabbit").apply { mkdirs() }
+                
+                val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                var targetDir = File(baseDir, "Rabbit")
+                
+                // Auto-Categorization Logic for YT-DLP
+                val autoCat = repository.getSetting("auto_categorize_files", "false")?.toBoolean() ?: false
+                if (autoCat) {
+                    val isAudio = download.format == "bestaudio"
+                    // If regular expression match for "Audio" in title? No, safer to rely on format.
+                    val subFolder = if (isAudio) "Music" else "Video" 
+                    targetDir = File(targetDir, subFolder)
+                }
+                
+                if (!targetDir.exists()) targetDir.mkdirs()
                 
                 val response = youtubeDLManager.startDownload(
                     url = download.url, 
-                    dir = rabbitDir,
+                    dir = targetDir,
                     format = download.format ?: "best",
                     extractAudio = download.format == "bestaudio",
                     audioQuality = download.quality ?: "192k",

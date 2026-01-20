@@ -354,7 +354,7 @@ fun DashboardScreen(navController: NavController) {
                                     if (currentPath == null && download.status == "Completed") {
                                         android.util.Log.d("RabbitOpen", "Path is null but completed, attempting rescue...")
                                         val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                        val rabbitDir = java.io.File(dir, "rabbit")
+                                        val rabbitDir = java.io.File(dir, "Rabbit")
                                         val title = download.title ?: ""
                                         val rescuedFile = rabbitDir.listFiles()?.find { 
                                             it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
@@ -405,7 +405,7 @@ fun DashboardScreen(navController: NavController) {
                                     if (currentPath == null && download.status == "Completed") {
                                         android.util.Log.d("RabbitShare", "Path is null but completed, attempting rescue...")
                                         val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                        val rabbitDir = java.io.File(dir, "rabbit")
+                                        val rabbitDir = java.io.File(dir, "Rabbit")
                                         val title = download.title ?: ""
                                         val rescuedFile = rabbitDir.listFiles()?.find { 
                                             it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))

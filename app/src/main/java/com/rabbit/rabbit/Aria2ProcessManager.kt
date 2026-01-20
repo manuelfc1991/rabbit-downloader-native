@@ -22,7 +22,7 @@ class Aria2ProcessManager(private val context: Context) {
         get() = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
 
     private val dataDir: File
-        get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "rabbit").apply { mkdirs() }
+        get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit").apply { mkdirs() }
         
     private val sessionFile: File
         get() = File(context.getExternalFilesDir(null), "aria2.session")
