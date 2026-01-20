@@ -14,14 +14,14 @@ import androidx.room.PrimaryKey
 )
 data class Download(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val gid: String?, // aria2 GID or yt-dlp internal ID
+    val gid: String? = null, // aria2 GID or yt-dlp internal ID
     val url: String,
-    val title: String?,
-    val status: String?, // Pending, Downloading, Paused, Completed, Error
+    val title: String? = null,
+    val status: String? = null, // Pending, Downloading, Paused, Completed, Error
     val progress: Float = 0f,
-    val filePath: String?, // mapped from file_path
-    val engine: String?, // 'aria2' or 'yt-dlp'
-    val format: String? = "video",
+    val filePath: String? = null, // mapped from file_path
+    val engine: String? = null, // 'aria2' or 'yt-dlp'
+    val format: String? = "best",
     val quality: String? = "best",
     val downloadSpeed: String? = null,
     val uploadSpeed: String? = null,

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -41,6 +42,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPendingUrl() {
         _pendingUrl.value = null
+    }
+
+    fun addTorrentFile(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val content = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { 
+                        it.readBytes()
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("AppViewModel", "Failed to read torrent file: ${e.message}")
+                    null
+                }
+            }
+            
+            if (content != null) {
+                val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
+                
+                // Check duplicate
+                val pending = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
+                val isDuplicate = pending.any { it.torrentData == base64 }
+
+                if (isDuplicate) {
+                    android.util.Log.d("AppViewModel", "Duplicate torrent file ignored")
+                    return@launch
+                }
+
+                repository.insertDownload(
+                    com.rabbit.downloader.data.Download(
+                        url = uri.toString(),
+                        title = "Torrent File",
+                        status = "Pending",
+                        gid = null,
+                        engine = "aria2",
+                        torrentData = base64,
+                        filePath = null
+                    )
+                )
+                repository.enqueueDownloadWork()
+                android.util.Log.d("AppViewModel", "Torrent file added from intent: $uri")
+                
+                // Optional: Notify user
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, "Torrent added successfully", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     fun enqueueDownloadWork() {

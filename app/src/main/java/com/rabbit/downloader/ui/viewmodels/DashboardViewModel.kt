@@ -109,7 +109,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             
             if (content != null) {
                 // Check for duplicates based on content hash or similar
-                val base64 = android.util.Base64.encodeToString(content, android.util.Base64.DEFAULT)
+                val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
                 
                 // Simple check: do we have a download with this exact torrentData?
                 // Depending on DB schema, this might be heavy. 

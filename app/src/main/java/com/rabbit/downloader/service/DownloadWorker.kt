@@ -84,25 +84,38 @@ class DownloadWorker(
                 Log.d("DownloadWorker", "Loop iteration: rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")
                 
                 if (rulesSatisfied) {
+                    syncGlobalSettings() // Apply limits BEFORE resuming
                     resumeActiveDownloads()
                     syncActiveYoutubeDLJobs()
                 } else {
-                    Log.d("DownloadWorker", "Rules not satisfied, pausing downloads")
+                    Log.d("DownloadWorker", "Rules not satisfied (Night Owl or Battery/WiFi), pausing downloads")
                     pauseAllIfRunning()
+                    // Stop all yt-dlp jobs
                     activeYoutubeDLJobs.values.forEach { it.cancel() }
                     activeYoutubeDLJobs.clear()
+                    
+                    // Mark Downloading/Starting/Waiting as Waiting in DB to reflect they are paused by system
+                    val activeInDb = repository.getDownloadsByStatusSync(listOf("Downloading", "Starting", "Waiting"))
+                    activeInDb.forEach { dl ->
+                        repository.updateStatus(dl.gid ?: "", "Waiting")
+                    }
                 }
 
                 updateStatsAndNotifications()
                 syncGlobalSettings()
 
-                // Check if we should keep running
-                val activeCount = repository.getDownloadsByStatusSync(listOf("Downloading", "Starting", "Waiting", "Pending")).size
+                val activeStatuses = listOf("Downloading", "Starting", "Waiting", "Pending")
+                val activeCount = repository.getDownloadsByStatusSync(activeStatuses).size
                 val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
-                
+
                 if (activeCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
-                    Log.d("DownloadWorker", "No active downloads and remote access disabled, stopping worker")
-                    break
+                    // Small grace period to ensure we aren't just transitioning states (e.g. metadata fetching)
+                    delay(3000)
+                    val retryActiveCount = repository.getDownloadsByStatusSync(activeStatuses).size
+                    if (retryActiveCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
+                        Log.d("DownloadWorker", "No active downloads and remote access disabled, stopping worker")
+                        break
+                    }
                 }
 
                 delay(1000)
@@ -157,9 +170,9 @@ class DownloadWorker(
             val endTime = sdf.parse(end)
             if (currentTime == null || startTime == null || endTime == null) return true
             return if (startTime.before(endTime)) {
-                currentTime.after(startTime) && currentTime.before(endTime)
+                !currentTime.before(startTime) && !currentTime.after(endTime)
             } else {
-                currentTime.after(startTime) || currentTime.before(endTime)
+                !currentTime.before(startTime) || !currentTime.after(endTime)
             }
         } catch (_: Exception) { return true }
     }
@@ -187,11 +200,24 @@ class DownloadWorker(
     }
 
     private suspend fun CoroutineScope.resumeActiveDownloads() {
+        val maxConcurrent = repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3
+        val token = "token:rabbitD626835"
+
+        // Get currently active count from Aria2
+        val activeAria2Tasks = try {
+            val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = listOf(token))
+            Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList()
+        } catch (_: Exception) { emptyList() }
+        
+        var currentActiveTotal = activeAria2Tasks.size + activeYoutubeDLJobs.size
+
         val activeStatuses = listOf("Pending", "Starting", "Downloading", "Waiting")
         val active = repository.getDownloadsByStatusSync(activeStatuses)
+        
         if (active.isNotEmpty()) {
-            Log.d("DownloadWorker", "Resuming/Syncing ${active.size} active downloads")
+            Log.d("DownloadWorker", "Resuming/Syncing ${active.size} downloads. Total active now: $currentActiveTotal, Max: $maxConcurrent")
         }
+
         active.forEach { download ->
             // Final safety check for Play Store compliance
             if (PolicyValidator.isRestricted(download.url)) {
@@ -201,34 +227,33 @@ class DownloadWorker(
             }
             
             if (download.engine == "yt-dlp") {
-                val gid = download.gid
-                if (gid != null && !activeYoutubeDLJobs.containsKey(gid)) {
-                    Log.d("DownloadWorker", "Starting/Resuming YoutubeDL for $gid (status: ${download.status})")
-                    startYoutubeDLDownload(download, this)
+                val gid = download.gid ?: return@forEach
+                if (!activeYoutubeDLJobs.containsKey(gid)) {
+                    // Only start if we have slots
+                    if (currentActiveTotal < maxConcurrent) {
+                        Log.d("DownloadWorker", "Starting YoutubeDL for $gid (Slot available)")
+                        startYoutubeDLDownload(download, this)
+                        currentActiveTotal++
+                    } else if (download.status != "Waiting") {
+                        Log.d("DownloadWorker", "Marking yt-dlp $gid as Waiting (Max concurrency reached)")
+                        repository.updateStatus(gid, "Waiting")
+                    }
                 }
             } else if (download.engine == "aria2") {
-                if (download.status == "Pending" || download.status == "Waiting" || download.status == "Starting") {
-                    val gid = download.gid
-                    if (gid != null) {
-                        try {
-                            // 1. Try to unpause if it exists
-                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf("token:rabbitD626835", gid))
-                            Aria2Client.service.executeStringResult(unpauseReq)
-                            
-                            // 2. Check if it really is active/waiting now. If unpause failed (e.g. task removed or error), we might need to re-add? 
-                            // Actually, if it was removed, we can't unpause. If we re-add, we risk duplication if it was just completed.
-                            // For now, if GID exists, we assume unpause is enough.
-                            // If GID is missing (fresh magnet add), we add it.
-                        } catch (_: Exception) {
-                            // If unpause fails, it might not exist in Aria2 yet
-                            if (download.status == "Pending") {
-                                addAria2Download(download)
-                            }
+                val gid = download.gid
+                if (gid != null) {
+                    try {
+                        // For Aria2, we tell it to unpause. 
+                        // Aria2 native 'max-concurrent' setting will manage the internal queue.
+                        if (download.status == "Pending" || download.status == "Waiting" || download.status == "Starting" || download.status == "Downloading") {
+                             val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
+                             Aria2Client.service.executeStringResult(unpauseReq)
                         }
-                    } else if (download.status == "Pending") {
-                        // No GID yet, must be new
-                        addAria2Download(download)
+                    } catch (_: Exception) {
+                        if (download.status == "Pending") addAria2Download(download)
                     }
+                } else if (download.status == "Pending") {
+                    addAria2Download(download)
                 }
             }
         }
@@ -319,6 +344,20 @@ class DownloadWorker(
                 }
                 
                 if (!targetDir.exists()) targetDir.mkdirs()
+
+                // If started too early, title might be generic. Try to fetch real title/metadata if missing.
+                if (download.title == "Video Download (Pending)" || download.title.isNullOrBlank() || download.thumbnailUrl.isNullOrBlank()) {
+                    try {
+                        Log.d("DownloadWorker", "Fetching missing metadata for $gid before start...")
+                        val meta = youtubeDLManager.getMetadata(download.url)
+                        if (meta != null) {
+                            repository.updateTitle(gid, meta.title ?: "Video Download")
+                            repository.updateMetadata(gid, meta.thumbnail, meta.duration?.toString(), null)
+                        }
+                    } catch (e: Exception) {
+                        Log.e("DownloadWorker", "Metadata fetch failed for $gid", e)
+                    }
+                }
                 
                 val response = youtubeDLManager.startDownload(
                     url = download.url, 
@@ -389,9 +428,14 @@ class DownloadWorker(
         val token = "token:rabbitD626835"
         try {
             // 1. Get current limits from DB
-            val maxConcurrent = repository.getSetting("max_concurrent_downloads", "3") ?: "3"
-            val downloadLimit = repository.getSetting("download_limit", "0") ?: "0"
-            val uploadLimit = repository.getSetting("upload_limit", "0") ?: "0"
+            val maxConcurrentRaw = repository.getSetting("max_concurrent_downloads", "3")
+            val maxConcurrent = if (maxConcurrentRaw.isNullOrBlank()) "3" else maxConcurrentRaw
+            
+            val downloadLimitRaw = repository.getSetting("download_limit", "0")
+            val downloadLimit = if (downloadLimitRaw.isNullOrBlank()) "0" else downloadLimitRaw
+            
+            val uploadLimitRaw = repository.getSetting("upload_limit", "0")
+            val uploadLimit = if (uploadLimitRaw.isNullOrBlank()) "0" else uploadLimitRaw
 
             val dlLimitStr = if (downloadLimit == "0") "0" else "${downloadLimit}K"
             val ulLimitStr = if (uploadLimit == "0") "0" else "${uploadLimit}K"
@@ -532,7 +576,35 @@ class DownloadWorker(
                     "complete" -> "Completed"
                     "error" -> {
                         Log.e("DownloadWorker", "Task ${task.gid} error. Code: ${task.errorCode}, Msg: ${task.errorMessage}")
-                        "Error"
+                        if (task.errorCode == "12") {
+                            // InfoHash already registered - this is a duplicate or we lost track of the real GID.
+                            val infoHash = task.infoHash ?: task.errorMessage?.let { msg ->
+                                // Fallback: try to extract from error message if possible
+                                if (msg.contains("InfoHash ")) {
+                                    msg.substringAfter("InfoHash ").substringBefore(" ")
+                                } else null
+                            }
+                            
+                            Log.w("DownloadWorker", "Duplicate task detected: ${task.gid} (InfoHash: $infoHash)")
+                            
+                            // 1. Search for a healthy version of this download in Aria2
+                            val allTasks = activeTasks + waitingTasks
+                            val existingTask = allTasks.find { it.infoHash == infoHash && it.gid != task.gid }
+                            
+                            if (existingTask != null) {
+                                // We found the "live" version. Transition our DB entry to this GID.
+                                Log.i("DownloadWorker", "Rescuing task: transitioning ${task.gid} -> ${existingTask.gid}")
+                                repository.updateGidByOldGid(task.gid, existingTask.gid)
+                            } else {
+                                // No live version found? Maybe it's also in 'stopped'. 
+                                // To avoid complex sync loops, just delete the failing duplicate if we have another DB entry.
+                                Log.w("DownloadWorker", "No healthy counterpart found for duplicate. Cleanup.")
+                                repository.deleteDownload(task.gid)
+                            }
+                            null 
+                        } else {
+                            "Error"
+                        }
                     }
                     "removed" -> "Paused" // Handle manual removals as paused in DB if not deleted
                     else -> null

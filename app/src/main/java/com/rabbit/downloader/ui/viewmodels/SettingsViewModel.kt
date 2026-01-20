@@ -94,6 +94,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateMaxConcurrent(value: String) {
         _uiState.value = _uiState.value.copy(maxConcurrentDownloads = value)
         saveSetting("max_concurrent_downloads", value)
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateDownloadLimit(value: String) {
@@ -131,29 +132,34 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateWifiOnly(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(wifiOnly = enabled)
         saveSetting("wifi_only", enabled.toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateBatteryGuard(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(batteryGuard = enabled)
         saveSetting("battery_guard", enabled.toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateNightOwlEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(nightOwlEnabled = enabled)
         saveSetting("night_owl_enabled", enabled.toString())
         saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateNightOwlStart(value: String) {
         _uiState.value = _uiState.value.copy(nightOwlStart = value)
         saveSetting("night_owl_start", value)
         saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateNightOwlEnd(value: String) {
         _uiState.value = _uiState.value.copy(nightOwlEnd = value)
         saveSetting("night_owl_end", value)
         saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateAutoCategory(enabled: Boolean) {

@@ -124,6 +124,40 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 withContext(NonCancellable) {
                     // Check for duplicates
                     val existing = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
+                    
+                    // Handle local torrent file URI
+                    if (url.startsWith("content://") || url.startsWith("file://")) {
+                        val uri = android.net.Uri.parse(url)
+                        val type = getApplication<android.app.Application>().contentResolver.getType(uri)
+                        val isTorrentFile = type == "application/x-bittorrent" || 
+                                           uri.path?.endsWith(".torrent", ignoreCase = true) == true
+                        
+                        if (isTorrentFile) {
+                            val content = withContext(Dispatchers.IO) {
+                                try {
+                                    getApplication<android.app.Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                } catch (e: Exception) { null }
+                            }
+                            if (content != null) {
+                                val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
+                                if (existing.any { it.torrentData == base64 }) return@withContext
+                                
+                                repository.insertDownload(
+                                    Download(
+                                        url = url,
+                                        title = "Torrent File",
+                                        status = "Pending",
+                                        engine = "aria2",
+                                        torrentData = base64,
+                                        isSequential = isSequential
+                                    )
+                                )
+                                repository.enqueueDownloadWork()
+                                return@withContext
+                            }
+                        }
+                    }
+
                     if (existing.any { it.url == url }) {
                          Log.d("AddDownloadVM", "Duplicate URL ignored: $url")
                          return@withContext
@@ -196,6 +230,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                 status = "Pending",
                                 gid = if (isLikelyVideo && !forceAria) "youtubedl_${System.currentTimeMillis()}" else null,
                                 engine = if (isLikelyVideo && !forceAria) "yt-dlp" else "aria2",
+                                format = if (isLikelyVideo && !forceAria) (selectedFormat ?: if (_selectedFormatType.value == "Audio") "bestaudio" else "best") else "best",
+                                quality = selectedQuality ?: "best",
                                 filePath = null,
                                 isSequential = isSequential
                             )

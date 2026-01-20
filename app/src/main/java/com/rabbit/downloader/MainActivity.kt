@@ -83,17 +83,31 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> {
                 if ("text/plain" == intent.type) {
                     intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
-                        viewModel.setPendingUrl(text)
+                        if (text.startsWith("magnet:")) {
+                             viewModel.setPendingUrl(text)
+                        } else {
+                             viewModel.setPendingUrl(text)
+                        }
                     }
                 } else if (intent.type == "application/x-bittorrent" || intent.type == "application/octet-stream") {
                     IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { uri ->
-                        viewModel.setPendingUrl(uri.toString())
+                        viewModel.addTorrentFile(uri)
                     }
                 }
             }
             Intent.ACTION_VIEW -> {
                 intent.data?.let { uri ->
-                    viewModel.setPendingUrl(uri.toString())
+                    val type = intent.type ?: contentResolver.getType(uri)
+                    val isTorrent = type == "application/x-bittorrent" || 
+                                   type == "application/x-torrent" ||
+                                   type == "application/torrent" ||
+                                   uri.toString().endsWith(".torrent", ignoreCase = true)
+                    
+                    if (isTorrent) {
+                        viewModel.addTorrentFile(uri)
+                    } else {
+                        viewModel.setPendingUrl(uri.toString())
+                    }
                 }
             }
         }
