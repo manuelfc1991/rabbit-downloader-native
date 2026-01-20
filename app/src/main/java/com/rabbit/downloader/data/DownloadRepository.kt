@@ -52,9 +52,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         val current = appDao.getDownloadByGid(gid)
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
-            // This prevents "flickering" back to 0% during engine initialization/resume
+            // EXCEPT if we are resetting (progress near 0) or the download is starting over (status is Starting/Waiting)
             val currentProgress = current?.progress ?: 0f
-            val shouldUpdateProgress = progress > currentProgress || progress == 100f
+            val isRestarting = (status == "Starting" || status == "Waiting" || status == "Pending") && progress < 1f
+            val shouldUpdateProgress = progress > currentProgress || progress == 100f || isRestarting || progress == 0f
             
             appDao.updateStatus(
                 gid, 
@@ -76,6 +77,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     suspend fun resumeAllDownloads() {
         val pausedStatuses = listOf("Paused", "Error")
         appDao.updateStatusForStatuses(pausedStatuses, "Pending")
+    }
+
+    suspend fun updateStatusForStatuses(statuses: List<String>, newStatus: String) {
+        appDao.updateStatusForStatuses(statuses, newStatus)
     }
 
     @Suppress("unused")
@@ -136,6 +141,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
     suspend fun deleteDownload(gid: String) {
         appDao.deleteDownload(gid)
+    }
+
+    suspend fun deleteDownloadById(id: Int) {
+        appDao.deleteDownloadById(id)
     }
 
     suspend fun deleteAllDownloads() {

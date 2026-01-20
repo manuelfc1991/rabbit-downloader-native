@@ -49,7 +49,7 @@ class NotificationHelper(private val context: Context) {
 
     fun getForegroundInfo(
         filename: String,
-        progress: Int,
+        progress: Float,
         speed: String?,
         activeCount: Int = 1,
         lines: List<String>? = null
@@ -81,7 +81,7 @@ class NotificationHelper(private val context: Context) {
 
     private fun createProgressNotification(
         filename: String,
-        progress: Int,
+        progress: Float,
         speed: String?,
         activeCount: Int,
         lines: List<String>?
@@ -96,16 +96,22 @@ class NotificationHelper(private val context: Context) {
         val parts = mutableListOf<String>()
         if (!speed.isNullOrEmpty()) parts.add(speed)
         val infoText = parts.joinToString(" • ")
+        
+        val displayTitle = if (activeCount == 1) {
+            "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
+        } else {
+            "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
+        }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setLargeIcon(getBitmapFromResource(R.mipmap.ic_launcher))
-            .setContentTitle(filename)
+            .setContentTitle(displayTitle)
             .setContentText(infoText)
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .setProgress(100, progress, false)
+            .setProgress(100, progress.toInt(), false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 

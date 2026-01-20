@@ -34,7 +34,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val database = AppDatabase.getDatabase(application)
         repository = DownloadRepository(database.appDao(), application)
         
-        activeDownloads = repository.getDownloadsByStatus(listOf("Pending", "Starting", "Downloading", "Waiting", "Paused", "Error"))
+        activeDownloads = repository.getDownloadsByStatus(listOf(
+            "Pending", "Starting", "Downloading", "Waiting", "Paused", "Error",
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Schedule)"
+        ))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
         finishedDownloads = repository.getDownloadsByStatus(listOf("Completed"))
@@ -87,9 +90,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun deleteDownload(gid: String) {
+    fun deleteDownload(download: Download) {
         viewModelScope.launch {
-            repository.deleteDownload(gid)
+            if (!download.gid.isNullOrBlank()) {
+                repository.deleteDownload(download.gid)
+            } else {
+                repository.deleteDownloadById(download.id)
+            }
             repository.enqueueDownloadWork()
         }
     }

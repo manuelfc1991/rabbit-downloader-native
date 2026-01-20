@@ -94,17 +94,16 @@ class DownloadWorker(
                     activeYoutubeDLJobs.values.forEach { it.cancel() }
                     activeYoutubeDLJobs.clear()
                     
-                    // Mark Downloading/Starting/Waiting as Waiting in DB to reflect they are paused by system
-                    val activeInDb = repository.getDownloadsByStatusSync(listOf("Downloading", "Starting", "Waiting"))
-                    activeInDb.forEach { dl ->
-                        repository.updateStatus(dl.gid ?: "", "Waiting")
-                    }
+                    updateStatusForBlockedRules() // Inform user WHY it stopped (e.g. "Waiting for Wi-Fi")
                 }
 
-                updateStatsAndNotifications()
+                updateStatsAndNotifications(rulesSatisfied)
                 syncGlobalSettings()
 
-                val activeStatuses = listOf("Downloading", "Starting", "Waiting", "Pending")
+                val activeStatuses = listOf(
+                    "Downloading", "Starting", "Waiting", "Pending", 
+                    "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Schedule)"
+                )
                 val activeCount = repository.getDownloadsByStatusSync(activeStatuses).size
                 val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
 
@@ -199,6 +198,25 @@ class DownloadWorker(
         Aria2Client.service.executeStringResult(req)
     }
 
+    private suspend fun updateStatusForBlockedRules() {
+        val wifiOnly = repository.getSetting("wifi_only", "false")?.toBoolean() ?: false
+        val batteryGuard = repository.getSetting("battery_guard", "true")?.toBoolean() ?: true
+        val nightOwl = repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false
+        
+        val wifiOk = !wifiOnly || isWifiConnected()
+        val batteryOk = !batteryGuard || !isBatteryLow()
+        
+        val reason = when {
+            !wifiOk -> "Waiting for Wi-Fi"
+            !batteryOk -> "Waiting (Low Battery)"
+            nightOwl -> "Waiting (Schedule)"
+            else -> "Waiting"
+        }
+
+        // Use the DAO method to update all affected downloads at once, including those without a GID yet
+        repository.updateStatusForStatuses(listOf("Pending", "Starting", "Downloading"), reason)
+    }
+
     private suspend fun CoroutineScope.resumeActiveDownloads() {
         val maxConcurrent = repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3
         val token = "token:rabbitD626835"
@@ -211,7 +229,10 @@ class DownloadWorker(
         
         var currentActiveTotal = activeAria2Tasks.size + activeYoutubeDLJobs.size
 
-        val activeStatuses = listOf("Pending", "Starting", "Downloading", "Waiting")
+        val activeStatuses = listOf(
+            "Pending", "Starting", "Downloading", "Waiting",
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Schedule)"
+        )
         val active = repository.getDownloadsByStatusSync(activeStatuses)
         
         if (active.isNotEmpty()) {
@@ -245,14 +266,15 @@ class DownloadWorker(
                     try {
                         // For Aria2, we tell it to unpause. 
                         // Aria2 native 'max-concurrent' setting will manage the internal queue.
-                        if (download.status == "Pending" || download.status == "Waiting" || download.status == "Starting" || download.status == "Downloading") {
+                        if (download.status == "Pending" || download.status == "Waiting" || download.status == "Starting" || download.status == "Downloading" || 
+                            download.status?.startsWith("Waiting (") == true || download.status == "Waiting for Wi-Fi") {
                              val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
                              Aria2Client.service.executeStringResult(unpauseReq)
                         }
                     } catch (_: Exception) {
-                        if (download.status == "Pending") addAria2Download(download)
+                        if (download.status == "Pending" || download.status?.startsWith("Waiting") == true) addAria2Download(download)
                     }
-                } else if (download.status == "Pending") {
+                } else if (download.status == "Pending" || download.status?.startsWith("Waiting") == true) {
                     addAria2Download(download)
                 }
             }
@@ -467,7 +489,7 @@ class DownloadWorker(
         }
     }
 
-    private suspend fun updateStatsAndNotifications() {
+    private suspend fun updateStatsAndNotifications(rulesSatisfied: Boolean) {
         val token = "token:rabbitD626835"
         
         // --- ARIA2 STATS ---
@@ -497,7 +519,6 @@ class DownloadWorker(
                 continue 
             }
 
-
             // Sync Filename/Title if missing
             val newTitle = getAria2TaskName(task)
             if (download != null && !newTitle.isNullOrBlank() && 
@@ -508,9 +529,17 @@ class DownloadWorker(
             val progress = calculateProgress(task)
             val speed = formatSpeed(task.downloadSpeed.toLong())
             val eta = calculateEta(task)
-            val status = if (progress > 0) "Downloading" else "Starting"
-            Log.d("DownloadWorker", "Updating ${task.gid}: status=$status, progress=$progress%, completed=${task.completedLength}, total=${task.totalLength}")
-            repository.updateStatus(task.gid, status, progress, speed, eta)
+            
+            // IF rules are satisfied, we can update status to Downloading/Starting
+            // IF NOT satisfied, we keep the "Waiting for..." status set by updateStatusForBlockedRules
+            if (rulesSatisfied) {
+                val status = if (progress > 0) "Downloading" else "Starting"
+                repository.updateStatus(task.gid, status, progress, speed, eta)
+            } else {
+                // Just update progress/speed/eta but not status
+                repository.updateStatus(task.gid, download?.status ?: "Waiting", progress, speed, eta)
+            }
+            
             repository.updateFileSize(task.gid, formatSize(task.totalLength.toLong()))
             repository.updateDownloadedSize(task.gid, formatSize(task.completedLength.toLong()))
         }
@@ -528,15 +557,27 @@ class DownloadWorker(
             }
             
             // Resume if DB says Downloading but Aria2 is paused
-            if (download?.status == "Downloading" && task.status == "paused") {
+            if (download?.status == "Downloading" && task.status == "paused" && rulesSatisfied) {
                 try {
                     val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, task.gid))
                     Aria2Client.service.executeStringResult(unpauseReq)
                 } catch (_: Exception) {}
             }
 
-            val status = if (task.status == "waiting") "Waiting" else "Paused"
-            repository.updateStatus(task.gid, status, calculateProgress(task))
+            // Sync Filename/Title for waiting tasks too!
+            val newTitle = getAria2TaskName(task)
+            if (download != null && !newTitle.isNullOrBlank() && 
+                (download.title.isNullOrBlank() || download.title == "Torrent File" || download.title == "Fetching Metadata..." || download.title == "Magnet Download" || download.title == "File Download")) {
+                repository.updateTitle(task.gid, newTitle)
+            }
+
+            if (rulesSatisfied) {
+                val status = if (task.status == "waiting") "Waiting" else "Paused"
+                repository.updateStatus(task.gid, status, calculateProgress(task))
+            } else {
+                // Keep the "Waiting for..." status
+                repository.updateStatus(task.gid, download?.status ?: "Waiting", calculateProgress(task))
+            }
         }
 
         // Handle Completed/Stopped tasks to update DB
@@ -559,7 +600,11 @@ class DownloadWorker(
                         }
                         
                         repository.updateGidByOldGid(task.gid, newGid)
-                        repository.updateStatus(newGid, "Waiting")
+                        
+                        // Explicitly reset status and progress for the new task
+                        val cleanName = getAria2TaskName(task)?.replace("[METADATA]", "")?.trim()
+                        if (!cleanName.isNullOrBlank()) repository.updateTitle(newGid, cleanName)
+                        repository.updateStatus(newGid, "Waiting", 0f) 
                     }
                     continue
                 }
@@ -587,8 +632,11 @@ class DownloadWorker(
                             
                             Log.w("DownloadWorker", "Duplicate task detected: ${task.gid} (InfoHash: $infoHash)")
                             
-                            // 1. Search for a healthy version of this download in Aria2
-                            val allTasks = activeTasks + waitingTasks
+                            // 1. Search for a healthy version of this download in Aria 2
+                            val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 50))
+                            val fullStoppedTasks = try { Aria2Client.service.tellStopped(fullStoppedReq).body()?.result ?: emptyList() } catch (_: Exception) { emptyList() }
+                            
+                            val allTasks = activeTasks + waitingTasks + fullStoppedTasks
                             val existingTask = allTasks.find { it.infoHash == infoHash && it.gid != task.gid }
                             
                             if (existingTask != null) {
@@ -596,10 +644,11 @@ class DownloadWorker(
                                 Log.i("DownloadWorker", "Rescuing task: transitioning ${task.gid} -> ${existingTask.gid}")
                                 repository.updateGidByOldGid(task.gid, existingTask.gid)
                             } else {
-                                // No live version found? Maybe it's also in 'stopped'. 
-                                // To avoid complex sync loops, just delete the failing duplicate if we have another DB entry.
-                                Log.w("DownloadWorker", "No healthy counterpart found for duplicate. Cleanup.")
-                                repository.deleteDownload(task.gid)
+                                // If we STILL can't find it, it's safer to keep the entry in Rabbit DB 
+                                // but mark it as Error or Paused rather than flat-out deleting it, 
+                                // so the user at least sees SOMETHING on the list.
+                                Log.w("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")
+                                repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine")
                             }
                             null 
                         } else {
@@ -649,8 +698,8 @@ class DownloadWorker(
             val totalProgress = if (activeTasks.isNotEmpty() || youtubeDLActive.isNotEmpty()) {
                 val p1 = activeTasks.map { calculateProgress(it) }
                 val p2 = youtubeDLActive.map { it.progress }
-                (p1 + p2).average().toInt()
-            } else 0
+                (p1 + p2).average().toFloat()
+            } else 0f
 
             val mainTitle = when {
                 activeTasks.size + youtubeDLActive.size == 1 -> {
@@ -745,13 +794,13 @@ class DownloadWorker(
 
     private fun getAria2TaskName(task: com.rabbit.downloader.network.model.Aria2Task): String? {
         // 1. Torrent Name
-        task.bittorrent?.info?.name?.let { if (it.isNotBlank()) return it }
+        task.bittorrent?.info?.name?.let { if (it.isNotBlank()) return it.replace("[METADATA]", "").trim() }
         
         // 2. Filename from first file
         task.files?.firstOrNull()?.let { file ->
             if (file.path.isNotBlank()) {
                 val f = File(file.path)
-                if (f.name.isNotBlank()) return f.name
+                if (f.name.isNotBlank()) return f.name.replace("[METADATA]", "").trim()
             }
         }
         

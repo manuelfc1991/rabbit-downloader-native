@@ -116,7 +116,7 @@ fun DashboardScreen(navController: NavController) {
             }
         )
     }
-    var downloadToDelete by remember { mutableStateOf<String?>(null) }
+    var downloadToDelete by remember { mutableStateOf<Download?>(null) }
 
     val torrentFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -212,7 +212,7 @@ fun DashboardScreen(navController: NavController) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text("A premium, high-performance universal downloader powered by Aria2 and YT-DLP.", color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Text("© 2026 Rabbit Team", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                                Text("© 2026 Rabbit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                             }
                         },
                         confirmButton = {
@@ -231,8 +231,8 @@ fun DashboardScreen(navController: NavController) {
                         confirmButton = {
                             TextButton(
                                 onClick = {
-                                    downloadToDelete?.let { gid ->
-                                        viewModel.deleteDownload(gid)
+                                    downloadToDelete?.let { download ->
+                                        viewModel.deleteDownload(download)
                                     }
                                     downloadToDelete = null
                                 },
@@ -344,7 +344,7 @@ fun DashboardScreen(navController: NavController) {
                             when (action) {
                                 "Pause" -> viewModel.pauseDownload(download.gid ?: "")
                                 "Resume" -> viewModel.resumeDownload(download.gid ?: "")
-                                "Delete" -> downloadToDelete = download.gid
+                                "Delete" -> downloadToDelete = download
                                 "Open" -> {
                                     android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
                                     var currentPath = download.filePath
@@ -501,7 +501,7 @@ fun DownloadItemCard(
                     "Error" -> MaterialTheme.colorScheme.error
                     "Starting" -> MaterialTheme.colorScheme.primary
                     "Downloading" -> MaterialTheme.colorScheme.primary
-                    "Completed" -> androidx.compose.ui.graphics.Color(0xFF43A047)
+                    "Completed" -> MaterialTheme.colorScheme.primary
                     else -> androidx.compose.ui.graphics.Color.Gray
                 },
                 modifier = Modifier.padding(top = 4.dp),
@@ -522,7 +522,7 @@ fun DownloadItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp),
-                color = if (download.status == "Completed") androidx.compose.ui.graphics.Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 

@@ -213,7 +213,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         } else if (isLikelyVideo) {
                             "Video Download (Pending)"
                         } else if (url.startsWith("magnet:")) {
-                            "Magnet Download"
+                            "Magnet Download: Fetching Metadata..."
                         } else {
                             "File Download"
                         }

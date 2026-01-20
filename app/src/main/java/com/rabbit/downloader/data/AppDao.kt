@@ -77,6 +77,9 @@ interface AppDao {
     @Query("DELETE FROM downloads WHERE gid = :gid")
     suspend fun deleteDownload(gid: String)
 
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun deleteDownloadById(id: Int)
+
     @Query("DELETE FROM downloads")
     suspend fun deleteAllDownloads()
 
