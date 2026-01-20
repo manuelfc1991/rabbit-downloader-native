@@ -57,6 +57,27 @@ class NotificationHelper(private val context: Context) {
         return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
     }
 
+    fun getRemoteAccessForegroundInfo(ip: String): ForegroundInfo {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setLargeIcon(getBitmapFromResource(R.mipmap.ic_launcher))
+            .setContentTitle("Remote Access Active")
+            .setContentText("Aria2 RPC is running at $ip:6800")
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+        return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
+    }
+
     private fun createProgressNotification(
         filename: String,
         progress: Int,

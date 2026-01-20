@@ -33,7 +33,7 @@ data class SettingsUiState(
     val nightOwlEnabled: Boolean = false,
     val nightOwlStart: String = "00:00",
     val nightOwlEnd: String = "08:00",
-    val autoCategory: Boolean = true,
+    val autoCategory: Boolean = false,
     val localIp: String = "Detecting..."
 )
 
@@ -76,7 +76,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 nightOwlEnabled = (settings["night_owl_enabled"] ?: "false").toBoolean(),
                 nightOwlStart = settings["night_owl_start"] ?: "00:00",
                 nightOwlEnd = settings["night_owl_end"] ?: "08:00",
-                autoCategory = (settings["auto_category"] ?: "true").toBoolean()
+                autoCategory = (settings["auto_category"] ?: "false").toBoolean()
             )
             
             withContext(Dispatchers.Main) {
@@ -109,6 +109,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateRemoteEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(remoteEnabled = enabled)
         saveSetting("remote_enabled", enabled.toString())
+        if (enabled) {
+            viewModelScope.launch {
+                repository.enqueueDownloadWork()
+            }
+        }
     }
 
     fun updateDarkMode(enabled: Boolean) {

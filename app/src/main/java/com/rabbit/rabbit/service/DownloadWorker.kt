@@ -97,8 +97,10 @@ class DownloadWorker(
 
                 // Check if we should keep running
                 val activeCount = repository.getDownloadsByStatusSync(listOf("Downloading", "Waiting", "Pending")).size
-                if (activeCount == 0 && activeYoutubeDLJobs.isEmpty()) {
-                    Log.d("DownloadWorker", "No active downloads, stopping worker")
+                val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+                
+                if (activeCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
+                    Log.d("DownloadWorker", "No active downloads and remote access disabled, stopping worker")
                     break
                 }
 
@@ -231,7 +233,7 @@ class DownloadWorker(
             if (download.isSequential) options["sequential-download"] = "true"
 
             // Auto-Categorization Logic
-            val autoCat = repository.getSetting("auto_categorize_files", "false")?.toBoolean() ?: false
+            val autoCat = repository.getSetting("auto_category", "false")?.toBoolean() ?: false
             if (autoCat) {
                 val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 var category = "Other"
@@ -300,7 +302,7 @@ class DownloadWorker(
                 var targetDir = File(baseDir, "Rabbit")
                 
                 // Auto-Categorization Logic for YT-DLP
-                val autoCat = repository.getSetting("auto_categorize_files", "false")?.toBoolean() ?: false
+                val autoCat = repository.getSetting("auto_category", "false")?.toBoolean() ?: false
                 if (autoCat) {
                     val isAudio = download.format == "bestaudio"
                     // If regular expression match for "Audio" in title? No, safer to rely on format.
@@ -542,6 +544,7 @@ class DownloadWorker(
             .filter { it.engine == "yt-dlp" }
 
         // --- NOTIFICATION ---
+        val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
         if (activeTasks.isNotEmpty() || youtubeDLActive.isNotEmpty()) {
             val aria2Speed = activeTasks.sumOf { it.downloadSpeed.toLong() }
             // Note: We don't have a numeric speed for YoutubeDL easily, we rely on the string "1.2 MB/s" in the DB.
@@ -583,7 +586,28 @@ class DownloadWorker(
                 activeCount = activeTasks.size + youtubeDLActive.size,
                 lines = lines
             ))
+        } else if (remoteEnabled) {
+            // Show Remote Access notification to keep worker alive
+            val ip = getLocalIpAddress()
+            setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip))
         }
+    }
+
+    private fun getLocalIpAddress(): String {
+        try {
+            val en = java.net.NetworkInterface.getNetworkInterfaces()
+            while (en.hasMoreElements()) {
+                val intf = en.nextElement()
+                val enumIpAddr = intf.inetAddresses
+                while (enumIpAddr.hasMoreElements()) {
+                    val inetAddress = enumIpAddr.nextElement()
+                    if (!inetAddress.isLoopbackAddress && inetAddress is java.net.Inet4Address) {
+                        return inetAddress.hostAddress ?: "Unknown"
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return "Unknown"
     }
 
     private fun formatSpeed(bytesPerSec: Long): String {

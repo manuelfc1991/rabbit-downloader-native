@@ -125,6 +125,7 @@ class Aria2ProcessManager(private val context: Context) {
                 "--peer-agent=Rabbit/1.0",
                 "--peer-id-prefix=-RD1000-",
                 "--seed-time=0",
+                "--rpc-listen-port=6800",
                 "--max-concurrent-downloads=$maxConcurrent"
             )
             

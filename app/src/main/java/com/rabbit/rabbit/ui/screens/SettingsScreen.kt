@@ -294,7 +294,7 @@ fun SettingsScreen(navController: NavController) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         SettingSwitchItem(
                             title = "Enable Remote Access",
-                            description = "Allow control via Web UI using the RPC secret provided below.",
+                            description = "Allow control via Web UI using the RPC secret provided below. Works best with Aria2 browser extensions.",
                             checked = uiState.remoteEnabled,
                             onCheckedChange = { viewModel.updateRemoteEnabled(it) }
                         )
@@ -348,7 +348,7 @@ fun SettingsScreen(navController: NavController) {
                                 }
                                 
                                 Text(
-                                    text = "Note: Web UI requires both devices to be on the same Wi-Fi.",
+                                        text = "Note: Web UI requires both devices to be on the same Wi-Fi. Works great with browser extensions (Aria2 for Chrome/Firefox).",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
