@@ -48,12 +48,40 @@ fun DownloadDetailsScreen(
     val aria2Task by viewModel.aria2Task.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     LaunchedEffect(gid) {
         viewModel.loadDownload(gid)
     }
 
     val context = LocalContext.current
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete Download") },
+            text = { Text("Are you sure you want to delete this download? This action cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        download?.gid?.let { gid ->
+                           viewModel.deleteDownload(gid)
+                           navController.popBackStack()
+                        }
+                        showDeleteConfirmation = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -78,10 +106,7 @@ fun DownloadDetailsScreen(
                         }
                     }
                     IconButton(onClick = { 
-                        download?.gid?.let { gid ->
-                           viewModel.deleteDownload(gid)
-                           navController.popBackStack()
-                        }
+                        showDeleteConfirmation = true
                     }) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.White)
                     }

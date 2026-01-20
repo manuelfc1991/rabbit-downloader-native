@@ -58,6 +58,7 @@ fun DashboardScreen(navController: NavController) {
     
     var showMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var downloadToDelete by remember { mutableStateOf<String?>(null) }
 
     val torrentFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -164,6 +165,32 @@ fun DashboardScreen(navController: NavController) {
                     )
                 }
 
+                if (downloadToDelete != null) {
+                    AlertDialog(
+                        onDismissRequest = { downloadToDelete = null },
+                        title = { Text("Delete Download") },
+                        text = { Text("Are you sure you want to delete this download? This action cannot be undone.") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    downloadToDelete?.let { gid ->
+                                        viewModel.deleteDownload(gid)
+                                    }
+                                    downloadToDelete = null
+                                },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Text("Delete")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { downloadToDelete = null }) {
+                                Text("Cancel")
+                            }
+                        }
+                    )
+                }
+
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.background,
@@ -259,7 +286,7 @@ fun DashboardScreen(navController: NavController) {
                             when (action) {
                                 "Pause" -> viewModel.pauseDownload(download.gid ?: "")
                                 "Resume" -> viewModel.resumeDownload(download.gid ?: "")
-                                "Delete" -> viewModel.deleteDownload(download.gid ?: "")
+                                "Delete" -> downloadToDelete = download.gid
                                 "Open" -> {
                                     android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
                                     var currentPath = download.filePath
