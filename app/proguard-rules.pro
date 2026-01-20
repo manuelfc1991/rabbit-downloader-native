@@ -4,8 +4,8 @@
 # Retrofit
 -keepattributes Signature
 -keepattributes *Annotation*
--keep class com.rabbit.rabbit.data.** { *; }
--keep class com.rabbit.rabbit.network.model.** { *; }
+-keep class com.rabbit.downloader.data.** { *; }
+-keep class com.rabbit.downloader.network.model.** { *; }
 
 # Room
 -keep class androidx.room.RoomDatabase

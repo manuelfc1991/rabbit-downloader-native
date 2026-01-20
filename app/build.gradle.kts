@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.rabbit.rabbit"
+    namespace = "com.rabbit.downloader"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.rabbit.rabbit"
+        applicationId = "com.rabbit.downloader"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
