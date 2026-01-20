@@ -646,7 +646,8 @@ class DownloadWorker(
     }
 
     private fun formatEta(seconds: Long): String {
-        if (seconds <= 0) return "--"
+        if (seconds < 0) return "--"
+        if (seconds == 0L) return "0s"
         if (seconds > 86400 * 365) return "> 1 year"
 
         val h = seconds / 3600

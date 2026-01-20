@@ -538,10 +538,13 @@ fun DownloadItemCard(
                     val downloaded = download.downloadedSize ?: "0.0 B"
                     val total = download.fileSize ?: "0.0 B"
                     append("$downloaded / $total")
-                    append(" | ")
-                    append(download.downloadSpeed ?: "0.00 MB/s")
-                    append(" • ")
-                    append(download.eta ?: "-:--:--")
+                    
+                    if (download.status != "Completed") {
+                        append(" | ")
+                        append(download.downloadSpeed ?: "0.00 MB/s")
+                        append(" • ")
+                        append(download.eta ?: "--")
+                    }
                 }
                 
                 Text(

@@ -49,12 +49,17 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     }
 
     suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, eta: String? = null) {
+        val current = appDao.getDownloadByGid(gid)
         if (progress != null) {
-            val current = appDao.getDownloadByGid(gid)
+            // Safe Progress Logic: Only update if progress increased or reached 100%
+            // This prevents "flickering" back to 0% during engine initialization/resume
+            val currentProgress = current?.progress ?: 0f
+            val shouldUpdateProgress = progress > currentProgress || progress == 100f
+            
             appDao.updateStatus(
                 gid, 
                 status, 
-                progress, 
+                if (shouldUpdateProgress) progress else currentProgress, 
                 speed ?: current?.downloadSpeed, 
                 eta ?: current?.eta
             )
