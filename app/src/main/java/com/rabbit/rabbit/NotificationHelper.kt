@@ -36,7 +36,7 @@ class NotificationHelper(private val context: Context) {
 
             // Download progress channel
             val name = "Downloads"
-            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Download progress notifications"
                 setShowBadge(true)
             }
@@ -84,7 +84,7 @@ class NotificationHelper(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setProgress(100, progress, false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (activeCount > 1 && !lines.isNullOrEmpty()) {
