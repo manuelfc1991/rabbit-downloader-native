@@ -56,10 +56,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         val current = appDao.getDownloadByGid(gid)
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
-            // EXCEPT if we are resetting (progress near 0) or the download is starting over (status is Starting/Waiting)
+            // This prevents progress from flickering back to 0% during metadata fetch or engine restarts
             val currentProgress = current?.progress ?: 0f
-            val isRestarting = (status == "Starting" || status == "Waiting" || status == "Pending") && progress < 1f
-            val shouldUpdateProgress = progress > currentProgress || progress == 100f || isRestarting || progress == 0f
+            val shouldUpdateProgress = progress > currentProgress || progress >= 100f
             
             appDao.updateStatus(
                 gid, 

@@ -43,6 +43,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         finishedDownloads = repository.getDownloadsByStatus(listOf("Completed"))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
             
+        repository.enqueueDownloadWork()
         checkDisclaimer()
     }
     
@@ -127,6 +128,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
                 if (isDuplicate) {
                     android.util.Log.d("DashboardViewModel", "Duplicate torrent file ignored")
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                     return@launch
                 }
 

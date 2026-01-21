@@ -167,6 +167,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("auto_category", enabled.toString())
     }
 
+    private fun getRabbitDir(): File {
+        val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        return File(baseDir, "Rabbit")
+    }
+
     private fun getLocalIpAddress(): String {
         try {
             val en = NetworkInterface.getNetworkInterfaces()
@@ -244,12 +249,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     Log.e("SettingsVM", "Error fetching Aria2 tasks", e)
                 }
                 
-                // Scan download directory
-                val downloadDir = getApplication<Application>().getExternalFilesDir(null)
+                // Scan download directory (Downloads/Rabbit)
+                val downloadDir = getRabbitDir()
                 var count = 0
                 
-                downloadDir?.let { dir ->
-                    dir.walk().forEach { file ->
+                if (downloadDir.exists()) {
+                    downloadDir.walk().forEach { file ->
                         if (file.name.endsWith(".aria2")) {
                             val controlFile = file.absolutePath
                             val dataFile = controlFile.removeSuffix(".aria2")
@@ -307,14 +312,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     Log.e("SettingsVM", "Error stopping Aria2 tasks", e)
                 }
                 
-                // 2. Wipe the download directory
-                val downloadDir = getApplication<Application>().getExternalFilesDir(null)
-                downloadDir?.let { dir ->
-                    dir.listFiles()?.forEach { file ->
+                // 2. Wipe the download directory (Downloads/Rabbit)
+                val downloadDir = getRabbitDir()
+                if (downloadDir.exists()) {
+                    downloadDir.listFiles()?.forEach { file ->
                         try {
                             if (file.isFile) file.delete() else file.deleteRecursively()
                         } catch (e: Exception) {
                             Log.e("SettingsVM", "NUCLEAR ERROR (file): ${e.message}")
+                        }
+                    }
+                }
+                
+                // 3. Also wipe internal files (sessions, logs, etc.)
+                val internalDir = getApplication<Application>().getExternalFilesDir(null)
+                internalDir?.let { dir ->
+                    dir.listFiles()?.forEach { file ->
+                        try {
+                            if (file.isFile) file.delete() else file.deleteRecursively()
+                        } catch (e: Exception) {
+                            Log.e("SettingsVM", "NUCLEAR ERROR (internal): ${e.message}")
                         }
                     }
                 }

@@ -55,9 +55,19 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     val extractedName: StateFlow<String?> = _extractedName.asStateFlow()
 
     fun onUrlChanged(url: String) {
-        if (url.isBlank()) {
+        // Clear any previous error/metadata state when user starts typing something new
+        _error.value = null
+        _metadata.value = null
+        
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) {
             _extractedName.value = null
             return
+        }
+
+        // Proactively check for restrictions to show/hide error instantly
+        if (PolicyValidator.isRestricted(trimmed)) {
+            _error.value = PolicyValidator.getRestrictedMessage()
         }
 
         // Try to extract filename from URL
@@ -140,7 +150,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             }
                             if (content != null) {
                                 val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
-                                if (existing.any { it.torrentData == base64 }) return@withContext
+                                if (existing.any { it.torrentData == base64 }) {
+                                    withContext(Dispatchers.Main) {
+                                        android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                    return@withContext
+                                }
                                 
                                 repository.insertDownload(
                                     Download(
@@ -160,6 +175,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                     if (existing.any { it.url == url }) {
                          Log.d("AddDownloadVM", "Duplicate URL ignored: $url")
+                         withContext(Dispatchers.Main) {
+                             android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
+                         }
                          return@withContext
                     }
 

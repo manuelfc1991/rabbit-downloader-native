@@ -66,17 +66,26 @@ class NotificationHelper(private val context: Context) {
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setLargeIcon(getBitmapFromResource(R.mipmap.ic_launcher))
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
             .setContentText("Remote control service is active at $ip:6800")
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
-        return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
+
+        return ForegroundInfo(PROGRESS_NOTIF_ID, builder.build())
     }
 
     private fun createProgressNotification(
@@ -103,9 +112,13 @@ class NotificationHelper(private val context: Context) {
             "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
         }
 
+        // Small Icon Zoom Logic: Extract and zoom the monochrome icon to make it bigger
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setLargeIcon(getBitmapFromResource(R.mipmap.ic_launcher))
+            .setColor(0xFF4DB6AC.toInt())
             .setContentTitle(displayTitle)
             .setContentText(infoText)
             .setContentIntent(pendingIntent)
@@ -114,6 +127,12 @@ class NotificationHelper(private val context: Context) {
             .setProgress(100, progress.toInt(), false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
 
         if (activeCount > 1 && !lines.isNullOrEmpty()) {
             val style = NotificationCompat.InboxStyle()
@@ -144,14 +163,23 @@ class NotificationHelper(private val context: Context) {
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setLargeIcon(getBitmapFromResource(R.mipmap.ic_launcher))
+            .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Download Complete")
             .setContentText(filename)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
 
         val crc = CRC32()
         crc.update(filename.toByteArray())
@@ -166,14 +194,19 @@ class NotificationHelper(private val context: Context) {
 
     private fun getBitmapFromResource(resId: Int): Bitmap? {
         val drawable = ContextCompat.getDrawable(context, resId) ?: return null
-        val bitmap = createBitmap(
-            drawable.intrinsicWidth.coerceAtLeast(1),
-            drawable.intrinsicHeight.coerceAtLeast(1),
-            Bitmap.Config.ARGB_8888
-        )
+        
+        // Use a fixed larger size for high-quality rendering
+        val size = (128 * context.resources.displayMetrics.density).toInt().coerceIn(128, 256)
+        val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        
+        // Adaptive icons have a lot of padding (the "safe zone"). 
+        // We expand the bounds significantly beyond the canvas into the "safe zone" to "zoom in" on the logo.
+        val zoomFactor = 0.50f // 33% zoom in to maximize visibility
+        val margin = -(size * zoomFactor).toInt()
+        drawable.setBounds(margin, margin, size - margin, size - margin)
         drawable.draw(canvas)
+        
         return bitmap
     }
 }
