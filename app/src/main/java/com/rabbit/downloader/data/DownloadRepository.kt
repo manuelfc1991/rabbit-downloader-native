@@ -39,6 +39,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.getDownloadByGid(gid)
     }
     
+    suspend fun getDownloadById(id: Int): Download? {
+        return appDao.getDownloadById(id)
+    }
+    
     @Suppress("unused")
     suspend fun getDownloadByUrl(url: String): Download? {
         return appDao.getDownloadByUrl(url)

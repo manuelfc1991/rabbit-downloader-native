@@ -54,7 +54,6 @@ class DownloadWorker(
                 return@coroutineScope Result.retry()
             }
 
-            Log.d("DownloadWorker", "Starting polling loop...")
             startPollingLoop()
             Result.success()
         } catch (e: Exception) {
@@ -196,6 +195,10 @@ class DownloadWorker(
         val token = "token:rabbitD626835"
         val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pauseAll", params = listOf(token))
         Aria2Client.service.executeStringResult(req)
+        
+        // Force save session to disk
+        val saveReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.saveSession", params = listOf(token))
+        Aria2Client.service.executeStringResult(saveReq)
     }
 
     private suspend fun updateStatusForBlockedRules() {
@@ -264,17 +267,33 @@ class DownloadWorker(
                 val gid = download.gid
                 if (gid != null) {
                     try {
-                        // For Aria2, we tell it to unpause. 
-                        // Aria2 native 'max-concurrent' setting will manage the internal queue.
-                        if (download.status == "Pending" || download.status == "Waiting" || download.status == "Starting" || download.status == "Downloading" || 
-                            download.status?.startsWith("Waiting (") == true || download.status == "Waiting for Wi-Fi") {
-                             val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
-                             Aria2Client.service.executeStringResult(unpauseReq)
+                        val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
+                        val statusResp = Aria2Client.service.tellStatus(statusReq)
+                        
+                        if (statusResp.isSuccessful && statusResp.body()?.result != null) {
+                            val engineStatus = statusResp.body()?.result?.status
+                            // ONLY unpause if the task is actually paused or removed
+                            if (engineStatus == "paused" || engineStatus == "removed") {
+                                Log.d("DownloadWorker", "Aria2 task $gid is $engineStatus, unpausing...")
+                                val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
+                                Aria2Client.service.executeStringResult(unpauseReq)
+                            }
+                        } else {
+                            // Only attempt recovery re-add if the engine explicitly says 'not found'
+                            val error = statusResp.body()?.error
+                            val errorMsg = error?.message ?: ""
+                            if (errorMsg.contains("not found", ignoreCase = true)) {
+                                Log.w("DownloadWorker", "Aria2 task $gid not found in engine, attempting recovery re-add")
+                                if (download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading") {
+                                    addAria2Download(download)
+                                }
+                            }
                         }
-                    } catch (_: Exception) {
-                        if (download.status == "Pending" || download.status?.startsWith("Waiting") == true) addAria2Download(download)
+                    } catch (e: Exception) {
+                        Log.e("DownloadWorker", "Error syncing aria2 task $gid", e)
                     }
-                } else if (download.status == "Pending" || download.status?.startsWith("Waiting") == true) {
+                }
+ else if (download.status == "Pending" || download.status?.startsWith("Waiting") == true) {
                     addAria2Download(download)
                 }
             }
@@ -286,6 +305,8 @@ class DownloadWorker(
         try {
             val options = mutableMapOf<String, String>()
             if (download.isSequential) options["sequential-download"] = "true"
+            options["allow-overwrite"] = "true"
+            options["continue"] = "true"
 
             // Auto-Categorization Logic
             val autoCat = repository.getSetting("auto_category", "false")?.toBoolean() ?: false

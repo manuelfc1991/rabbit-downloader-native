@@ -31,8 +31,8 @@ fun NavGraph(navController: NavHostController) {
             AddDownloadScreen(navController, url)
         }
         composable(Screen.DownloadDetails.route) { backStackEntry: NavBackStackEntry ->
-             val gid = backStackEntry.arguments?.getString("gid") ?: ""
-             DownloadDetailsScreen(navController, gid)
+             val id = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: -1
+             DownloadDetailsScreen(navController, id)
         }
     }
 }

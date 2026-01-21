@@ -41,7 +41,7 @@ import java.io.File
 @Composable
 fun DownloadDetailsScreen(
     navController: NavController, 
-    gid: String,
+    id: Int,
     viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application))
 ) {
     val download by viewModel.download.collectAsState()
@@ -51,8 +51,8 @@ fun DownloadDetailsScreen(
     val error by viewModel.errorMessage.collectAsState()
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
-    LaunchedEffect(gid) {
-        viewModel.loadDownload(gid)
+    LaunchedEffect(id) {
+        viewModel.loadDownload(id)
     }
 
     val context = LocalContext.current
@@ -65,9 +65,14 @@ fun DownloadDetailsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        download?.gid?.let { gid ->
-                           viewModel.deleteDownload(gid)
-                           navController.popBackStack()
+                        val d = download
+                        if (d != null) {
+                            if (!d.gid.isNullOrBlank()) {
+                                viewModel.deleteDownload(d.gid)
+                            } else {
+                                viewModel.deleteDownloadById(d.id)
+                            }
+                            navController.popBackStack()
                         }
                         showDeleteConfirmation = false
                     },

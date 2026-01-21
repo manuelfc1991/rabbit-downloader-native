@@ -8,7 +8,7 @@ sealed class Screen(val route: String) {
             "add_download?url=${java.net.URLEncoder.encode(url, "UTF-8")}"
         } else "add_download"
     }
-    object DownloadDetails : Screen("download_details/{gid}") {
-        fun createRoute(gid: String) = "download_details/$gid"
+    object DownloadDetails : Screen("download_details/{id}") {
+        fun createRoute(id: Int) = "download_details/$id"
     }
 }

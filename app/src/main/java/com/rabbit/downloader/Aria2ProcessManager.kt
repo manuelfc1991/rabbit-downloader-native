@@ -93,7 +93,7 @@ class Aria2ProcessManager(private val context: Context) {
                 "--dir=${dataDir.absolutePath}",
                 "--input-file=${sessionFile.absolutePath}",
                 "--save-session=${sessionFile.absolutePath}",
-                "--save-session-interval=30",
+                "--save-session-interval=1",
                 "--rpc-max-request-size=100M",
                 "--console-log-level=warn",
                 "--file-allocation=trunc",

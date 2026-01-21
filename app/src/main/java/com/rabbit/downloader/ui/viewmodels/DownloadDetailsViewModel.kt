@@ -14,9 +14,7 @@ import com.rabbit.downloader.VideoMetadata
 import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.JsonRpcRequest
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -46,20 +44,37 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         youtubeDLManager = YoutubeDLManager(application)
     }
 
-    fun loadDownload(gid: String) {
+    fun loadDownload(id: Int) {
         viewModelScope.launch {
             _isLoading.value = true
-            val d = repository.getDownloadByGid(gid)
+            val d = repository.getDownloadById(id)
             _download.value = d
             
             if (d != null) {
                 if (d.engine == "yt-dlp") {
                     fetchVideoMetadata(d)
                 } else if (d.engine == "aria2") {
-                    fetchAria2Details(gid)
+                    val gid = d.gid
+                    if (gid != null) {
+                        fetchAria2Details(gid)
+                    }
                 }
             }
             _isLoading.value = false
+            
+            // Start observing this specific download for updates
+            repository.allDownloads.collect { list ->
+                val updated = list.find { it.id == id }
+                if (updated != null) {
+                    val oldGid = _download.value?.gid
+                    _download.value = updated
+                    
+                    // If GID changed (due to worker re-adding it), refresh details
+                    if (updated.gid != null && updated.gid != oldGid) {
+                        fetchAria2Details(updated.gid)
+                    }
+                }
+            }
         }
     }
 
@@ -188,6 +203,12 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     fun deleteDownload(gid: String) {
         viewModelScope.launch {
             repository.deleteDownload(gid)
+        }
+    }
+
+    fun deleteDownloadById(id: Int) {
+        viewModelScope.launch {
+            repository.deleteDownloadById(id)
         }
     }
 

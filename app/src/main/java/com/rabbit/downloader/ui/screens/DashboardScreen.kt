@@ -1,6 +1,7 @@
 package com.rabbit.downloader.ui.screens
 
 import android.app.Application
+import com.rabbit.downloader.BuildConfig
 import com.rabbit.downloader.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -208,7 +209,7 @@ fun DashboardScreen(navController: NavController) {
                         text = {
                             Column {
                                 Text("Rabbit Downloader", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                Text("Version 1.0.0 (Native)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Version ${BuildConfig.VERSION_NAME} (Native)", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text("A premium, high-performance universal downloader powered by Aria2 and YT-DLP.", color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(16.dp))
@@ -452,9 +453,7 @@ fun DashboardScreen(navController: NavController) {
                             }
                         },
                         onClick = {
-                            if (download.gid != null) {
-                                navController.navigate(Screen.DownloadDetails.createRoute(download.gid))
-                            }
+                            navController.navigate(Screen.DownloadDetails.createRoute(download.id))
                         }
                     )
                 }

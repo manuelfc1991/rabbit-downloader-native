@@ -28,6 +28,9 @@ interface AppDao {
     @Query("SELECT * FROM downloads WHERE url = :url LIMIT 1")
     suspend fun getDownloadByUrl(url: String): Download?
 
+    @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
+    suspend fun getDownloadById(id: Int): Download?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDownload(download: Download): Long
 
