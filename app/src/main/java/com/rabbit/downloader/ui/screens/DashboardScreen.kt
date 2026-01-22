@@ -144,7 +144,7 @@ fun DashboardScreen(navController: NavController) {
                         IconButton(onClick = { navController.navigate(Screen.AddDownload.route) }) {
                             Icon(Icons.Default.AddLink, contentDescription = "Add Link")
                         }
-                        IconButton(onClick = { /* Refresh logic if needed */ }) {
+                        IconButton(onClick = { viewModel.refreshEngine() }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                         }
                         

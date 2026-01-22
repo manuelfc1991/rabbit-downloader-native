@@ -151,6 +151,22 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
 
+    fun refreshEngine() {
+        viewModelScope.launch {
+            // Signal a needed restart of background work
+            repository.enqueueDownloadWork()
+            
+            // Log for debugging
+            android.util.Log.d("DashboardViewModel", "Engine recovery triggered manually via refresh button")
+            
+            // Feedback to user
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(getApplication(), "Engine health check triggered", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+
     // Factory to ensure Application context is passed if not using Hilt
     class Factory(private val application: Application) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
