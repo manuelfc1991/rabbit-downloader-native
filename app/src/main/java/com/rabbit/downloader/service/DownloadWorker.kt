@@ -420,7 +420,19 @@ class DownloadWorker(
                         if (current == null || current.status == "Paused") return@progressJob
 
                         if (progress >= 0) {
-                            val etaText = formatEta(eta)
+                            val totalBytes = totalSize?.let { parseSizeToBytes(it) } ?: 0L
+                            val speedBytes = speed?.let { parseSizeToBytes(it) } ?: 0L
+                            
+                            // High-accuracy ETA calculation to fix the yt-dlp unit-mismatch bug
+                            // This ensures that a 3GB file at 500KB/s shows ~1h 53m instead of 1m 53s
+                            val correctedEta = if (totalBytes > 0 && speedBytes > 0) {
+                                val remainingBytes = (totalBytes * (100.0 - progress) / 100.0).toLong()
+                                remainingBytes / speedBytes
+                            } else {
+                                eta
+                            }
+
+                            val etaText = formatEta(correctedEta)
                             val status = if (progress > 0) "Downloading" else "Starting"
                             repository.updateStatus(gid, status, progress, speed, etaText)
                             
@@ -433,7 +445,6 @@ class DownloadWorker(
                             } else if (!totalSize.isNullOrBlank()) {
                                 // Estimate downloaded size if not explicitly provided in logs
                                 try {
-                                    val totalBytes = parseSizeToBytes(totalSize)
                                     if (totalBytes > 0) {
                                         val estimated = (totalBytes * progress) / 100.0
                                         val estimatedStr = formatSize(estimated.toLong())
