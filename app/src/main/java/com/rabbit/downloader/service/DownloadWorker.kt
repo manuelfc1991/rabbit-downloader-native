@@ -38,6 +38,9 @@ class DownloadWorker(
     private val youtubeDLManager = YoutubeDLManager(context)
     
     private val activeYoutubeDLJobs = ConcurrentHashMap<String, Job>()
+    private var lastNotificationType: String? = null // "progress" or "remote"
+    private var lastRemoteIp: String? = null
+    private var lastActiveCount = -1
 
     init {
         val db = AppDatabase.getDatabase(context)
@@ -698,10 +701,10 @@ class DownloadWorker(
 
         // --- NOTIFICATION ---
         val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
-        if (activeTasks.isNotEmpty() || youtubeDLActive.isNotEmpty()) {
+        val currentActiveCount = activeTasks.size + youtubeDLActive.size
+        
+        if (currentActiveCount > 0) {
             val aria2Speed = activeTasks.sumOf { it.downloadSpeed.toLong() }
-            // Note: We don't have a numeric speed for YoutubeDL easily, we rely on the string "1.2 MB/s" in the DB.
-            // For the notification total, we'll just show Aria2 speed or "Multi-Download"
             
             val lines = mutableListOf<String>()
             
@@ -716,33 +719,40 @@ class DownloadWorker(
                 lines.add("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")
             }
 
-            val totalProgress = if (activeTasks.isNotEmpty() || youtubeDLActive.isNotEmpty()) {
-                val p1 = activeTasks.map { calculateProgress(it) }
-                val p2 = youtubeDLActive.map { it.progress }
-                (p1 + p2).average().toFloat()
-            } else 0f
+            val totalProgress = (activeTasks.map { calculateProgress(it) } + youtubeDLActive.map { it.progress }).average().toFloat()
 
             val mainTitle = when {
-                activeTasks.size + youtubeDLActive.size == 1 -> {
-                    val first = activeTasks.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title }
+                currentActiveCount == 1 -> {
+                    activeTasks.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title }
                         ?: youtubeDLActive.firstOrNull()?.title
                         ?: "Downloading..."
-                    first
                 }
-                else -> "${activeTasks.size + youtubeDLActive.size} downloads"
+                else -> "$currentActiveCount downloads"
             }
 
             setForeground(notificationHelper.getForegroundInfo(
                 filename = mainTitle,
                 progress = totalProgress,
                 speed = if (aria2Speed > 0) formatSpeed(aria2Speed) else null,
-                activeCount = activeTasks.size + youtubeDLActive.size,
+                activeCount = currentActiveCount,
                 lines = lines
             ))
+            lastNotificationType = "progress"
+            lastActiveCount = currentActiveCount
         } else if (remoteEnabled) {
-            // Show Remote Access notification to keep worker alive
             val ip = getLocalIpAddress()
-            setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip))
+            // Only update if type changed or IP changed
+            if (lastNotificationType != "remote" || lastRemoteIp != ip) {
+                Log.d("DownloadWorker", "Updating Remote Access notification (IP: $ip)")
+                setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip))
+                lastNotificationType = "remote"
+                lastRemoteIp = ip
+            }
+        } else {
+            if (lastNotificationType != null) {
+                notificationHelper.cancelProgress()
+                lastNotificationType = null
+            }
         }
     }
 

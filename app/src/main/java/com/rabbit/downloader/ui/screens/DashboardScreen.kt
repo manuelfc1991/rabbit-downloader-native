@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.navigation.NavController
 import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.ui.navigation.Screen
@@ -202,23 +204,65 @@ fun DashboardScreen(navController: NavController) {
                 )
 
                 if (showAboutDialog) {
+                    val uriHandler = LocalUriHandler.current
                     AlertDialog(
                         onDismissRequest = { showAboutDialog = false },
                         containerColor = MaterialTheme.colorScheme.surface,
-                        title = { Text("About Rabbit", color = MaterialTheme.colorScheme.onSurface) },
+                        title = { 
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text("About Rabbit", color = MaterialTheme.colorScheme.onSurface) 
+                            }
+                        },
                         text = {
                             Column {
-                                Text("Rabbit Downloader", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                Text("Version ${BuildConfig.VERSION_NAME} (Native)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Rabbit Downloader", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.height(16.dp))
+                                
+                                Text("Rabbit is a premium, native interface for high-performance downloading. It is powered by independent, world-class open-source engines:", style = MaterialTheme.typography.bodyMedium)
+                                
+                                Spacer(modifier = Modifier.height(16.dp))
+                                
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth().clickable { uriHandler.openUri("https://github.com/aria2/aria2") },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("aria2 Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                        Text("License: GPLv2", style = MaterialTheme.typography.bodySmall)
+                                        Text("Tap to view source code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                }
+                                
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("A premium, high-performance universal downloader powered by Aria2 and YT-DLP.", color = MaterialTheme.colorScheme.onSurface)
+                                
+                                OutlinedCard(
+                                    modifier = Modifier.fillMaxWidth().clickable { uriHandler.openUri("https://github.com/yt-dlp/yt-dlp") },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Text("yt-dlp Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                        Text("License: The Unlicense", style = MaterialTheme.typography.bodySmall)
+                                        Text("Tap to view source code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+                                
+                                Text(
+                                    "Rabbit Downloader is an aggregate work. Engines are used via isolated RPC calls and are not part of the proprietary UI codebase.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text("© 2026 Rabbit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                             }
                         },
                         confirmButton = {
                             TextButton(onClick = { showAboutDialog = false }) {
-                                Text("CLOSE", color = MaterialTheme.colorScheme.primary)
+                                Text("CLOSE", color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             }
                         }
                     )

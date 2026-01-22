@@ -23,26 +23,34 @@ class NotificationHelper(private val context: Context) {
  
     companion object {
         private const val CHANNEL_ID = "rabbit_download_channel"
+        private const val SERVICE_CHANNEL_ID = "rabbit_service_channel"
         private const val PROGRESS_NOTIF_ID = 999
     }
 
     init {
-        createNotificationChannel()
+        createNotificationChannels()
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager: NotificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-            // Download progress channel
+            // 1. Download progress channel (Active downloads and completions)
             val name = "Downloads"
-            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Download progress notifications"
+            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Download progress and completion notifications"
                 setShowBadge(true)
             }
             notificationManager.createNotificationChannel(channel)
 
+            // 2. Service/Status channel (Low priority for background worker / remote access)
+            val serviceName = "Service Status"
+            val serviceChannel = NotificationChannel(SERVICE_CHANNEL_ID, serviceName, NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Background service and remote access status"
+                setShowBadge(false)
+            }
+            notificationManager.createNotificationChannel(serviceChannel)
         }
     }
 
@@ -70,13 +78,14 @@ class NotificationHelper(private val context: Context) {
         val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
         val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
             .setContentText("Remote control service is active at $ip:6800")
             .setContentIntent(pendingIntent)
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (smallIconCompat != null) {
@@ -173,7 +182,8 @@ class NotificationHelper(private val context: Context) {
             .setContentText(filename)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
 
         if (smallIconCompat != null) {
             builder.setSmallIcon(smallIconCompat)
