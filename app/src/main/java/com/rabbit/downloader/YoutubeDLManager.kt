@@ -142,7 +142,7 @@ class YoutubeDLManager(private val context: Context) {
                     request.addOption("-r", "${speedLimit}K")
                 }
 
-                request.addOption("-o", File(dir, filename ?: "%(title)s.%(ext)s").absolutePath)
+                request.addOption("-o", File(dir, filename ?: "%(title).80s.%(ext)s").absolutePath)
                 request.addOption("--no-mtime")
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
@@ -171,6 +171,9 @@ class YoutubeDLManager(private val context: Context) {
                 // Rate limiting avoidance
                 request.addOption("--sleep-requests", 1) // Sleep 1 second between requests
                 request.addOption("--sleep-interval", 1) // Sleep before each download
+                
+                // Prevent "File name too long" errors (Errno 36) - 80 chars is safer for 3-byte characters
+                request.addOption("--trim-filenames", "80")
                 
                 YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
                     if (line.contains("[download]")) {

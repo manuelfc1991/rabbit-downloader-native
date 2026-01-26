@@ -290,6 +290,53 @@ fun SettingsScreen(navController: NavController) {
             }
 
             item {
+                SettingsCategory("Engine Management") {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Aria2 Engine", style = MaterialTheme.typography.bodyLarge)
+                                Text("Current: ${uiState.engineVersion}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            
+                            if (uiState.isUpdatingEngine) {
+                                CircularProgressIndicator(
+                                    progress = uiState.updateProgress,
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Button(
+                                    onClick = { viewModel.updateEngine() },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Update")
+                                }
+                            }
+                        }
+                        
+                        if (uiState.isUpdatingEngine) {
+                            LinearProgressIndicator(
+                                progress = uiState.updateProgress,
+                                modifier = Modifier.fillMaxWidth().height(4.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
+                        
+                        Text(
+                            text = "Download latest high-performance patched binaries from Rabbit's official repository.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item {
                 SettingsCategory("Remote Access") {
                     Column(modifier = Modifier.padding(16.dp)) {
                         SettingSwitchItem(

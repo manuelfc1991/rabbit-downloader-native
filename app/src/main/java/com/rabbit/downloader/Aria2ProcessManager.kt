@@ -17,12 +17,32 @@ class Aria2ProcessManager(private val context: Context) {
 
     private val scope = CoroutineScope(Dispatchers.IO)
     
-    // We expect the lib to be in the native lib path
-    private val binPath: String
+    private val bundledBinPath: String
         get() = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
+
+    // Private app directory for external engine updates (matches EngineUpdateManager)
+    private val externalEngineBin: File
+        get() = File(context.filesDir, "engines/aria2c")
 
     private val dataDir: File
         get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit").apply { mkdirs() }
+
+    private fun getWorkingBinPath(): String {
+        // 1. Check for updated engine in private app storage
+        if (externalEngineBin.exists() && externalEngineBin.isFile) {
+            try {
+                externalEngineBin.setExecutable(true)
+                Log.i("Aria2", "Using EXTERNAL engine: ${externalEngineBin.absolutePath}")
+                return externalEngineBin.absolutePath
+            } catch (e: Exception) {
+                Log.e("Aria2", "Failed to prepare external engine, falling back...", e)
+            }
+        }
+
+        // 2. Fallback to the binary bundled in the APK
+        Log.d("Aria2", "Using bundled engine: $bundledBinPath")
+        return bundledBinPath
+    }
         
     private val sessionFile: File
         get() = File(context.getExternalFilesDir(null), "aria2.session")
@@ -42,15 +62,11 @@ class Aria2ProcessManager(private val context: Context) {
             return true
         }
 
-        val binFile = File(binPath)
-        Log.d("Aria2", "Checking binary: $binPath (exists: ${binFile.exists()}, canExecute: ${binFile.canExecute()})")
+        val binToUse = getWorkingBinPath()
+        val binFile = File(binToUse)
         
-        val libDir = File(context.applicationInfo.nativeLibraryDir)
-        val libs = libDir.listFiles()?.joinToString { it.name } ?: "none"
-        Log.d("Aria2", "Available native libs in ${libDir.absolutePath}: $libs")
-
         if (!binFile.exists()) {
-            Log.e("Aria2", "Binary NOT FOUND at $binPath")
+            Log.e("Aria2", "Binary NOT FOUND at $binToUse")
             return false
         }
 
@@ -58,17 +74,6 @@ class Aria2ProcessManager(private val context: Context) {
             sessionFile.createNewFile()
         }
 
-        val shimsMap = mapOf(
-            "libz.so.1" to "libz.so",
-            "libxml2.so.16" to "libxml2.so",
-            "libssl.so.1.1" to "libssl.so",
-            "libcrypto.so.1.1" to "libcrypto.so",
-            "libexpat.so.1" to "libexpat.so",
-            "libgnutls.so" to "libgnutls.so",
-            "libgnutls.so.30" to "libgnutls.so"
-        )
-        val shimPath = ensureShims(shimsMap)
-        
         // Load performance settings from database
         val db = com.rabbit.downloader.data.AppDatabase.getDatabase(context)
         val repository = com.rabbit.downloader.data.DownloadRepository(db.appDao(), context)
@@ -84,8 +89,13 @@ class Aria2ProcessManager(private val context: Context) {
         }
 
         try {
+            // Dynamic DNS Discovery (Official README recommendation)
+            val dns1 = getSystemProp("net.dns1")
+            val dns2 = getSystemProp("net.dns2")
+            val dnsServers = listOfNotNull(dns1.takeIf { it.isNotEmpty() }, dns2.takeIf { it.isNotEmpty() }).joinToString(",")
+
             val cmd = mutableListOf(
-                binPath,
+                binToUse,
                 "--enable-rpc",
                 "--rpc-listen-all=true",
                 "--rpc-allow-origin-all=true",
@@ -111,7 +121,7 @@ class Aria2ProcessManager(private val context: Context) {
                 "--timeout=10",
                 "--connect-timeout=10",
                 "--http-no-cache=true",
-                "--async-dns=false",
+                "--async-dns=true",
                 "--enable-dht=true",
                 "--dht-file-path=${File(context.getExternalFilesDir(null), "dht.dat").absolutePath}",
                 "--dht-file-path6=${File(context.getExternalFilesDir(null), "dht6.dat").absolutePath}",
@@ -128,6 +138,18 @@ class Aria2ProcessManager(private val context: Context) {
                 "--rpc-listen-port=6800",
                 "--max-concurrent-downloads=$maxConcurrent"
             )
+
+            // Add DNS servers if found, with fallbacks
+            val systemDns = dnsServers
+            val fallbackDns = "8.8.8.8,1.1.1.1" // Google & Cloudflare as backup
+            val finalDns = if (systemDns.isNotEmpty()) "$systemDns,$fallbackDns" else fallbackDns
+            
+            cmd.add("--async-dns-server=$finalDns")
+            Log.d("Aria2", "Using DNS Servers: $finalDns")
+            
+            // Note: This Termux build uses GnuTLS (not OpenSSL)
+            // --capath is not supported in GnuTLS builds
+            // We use --check-certificate=false for maximum compatibility
             
             // Add download/upload limits if set
             if (downloadLimit > 0) {
@@ -137,16 +159,9 @@ class Aria2ProcessManager(private val context: Context) {
                 cmd.add("--max-overall-upload-limit=${uploadLimit}K")
             }
 
-            // Setup environment
-            val isX86 = Build.SUPPORTED_ABIS.any { it.contains("x86") }
-            val ldPath = if (shimPath != null) {
-                if (isX86) shimPath else "$shimPath:${context.applicationInfo.nativeLibraryDir}"
-            } else {
-                context.applicationInfo.nativeLibraryDir
-            }
-            
+            // Setup environment - NO SHIMS NEEDED for static binaries
             val env = mutableMapOf<String, String>(
-                "LD_LIBRARY_PATH" to ldPath
+                "LD_LIBRARY_PATH" to context.applicationInfo.nativeLibraryDir
             )
 
             val pb = ProcessBuilder(cmd)
@@ -156,7 +171,7 @@ class Aria2ProcessManager(private val context: Context) {
             
             process = pb.start()
             val pid = getPid(process!!)
-            Log.d("Aria2", "Started with PID: $pid using LD_LIBRARY_PATH=$ldPath")
+            Log.d("Aria2", "Started with PID: $pid using LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}")
 
             scope.launch {
                 process?.inputStream?.bufferedReader()?.use { reader ->
@@ -190,73 +205,7 @@ class Aria2ProcessManager(private val context: Context) {
         process = null
     }
 
-    private fun ensureShims(shims: Map<String, String>): String? {
-        val shimDir = File(context.filesDir, "shims").apply { mkdirs() }
-        val nativeLibDir = context.applicationInfo.nativeLibraryDir
-        val isX86 = Build.SUPPORTED_ABIS.any { it.contains("x86") }
-        
-        var atLeastOneCreated = false
-        
-        for ((targetName, sourceName) in shims) {
-            val shimFile = File(shimDir, targetName)
-            // If it exists, we still want to make sure it's the right one for the current architecture
-            // but for performance, we only re-create if missing or if we suspect architecture change.
-            // For simplicity, let's keep the exists check.
-            if (shimFile.exists()) {
-                atLeastOneCreated = true
-                continue
-            }
-            
-            // Priority 1: Search in our own native library directory (bundled ARM64 libs)
-            val appLib = File(nativeLibDir, sourceName)
-            if (appLib.exists()) {
-                try {
-                    appLib.inputStream().use { input ->
-                        shimFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    Log.d("Aria2", "Created shim $targetName from app lib ${appLib.name}")
-                    atLeastOneCreated = true
-                    continue
-                } catch (e: Exception) {
-                    Log.e("Aria2", "Failed to copy app lib to shim", e)
-                }
-            }
-            
-            // Priority 2: Try to find system library (ONLY IF NOT X86, to avoid architecture mismatch)
-            if (!isX86) {
-                val systemLibs = listOf(
-                    "/system/lib64/$sourceName", "/system/lib/$sourceName",
-                    "/apex/com.android.runtime/lib64/bionic/$sourceName", 
-                    "/apex/com.android.runtime/lib/bionic/$sourceName"
-                )
-                
-                for (libPath in systemLibs) {
-                    val src = File(libPath)
-                    if (src.exists()) {
-                        try {
-                            src.inputStream().use { input ->
-                                shimFile.outputStream().use { output ->
-                                    input.copyTo(output)
-                                }
-                            }
-                            Log.d("Aria2", "Created shim $targetName from system $libPath")
-                            atLeastOneCreated = true
-                            break
-                        } catch (e: Exception) {
-                            Log.e("Aria2", "Failed to copy system lib to shim", e)
-                        }
-                    }
-                }
-            }
-            if (!shimFile.exists()) {
-                Log.w("Aria2", "Could not find source for shim $targetName (searched for $sourceName)")
-            }
-        }
-        
-        return if (atLeastOneCreated) shimDir.absolutePath else null
-    }
+
 
     private fun getPid(p: Process): Long {
         return try {
@@ -273,6 +222,15 @@ class Aria2ProcessManager(private val context: Context) {
             } catch (_: Exception) {
                 -1L
             }
+        }
+    }
+
+    private fun getSystemProp(propName: String): String {
+        return try {
+            val process = Runtime.getRuntime().exec("getprop $propName")
+            process.inputStream.bufferedReader().use { it.readLine() ?: "" }
+        } catch (e: Exception) {
+            ""
         }
     }
 }

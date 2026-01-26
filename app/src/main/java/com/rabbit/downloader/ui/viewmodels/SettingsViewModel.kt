@@ -20,6 +20,7 @@ import com.rabbit.downloader.network.model.JsonRpcRequest
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import com.rabbit.downloader.service.EngineUpdateManager
 
 data class SettingsUiState(
     val maxConcurrentDownloads: String = "3",
@@ -34,7 +35,10 @@ data class SettingsUiState(
     val nightOwlStart: String = "00:00",
     val nightOwlEnd: String = "08:00",
     val autoCategory: Boolean = false,
-    val localIp: String = "Detecting..."
+    val localIp: String = "Detecting...",
+    val engineVersion: String = "Loading...",
+    val isUpdatingEngine: Boolean = false,
+    val updateProgress: Float = 0f
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -43,6 +47,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val repository: DownloadRepository by lazy {
         val database = AppDatabase.getDatabase(application)
         DownloadRepository(database.appDao(), application)
+    }
+
+    private val engineManager: EngineUpdateManager by lazy {
+        EngineUpdateManager(application)
     }
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -85,8 +93,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
             // Load IP in same background scope
             val ip = getLocalIpAddress()
+            val version = engineManager.getEngineVersion()
             withContext(Dispatchers.Main) {
-                _uiState.value = _uiState.value.copy(localIp = ip)
+                _uiState.value = _uiState.value.copy(localIp = ip, engineVersion = version)
             }
         }
     }
@@ -352,6 +361,29 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 withContext(Dispatchers.Main) {
                     Toast.makeText(getApplication(), "Nuke failed: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    fun updateEngine() {
+        if (_uiState.value.isUpdatingEngine) return
+        
+        _uiState.value = _uiState.value.copy(isUpdatingEngine = true, updateProgress = 0f)
+        
+        viewModelScope.launch(Dispatchers.IO) {
+            val success = engineManager.checkAndDownloadUpdate { progress ->
+                _uiState.value = _uiState.value.copy(updateProgress = progress)
+            }
+            
+            val finalVersion = engineManager.getEngineVersion()
+            
+            withContext(Dispatchers.Main) {
+                _uiState.value = _uiState.value.copy(
+                    isUpdatingEngine = false, 
+                    engineVersion = finalVersion
+                )
+                val msg = if (success) "Engine updated to $finalVersion" else "Engine update failed"
+                Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show()
             }
         }
     }
