@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -289,52 +290,6 @@ fun SettingsScreen(navController: NavController) {
                 }
             }
 
-            item {
-                SettingsCategory("Engine Management") {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Aria2 Engine", style = MaterialTheme.typography.bodyLarge)
-                                Text("Current: ${uiState.engineVersion}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            
-                            if (uiState.isUpdatingEngine) {
-                                CircularProgressIndicator(
-                                    progress = uiState.updateProgress,
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Button(
-                                    onClick = { viewModel.updateEngine() },
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text("Update")
-                                }
-                            }
-                        }
-                        
-                        if (uiState.isUpdatingEngine) {
-                            LinearProgressIndicator(
-                                progress = uiState.updateProgress,
-                                modifier = Modifier.fillMaxWidth().height(4.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        }
-                        
-                        Text(
-                            text = "Download latest high-performance patched binaries from Rabbit's official repository.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
 
             item {
                 SettingsCategory("Remote Access") {
@@ -346,10 +301,26 @@ fun SettingsScreen(navController: NavController) {
                             onCheckedChange = { viewModel.updateRemoteEnabled(it) }
                         )
                         if (uiState.remoteEnabled) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
                             
-                            val secret = "rabbitD626835"
+                            OutlinedTextField(
+                                value = uiState.rpcToken,
+                                onValueChange = { viewModel.updateRpcToken(it) },
+                                label = { Text("RPC Secret/Token") },
+                                supportingText = { Text("Used for Web UI authentication. Keep this private.") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                                )
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+                            
+                            val secret = uiState.rpcToken
                             val encodedSecret = android.util.Base64.encodeToString(secret.toByteArray(), android.util.Base64.NO_WRAP)
                             @Suppress("SpellCheckingInspection")
                             val ariaNgUrl = "http://ariang.mayswind.net/latest/#!/settings/rpc/set/http/${uiState.localIp}/6800/jsonrpc/$encodedSecret"
@@ -359,7 +330,22 @@ fun SettingsScreen(navController: NavController) {
                                     colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent)
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
-                                        Text("Connection Details", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Connection Details", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                            IconButton(onClick = {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                val details = "Host IP: ${uiState.localIp}\nPort: 6800\nSecret: $secret"
+                                                val clip = ClipData.newPlainText("Connection Details", details)
+                                                clipboard.setPrimaryClip(clip)
+                                                Toast.makeText(context, "Details Copied", Toast.LENGTH_SHORT).show()
+                                            }, modifier = Modifier.size(24.dp)) {
+                                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy All", modifier = Modifier.size(16.dp))
+                                            }
+                                        }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text("Host IP: ${uiState.localIp}", style = MaterialTheme.typography.bodySmall)
                                         Text("Port: 6800", style = MaterialTheme.typography.bodySmall)
@@ -395,7 +381,7 @@ fun SettingsScreen(navController: NavController) {
                                 }
                                 
                                 Text(
-                                        text = "Note: Web UI requires both devices to be on the same Wi-Fi. Works great with browser extensions (Aria2 for Chrome/Firefox).",
+                                    text = "Note: Web UI requires both devices to be on the same Wi-Fi. Works great with browser extensions (Aria2 for Chrome/Firefox).",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

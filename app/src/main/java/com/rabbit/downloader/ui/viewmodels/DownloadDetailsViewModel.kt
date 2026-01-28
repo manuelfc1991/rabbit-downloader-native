@@ -114,10 +114,11 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     
         try {
+            val token = "token:${repository.getRpcToken()}"
             val request = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
                 method = "aria2.tellStatus",
-                params = listOf("token:rabbitD626835", gid)
+                params = listOf(token, gid)
             )
             val response = Aria2Client.service.tellStatus(request)
             if (response.isSuccessful) {
@@ -181,10 +182,11 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
         viewModelScope.launch {
             try {
+                val token = "token:${repository.getRpcToken()}"
                 val request = JsonRpcRequest(
                     id = UUID.randomUUID().toString(),
                     method = "aria2.changeOption",
-                    params = listOf("token:rabbitD626835", gid, mapOf("select-file" to newSelectionString))
+                    params = listOf(token, gid, mapOf("select-file" to newSelectionString))
                 )
                 val response = Aria2Client.service.changeOption(request)
                 if (response.isSuccessful) {

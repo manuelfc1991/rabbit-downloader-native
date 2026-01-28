@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.jetbrains.kotlin.android)
     alias(libs.plugins.devtools.ksp)
+    alias(libs.plugins.kotlin.compose)
     // kapt or ksp will be needed for Room later
 }
 
@@ -13,8 +14,8 @@ android {
         applicationId = "com.rabbit.downloader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.7"
+        versionCode = 10
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -57,9 +58,6 @@ android {
             dimension = "distribution"
             buildConfigField("Boolean", "ENABLE_POLICY_FILTER", "false")
         }
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
     packaging {
         resources {

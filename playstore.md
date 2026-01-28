@@ -52,7 +52,7 @@ Rabbit is a technical utility tool. We do not provide, host, or search for any c
 
 ---
 
-## 🛠 Play Console Setup Tips (Updated for v1.0.4)
+## 🛠 Play Console Setup Tips (Updated for v1.1.0)
 
 ### Content Rating Questionnaire (Answering "No" to all)
 *   **User content sharing:** No.

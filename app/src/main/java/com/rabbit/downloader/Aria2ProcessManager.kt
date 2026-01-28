@@ -12,7 +12,6 @@ class Aria2ProcessManager(private val context: Context) {
 
     companion object {
         private var process: Process? = null
-        private const val RPC_SECRET = "rabbitD626835"
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -20,27 +19,14 @@ class Aria2ProcessManager(private val context: Context) {
     private val bundledBinPath: String
         get() = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
 
-    // Private app directory for external engine updates (matches EngineUpdateManager)
-    private val externalEngineBin: File
-        get() = File(context.filesDir, "engines/aria2c")
-
     private val dataDir: File
         get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit").apply { mkdirs() }
 
     private fun getWorkingBinPath(): String {
-        // 1. Check for updated engine in private app storage
-        if (externalEngineBin.exists() && externalEngineBin.isFile) {
-            try {
-                externalEngineBin.setExecutable(true)
-                Log.i("Aria2", "Using EXTERNAL engine: ${externalEngineBin.absolutePath}")
-                return externalEngineBin.absolutePath
-            } catch (e: Exception) {
-                Log.e("Aria2", "Failed to prepare external engine, falling back...", e)
-            }
-        }
-
-        // 2. Fallback to the binary bundled in the APK
-        Log.d("Aria2", "Using bundled engine: $bundledBinPath")
+        // Dynamic execution of downloaded binaries is blocked by W^X security on many Android 10+ devices.
+        // To update the engine, the user should replace 'libaria2c.so' in the project's jniLibs folder.
+        // This bundled binary is extracted by the system and guaranteed to have execution permissions.
+        Log.i("Aria2", "Using system-verified bundled engine: $bundledBinPath")
         return bundledBinPath
     }
         
@@ -88,6 +74,10 @@ class Aria2ProcessManager(private val context: Context) {
             repository.getSetting("upload_limit", "0")?.toIntOrNull() ?: 0
         }
 
+        val rpcToken = kotlinx.coroutines.runBlocking {
+            repository.getRpcToken()
+        }
+        
         try {
             // Dynamic DNS Discovery (Official README recommendation)
             val dns1 = getSystemProp("net.dns1")
@@ -99,7 +89,7 @@ class Aria2ProcessManager(private val context: Context) {
                 "--enable-rpc",
                 "--rpc-listen-all=true",
                 "--rpc-allow-origin-all=true",
-                "--rpc-secret=$RPC_SECRET",
+                "--rpc-secret=$rpcToken",
                 "--dir=${dataDir.absolutePath}",
                 "--input-file=${sessionFile.absolutePath}",
                 "--save-session=${sessionFile.absolutePath}",

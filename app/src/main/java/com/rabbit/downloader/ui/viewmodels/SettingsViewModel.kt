@@ -20,7 +20,6 @@ import com.rabbit.downloader.network.model.JsonRpcRequest
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import com.rabbit.downloader.service.EngineUpdateManager
 
 data class SettingsUiState(
     val maxConcurrentDownloads: String = "3",
@@ -36,9 +35,7 @@ data class SettingsUiState(
     val nightOwlEnd: String = "08:00",
     val autoCategory: Boolean = false,
     val localIp: String = "Detecting...",
-    val engineVersion: String = "Loading...",
-    val isUpdatingEngine: Boolean = false,
-    val updateProgress: Float = 0f
+    val rpcToken: String = "Loading..."
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -49,9 +46,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         DownloadRepository(database.appDao(), application)
     }
 
-    private val engineManager: EngineUpdateManager by lazy {
-        EngineUpdateManager(application)
-    }
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -66,11 +60,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     init {
         loadSettings()
     }
-
     private fun loadSettings() {
         viewModelScope.launch(Dispatchers.IO) {
             // Repository access here triggers lazy init on IO thread
             val settings = repository.getAllSettings()
+
+            // Dynamic RPC Token Initialization
+            val rpcToken = repository.getRpcToken()
             
             val newState = _uiState.value.copy(
                 maxConcurrentDownloads = settings["max_concurrent_downloads"] ?: "3",
@@ -84,7 +80,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 nightOwlEnabled = (settings["night_owl_enabled"] ?: "false").toBoolean(),
                 nightOwlStart = settings["night_owl_start"] ?: "00:00",
                 nightOwlEnd = settings["night_owl_end"] ?: "08:00",
-                autoCategory = (settings["auto_category"] ?: "false").toBoolean()
+                autoCategory = (settings["auto_category"] ?: "false").toBoolean(),
+                rpcToken = rpcToken
             )
             
             withContext(Dispatchers.Main) {
@@ -93,9 +90,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
             // Load IP in same background scope
             val ip = getLocalIpAddress()
-            val version = engineManager.getEngineVersion()
             withContext(Dispatchers.Main) {
-                _uiState.value = _uiState.value.copy(localIp = ip, engineVersion = version)
+                _uiState.value = _uiState.value.copy(localIp = ip)
             }
         }
     }
@@ -176,6 +172,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("auto_category", enabled.toString())
     }
 
+    fun updateRpcToken(value: String) {
+        _uiState.value = _uiState.value.copy(rpcToken = value)
+        saveSetting("rpc_token", value)
+        // Restarting engine if remote access is on is handled by worker when settings change (if implemented)
+        // For now, simple save.
+    }
+
     private fun getRabbitDir(): File {
         val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
         return File(baseDir, "Rabbit")
@@ -228,7 +231,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 Log.d("SettingsVM", "CLEANUP: Scanning for orphaned partials...")
-                val token = "token:rabbitD626835"
+                val token = "token:${repository.getRpcToken()}"
                 
                 // Get all known GIDs from Aria2
                 val knownFiles = mutableSetOf<String>()
@@ -303,7 +306,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 Log.d("SettingsVM", "NUCLEAR: Starting full wipe...")
-                val token = "token:rabbitD626835"
+                val token = "token:${repository.getRpcToken()}"
                 
                 // 1. Stop and remove all Aria2 tasks
                 try {
@@ -365,28 +368,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateEngine() {
-        if (_uiState.value.isUpdatingEngine) return
-        
-        _uiState.value = _uiState.value.copy(isUpdatingEngine = true, updateProgress = 0f)
-        
-        viewModelScope.launch(Dispatchers.IO) {
-            val success = engineManager.checkAndDownloadUpdate { progress ->
-                _uiState.value = _uiState.value.copy(updateProgress = progress)
-            }
-            
-            val finalVersion = engineManager.getEngineVersion()
-            
-            withContext(Dispatchers.Main) {
-                _uiState.value = _uiState.value.copy(
-                    isUpdatingEngine = false, 
-                    engineVersion = finalVersion
-                )
-                val msg = if (success) "Engine updated to $finalVersion" else "Engine update failed"
-                Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
 
     class Factory(private val application: Application) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

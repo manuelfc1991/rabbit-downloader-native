@@ -25,6 +25,7 @@ class NotificationHelper(private val context: Context) {
         private const val CHANNEL_ID = "rabbit_download_channel"
         private const val SERVICE_CHANNEL_ID = "rabbit_service_channel"
         private const val PROGRESS_NOTIF_ID = 999
+        private const val REMOTE_NOTIF_ID = 1000
     }
 
     init {
@@ -94,7 +95,42 @@ class NotificationHelper(private val context: Context) {
             builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
         }
 
-        return ForegroundInfo(PROGRESS_NOTIF_ID, builder.build())
+        return ForegroundInfo(REMOTE_NOTIF_ID, builder.build())
+    }
+
+    fun showRemoteAccessNotification(ip: String) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
+            .setContentTitle("Remote Access Active")
+            .setContentText("Remote control service is active at $ip:6800")
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
+
+        NotificationManagerCompat.from(context).notify(REMOTE_NOTIF_ID, builder.build())
+    }
+
+    fun cancelRemoteAccessNotification() {
+        NotificationManagerCompat.from(context).cancel(REMOTE_NOTIF_ID)
     }
 
     private fun createProgressNotification(

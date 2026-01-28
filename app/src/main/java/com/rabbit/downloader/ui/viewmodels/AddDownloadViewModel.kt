@@ -181,8 +181,30 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                          return@withContext
                     }
 
+                    // Pre-check for existing files in the download directory
+                    val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                    val rabbitDir = java.io.File(baseDir, "Rabbit")
+                    
                     if (isVideo) {
                         val meta = _metadata.value
+                        val title = meta?.title ?: "Video Download"
+                        
+                        // Check main dir and common subfolders
+                        val possibleFiles = listOf(
+                            java.io.File(rabbitDir, title),
+                            java.io.File(rabbitDir, "$title.mp4"),
+                            java.io.File(rabbitDir, "$title.mkv"),
+                            java.io.File(java.io.File(rabbitDir, "Video"), title),
+                            java.io.File(java.io.File(rabbitDir, "Video"), "$title.mp4")
+                        )
+
+                        if (possibleFiles.any { it.exists() }) {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(getApplication(), "File exists. Delete file to start download. Rabbit cannot overwrite files due to system permissions.", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                            return@withContext
+                        }
+
                         Log.d("AddDownloadVM", "Inserting video download: ${meta?.title}")
                         repository.insertDownload(
                             Download(
@@ -234,6 +256,29 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             "Magnet Download: Fetching Metadata..."
                         } else {
                             "File Download"
+                        }
+
+                        // Pre-check for real filenames (excluding placeholders)
+                        if (finalTitle != "Video Download (Pending)" && 
+                            finalTitle != "Magnet Download: Fetching Metadata..." && 
+                            finalTitle != "File Download") {
+                            
+                            val possibleFiles = listOf(
+                                java.io.File(rabbitDir, finalTitle),
+                                java.io.File(java.io.File(rabbitDir, "Torrent"), finalTitle),
+                                java.io.File(java.io.File(rabbitDir, "Compressed"), finalTitle),
+                                java.io.File(java.io.File(rabbitDir, "Software"), finalTitle),
+                                java.io.File(java.io.File(rabbitDir, "Video"), finalTitle),
+                                java.io.File(java.io.File(rabbitDir, "Documents"), finalTitle),
+                                java.io.File(java.io.File(rabbitDir, "Music"), finalTitle)
+                            )
+
+                            if (possibleFiles.any { it.exists() }) {
+                                withContext(Dispatchers.Main) {
+                                    android.widget.Toast.makeText(getApplication(), "File exists. Delete file to start download. Rabbit cannot overwrite files due to system permissions.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                                return@withContext
+                            }
                         }
                         
                         // If it looks like a direct file link (has extension), prefer Aria2 unless it's strictly a video site

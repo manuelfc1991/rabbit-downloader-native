@@ -194,8 +194,7 @@ class YoutubeDLManager(private val context: Context) {
                         YoutubeDL.getInstance().updateYoutubeDL(context)
                     } catch (_: Exception) {}
                 }
-                e.printStackTrace()
-                null
+                throw e
             }
         }
     }

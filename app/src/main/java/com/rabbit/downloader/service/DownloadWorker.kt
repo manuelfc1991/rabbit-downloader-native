@@ -113,7 +113,7 @@ class DownloadWorker(
                     // Small grace period to ensure we aren't just transitioning states (e.g. metadata fetching)
                     delay(3000)
                     val retryActiveCount = repository.getDownloadsByStatusSync(activeStatuses).size
-                    if (retryActiveCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
+                    if (retryActiveCount == 0 && activeYoutubeDLJobs.isEmpty()) {
                         Log.d("DownloadWorker", "No active downloads and remote access disabled, stopping worker")
                         break
                     }
@@ -195,7 +195,7 @@ class DownloadWorker(
     }
 
     private suspend fun pauseAllIfRunning() {
-        val token = "token:rabbitD626835"
+        val token = "token:${repository.getRpcToken()}"
         val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pauseAll", params = listOf(token))
         Aria2Client.service.executeStringResult(req)
         
@@ -225,7 +225,7 @@ class DownloadWorker(
 
     private suspend fun CoroutineScope.resumeActiveDownloads() {
         val maxConcurrent = repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3
-        val token = "token:rabbitD626835"
+        val token = "token:${repository.getRpcToken()}"
 
         // Get currently active count from Aria2
         val activeAria2Tasks = try {
@@ -295,8 +295,8 @@ class DownloadWorker(
                     } catch (e: Exception) {
                         Log.e("DownloadWorker", "Error syncing aria2 task $gid", e)
                     }
-                }
- else if (download.status == "Pending" || download.status?.startsWith("Waiting") == true) {
+                } else if ((download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading") && !download.status.startsWith("Error")) {
+                    // Safety: Only re-add if it's not explicitly in an Error state
                     addAria2Download(download)
                 }
             }
@@ -304,24 +304,25 @@ class DownloadWorker(
     }
 
     private suspend fun addAria2Download(download: Download) {
-        val token = "token:rabbitD626835"
+        val token = "token:${repository.getRpcToken()}"
         try {
             val options = mutableMapOf<String, String>()
             if (download.isSequential) options["sequential-download"] = "true"
             options["allow-overwrite"] = "true"
             options["continue"] = "true"
 
+            // Base download directory logic
+            val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val rabbitDir = File(baseDir, "Rabbit")
+            if (!rabbitDir.exists()) rabbitDir.mkdirs()
+
             // Auto-Categorization Logic
             val autoCat = repository.getSetting("auto_category", "false")?.toBoolean() ?: false
-            if (autoCat) {
-                val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val targetDir = if (autoCat) {
                 var category = "Other"
-
-                // 1. Check if it is a Torrent/Magnet
                 if (!download.torrentData.isNullOrBlank() || download.url.startsWith("magnet:")) {
                     category = "Torrent"
                 } else {
-                    // 2. Check File Extension from URL
                     val lowerUrl = download.url.lowercase()
                     if (lowerUrl.endsWith(".zip") || lowerUrl.endsWith(".rar") || lowerUrl.endsWith(".7z") || lowerUrl.endsWith(".tar") || lowerUrl.endsWith(".gz") || lowerUrl.endsWith(".iso")) {
                         category = "Compressed"
@@ -337,10 +338,32 @@ class DownloadWorker(
                         category = "Music"
                     }
                 }
+                val catDir = File(rabbitDir, category)
+                if (!catDir.exists()) catDir.mkdirs()
+                catDir
+            } else {
+                rabbitDir
+            }
 
-                val targetDir = File(File(baseDir, "Rabbit"), category)
-                if (!targetDir.exists()) targetDir.mkdirs()
-                options["dir"] = targetDir.absolutePath
+            options["dir"] = targetDir.absolutePath
+
+            // UNIVERSAL Pre-check for existing files to avoid Code 15 (Permission Denied)
+            val fileName = download.title
+            if (!fileName.isNullOrBlank() && 
+                !listOf("Torrent File", "Fetching Metadata...", "Magnet Download", "File Download", "Magnet Download: Fetching Metadata...", "Magnet Metadata", "Magnet Download: Fetching Metadata...").contains(fileName)) {
+                
+                // On modern Android, if a file exists that we don't own, Aria2 will hit "Permission Denied".
+                val checkFile = File(targetDir, fileName)
+                if (checkFile.exists() && checkFile.length() > 0) {
+                     // Check if there is an .aria2 control file. If there is, we might be resuming.
+                     // If NOT, then it's an "orphaned" file from a previous install/app.
+                     val controlFile = File(targetDir, "$fileName.aria2")
+                     if (!controlFile.exists()) {
+                         Log.w("DownloadWorker", "Blocking download: File exists but no .aria2 control file found ($fileName)")
+                         repository.updateStatus(download.gid ?: download.url, "Error", 0f, null, "File already exists. Delete it or rename to start.")
+                         return
+                     }
+                }
             }
 
             val resp = if (!download.torrentData.isNullOrBlank()) {
@@ -404,11 +427,43 @@ class DownloadWorker(
                         Log.e("DownloadWorker", "Metadata fetch failed for $gid", e)
                     }
                 }
+
+                // Pre-check for existing files to avoid "Permission Denied" overwrite errors
+                val checkTitle = repository.getDownloadByGid(gid)?.title ?: download.title
+                if (!checkTitle.isNullOrBlank() && checkTitle != "Video Download (Pending)") {
+                    // yt-dlp trims filenames to 80 chars and adds extensions or .part
+                    val baseName = if (checkTitle.length > 80) checkTitle.take(80) else checkTitle
+                    
+                    val files = targetDir.listFiles()
+                    val conflictFile = files?.find { f ->
+                        val n = f.name
+                        // Check for exact match, or match with common extensions, or .part files
+                        n == baseName || 
+                        n == "$baseName.mp4" || 
+                        n == "$baseName.mkv" || 
+                        n == "$baseName.webm" || 
+                        n.startsWith("$baseName.mp4.") || 
+                        n.startsWith("$baseName.mkv.") || 
+                        n.startsWith("$baseName.webm.") || 
+                        n.endsWith(".part") && n.contains(baseName)
+                    }
+
+                    if (conflictFile != null && conflictFile.length() > 0) {
+                        Log.w("DownloadWorker", "Conflict detected for yt-dlp: ${conflictFile.name}")
+                        repository.updateStatus(gid, "Error: file exists. delete file to start download.")
+                        return@launch
+                    }
+                }
+                
+                val format = download.format ?: "best"
+                // Use 'b' instead of 'best' to avoid warning for pre-merged formats
+                // or just remove -f to let it merge if we want best quality (requires ffmpeg)
+                val formatToUse = if (format == "best") "b" else format
                 
                 val response = youtubeDLManager.startDownload(
                     url = download.url, 
                     dir = targetDir,
-                    format = download.format ?: "best",
+                    format = formatToUse,
                     extractAudio = download.format == "bestaudio",
                     audioQuality = download.quality ?: "192k",
                     processId = gid,
@@ -465,14 +520,27 @@ class DownloadWorker(
                     // Only update to Error if we didn't pause it intentionally
                     val current = repository.getDownloadByGid(gid)
                     if (current?.status != "Paused") {
-                        repository.updateStatus(gid, "Error")
+                        val errorMsg = response?.err ?: "Unknown engine error"
+                        // Clean up error message (take last line if possible)
+                        val cleanMsg = errorMsg.lines().lastOrNull { it.isNotBlank() } ?: errorMsg
+                        repository.updateStatus(gid, "Error", 0f, null, cleanMsg)
                     }
                 }
             } catch (e: Exception) {
                 Log.e("DownloadWorker", "YoutubeDL job failed", e)
                 if (!isStopped) {
                     val current = repository.getDownloadByGid(gid)
-                    if (current?.status != "Paused") repository.updateStatus(gid, "Error")
+                    if (current?.status != "Paused") {
+                        val msg = e.message ?: "Download failed"
+                        val userMsg = when {
+                            msg.contains("Permission denied", ignoreCase = true) -> "Permission Denied: File exists or dir restricted."
+                            msg.contains("HTTP Error 403", ignoreCase = true) -> "Error 403: Forbidden"
+                            msg.contains("No such file or directory", ignoreCase = true) -> "Storage error: Directory not found"
+                            else -> msg.lines().firstOrNull { it.contains("ERROR:") }?.removePrefix("ERROR:")?.trim() 
+                                    ?: msg.lines().lastOrNull { it.isNotBlank() } ?: msg
+                        }
+                        repository.updateStatus(gid, "Error", 0f, null, userMsg)
+                    }
                 }
             } finally {
                 activeYoutubeDLJobs.remove(gid)
@@ -482,7 +550,7 @@ class DownloadWorker(
     }
 
     private suspend fun syncGlobalSettings() {
-        val token = "token:rabbitD626835"
+        val token = "token:${repository.getRpcToken()}"
         try {
             // 1. Get current limits from DB
             val maxConcurrentRaw = repository.getSetting("max_concurrent_downloads", "3")
@@ -525,7 +593,7 @@ class DownloadWorker(
     }
 
     private suspend fun updateStatsAndNotifications(rulesSatisfied: Boolean) {
-        val token = "token:rabbitD626835"
+        val token = "token:${repository.getRpcToken()}"
         
         // --- ARIA2 STATS ---
         val activeTasks = try {
@@ -538,26 +606,63 @@ class DownloadWorker(
             Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList()
         } catch (_: Exception) { emptyList() }
 
-        // val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 50))
-        // Aria2Client.service.tellStopped(stoppedReq)
-        // stoppedTasks is not used currently, we just trigger the call to let aria2 process it if needed
+        val stoppedTasks = try {
+            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 50))
+            Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList()
+        } catch (_: Exception) { emptyList() }
+
+        // GID Pivoting for Magnets (Follow-on downloads)
+        (activeTasks + waitingTasks + stoppedTasks).forEach { task ->
+            val download = repository.getDownloadByGid(task.gid)
+            if (download != null && !task.followedBy.isNullOrEmpty()) {
+                val nextGid = task.followedBy[0]
+                Log.d("DownloadWorker", "Magnet pivoting: ${task.gid} -> $nextGid")
+                repository.updateGid(download.id, nextGid)
+                // Reset status to "Starting" for the new GID so it doesn't stay "Completed" (from metadata task)
+                repository.updateStatus(nextGid, "Starting")
+            }
+        }
 
         for (task in activeTasks) {
-            val download = repository.getDownloadByGid(task.gid)
+            var download = repository.getDownloadByGid(task.gid)
             
-            // Respect Manual Pause: If DB says Paused, force Aria2 to pause and don't update status
-            if (download?.status == "Paused") {
-                try {
-                    val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, task.gid))
-                    Aria2Client.service.executeStringResult(pauseReq)
-                } catch (_: Exception) {}
-                continue 
+            // New Task Discovery
+            if (download == null) {
+                download = discoverNewTask(task)
+            }
+            
+            if (download == null) continue // Should not happen after discovery
+            
+            // NEW: Support for Remote Resume
+            // If the task is active in engine, rules are satisfied, but DB says Paused,
+            // it means the user likely resumed it via Remote Access/RPC. 
+            // We should accept this and update the DB instead of forcing it to pause.
+            if (download.status == "Paused") {
+                if (rulesSatisfied) {
+                    Log.d("DownloadWorker", "Remote resume detected for ${task.gid}. Updating DB to Downloading.")
+                    repository.updateStatus(task.gid, "Downloading")
+                    // Now that we updated the DB, 'download' variable is slightly stale 
+                    // but the logic below will handle the rest.
+                } else {
+                    // RULES NOT SATISFIED: Force the engine back to pause if the app says Paused
+                    try {
+                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, task.gid))
+                        Aria2Client.service.executeStringResult(pauseReq)
+                    } catch (_: Exception) {}
+                    continue 
+                }
             }
 
             // Sync Filename/Title if missing
             val newTitle = getAria2TaskName(task)
-            if (download != null && !newTitle.isNullOrBlank() && 
-                (download.title.isNullOrBlank() || download.title == "Torrent File" || download.title == "Fetching Metadata..." || download.title == "Magnet Download" || download.title == "File Download")) {
+            val placeholders = listOf(
+                "Torrent File", "Fetching Metadata...", "Magnet Download", "File Download", 
+                "Magnet Download: Fetching Metadata...", "Magnet Metadata", 
+                "Video Download (Pending)", "Pending", "Starting"
+            )
+            val isPlaceholder = download.title.isNullOrBlank() || placeholders.contains(download.title) || download.title?.startsWith("youtubedl_") == true
+            
+            if (!newTitle.isNullOrBlank() && (isPlaceholder || download.title != newTitle)) {
                 repository.updateTitle(task.gid, newTitle)
             }
 
@@ -572,7 +677,7 @@ class DownloadWorker(
                 repository.updateStatus(task.gid, status, progress, speed, eta)
             } else {
                 // Just update progress/speed/eta but not status
-                repository.updateStatus(task.gid, download?.status ?: "Waiting", progress, speed, eta)
+                repository.updateStatus(task.gid, download.status ?: "Waiting", progress, speed, eta)
             }
             
             repository.updateFileSize(task.gid, formatSize(task.totalLength.toLong()))
@@ -580,19 +685,32 @@ class DownloadWorker(
         }
 
         for (task in waitingTasks) {
-            val download = repository.getDownloadByGid(task.gid)
+            var download = repository.getDownloadByGid(task.gid)
             
-            // Respect Manual Pause
-            if (download?.status == "Paused" && task.status != "paused") {
-                try {
-                    val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, task.gid))
-                    Aria2Client.service.executeStringResult(pauseReq)
-                } catch (_: Exception) {}
-                continue
+            // New Task Discovery
+            if (download == null) {
+                download = discoverNewTask(task)
+            }
+            
+            if (download == null) continue
+            
+            // Respect Manual Pause & Support Remote Resume for Waiting tasks
+            if (download.status == "Paused" && task.status != "paused") {
+                if (rulesSatisfied) {
+                    // Task is waiting/active in engine, rules are ok, DB is paused -> Resume DB
+                    Log.d("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB.")
+                    repository.updateStatus(task.gid, "Waiting")
+                } else {
+                    try {
+                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, task.gid))
+                        Aria2Client.service.executeStringResult(pauseReq)
+                    } catch (_: Exception) {}
+                    continue
+                }
             }
             
             // Resume if DB says Downloading but Aria2 is paused
-            if (download?.status == "Downloading" && task.status == "paused" && rulesSatisfied) {
+            if (download.status == "Downloading" && task.status == "paused" && rulesSatisfied) {
                 try {
                     val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, task.gid))
                     Aria2Client.service.executeStringResult(unpauseReq)
@@ -601,8 +719,10 @@ class DownloadWorker(
 
             // Sync Filename/Title for waiting tasks too!
             val newTitle = getAria2TaskName(task)
-            if (download != null && !newTitle.isNullOrBlank() && 
-                (download.title.isNullOrBlank() || download.title == "Torrent File" || download.title == "Fetching Metadata..." || download.title == "Magnet Download" || download.title == "File Download")) {
+            val isPlaceholder = download.title.isNullOrBlank() || 
+                                 listOf("Torrent File", "Fetching Metadata...", "Magnet Download", "File Download", "Magnet Download: Fetching Metadata...", "Magnet Metadata").contains(download.title)
+            
+            if (!newTitle.isNullOrBlank() && (isPlaceholder || download.title != newTitle)) {
                 repository.updateTitle(task.gid, newTitle)
             }
 
@@ -611,14 +731,12 @@ class DownloadWorker(
                 repository.updateStatus(task.gid, status, calculateProgress(task))
             } else {
                 // Keep the "Waiting for..." status
-                repository.updateStatus(task.gid, download?.status ?: "Waiting", calculateProgress(task))
+                repository.updateStatus(task.gid, download.status ?: "Waiting", calculateProgress(task))
             }
         }
 
         // Handle Completed/Stopped tasks to update DB
         try {
-            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 10))
-            val stoppedTasks = Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList()
             for (task in stoppedTasks) {
                 // Handle Magnet Link / Metadata transition
                 if (!task.followedBy.isNullOrEmpty()) {
@@ -636,19 +754,30 @@ class DownloadWorker(
                         
                         repository.updateGidByOldGid(task.gid, newGid)
                         
-                        // Explicitly reset status and progress for the new task
+                        // Immediately sync the clean title from the metadata
                         val cleanName = getAria2TaskName(task)?.replace("[METADATA]", "")?.trim()
                         if (!cleanName.isNullOrBlank()) repository.updateTitle(newGid, cleanName)
-                        repository.updateStatus(newGid, "Waiting", 0f) 
+                        
+                        repository.updateStatus(newGid, "Waiting", 0f)
                     }
                     continue
                 }
 
                 // Try to update title one last time for stopped/error tasks
                 val newTitle = getAria2TaskName(task)
-                val existingDownload = repository.getDownloadByGid(task.gid)
-                if (existingDownload != null && !newTitle.isNullOrBlank() && 
-                    (existingDownload.title.isNullOrBlank() || existingDownload.title == "Torrent File" || existingDownload.title == "Magnet Download" || existingDownload.title == "File Download")) {
+                var existingDownload = repository.getDownloadByGid(task.gid)
+
+                // New Task Discovery for stopped tasks (e.g. finished before we saw them)
+                if (existingDownload == null) {
+                    existingDownload = discoverNewTask(task)
+                }
+
+                if (existingDownload == null) continue
+
+                val isPlaceholder = existingDownload.title.isNullOrBlank() || 
+                                     listOf("Torrent File", "Fetching Metadata...", "Magnet Download", "File Download", "Magnet Download: Fetching Metadata...", "Magnet Metadata").contains(existingDownload.title)
+
+                if (!newTitle.isNullOrBlank() && (isPlaceholder || existingDownload.title != newTitle)) {
                     repository.updateTitle(task.gid, newTitle)
                 }
 
@@ -685,7 +814,11 @@ class DownloadWorker(
                                 Log.w("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")
                                 repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine")
                             }
-                            null 
+                            "Error"
+                        } else if (task.errorCode == "15") {
+                            // Permission Denied / File already exists common on Android Scoped Storage
+                            repository.updateStatus(task.gid, "Error", 0f, null, "Permission Denied: File already exists or dir restricted.")
+                            "Error"
                         } else {
                             "Error"
                         }
@@ -693,15 +826,12 @@ class DownloadWorker(
                     "removed" -> "Paused" // Handle manual removals as paused in DB if not deleted
                     else -> null
                 }
-                if (status != null) {
-                    val downloadToUpdate = repository.getDownloadByGid(task.gid)
-                    if (downloadToUpdate != null && downloadToUpdate.status != status && downloadToUpdate.status != "Completed") {
-                         val finalProgress = if (status == "Completed") 100f else calculateProgress(task)
-                         repository.updateStatus(task.gid, status, finalProgress)
-                         if (status == "Completed") {
-                             notificationHelper.showCompleted(downloadToUpdate.title ?: "A download")
-                         }
-                    }
+                if (status != null && existingDownload.status != status && existingDownload.status != "Completed") {
+                     val finalProgress = if (status == "Completed") 100f else calculateProgress(task)
+                     repository.updateStatus(task.gid, status, finalProgress)
+                     if (status == "Completed") {
+                         notificationHelper.showCompleted(existingDownload.title ?: "A download")
+                     }
                 }
             }
         } catch (_: Exception) {}
@@ -712,35 +842,28 @@ class DownloadWorker(
 
         // --- NOTIFICATION ---
         val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+        val ip = getLocalIpAddress()
         val currentActiveCount = activeTasks.size + youtubeDLActive.size
         
         if (currentActiveCount > 0) {
             val aria2Speed = activeTasks.sumOf { it.downloadSpeed.toLong() }
-            
             val lines = mutableListOf<String>()
-            
-            // Add Aria2 lines
             activeTasks.forEach { task ->
                 val name = repository.getDownloadByGid(task.gid)?.title ?: task.gid
                 lines.add("$name: ${String.format(Locale.US, "%.1f", calculateProgress(task))}% • ${formatSpeed(task.downloadSpeed.toLong())}")
             }
-            
-            // Add YoutubeDL lines
             youtubeDLActive.forEach { download ->
                 lines.add("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")
             }
 
             val totalProgress = (activeTasks.map { calculateProgress(it) } + youtubeDLActive.map { it.progress }).average().toFloat()
-
-            val mainTitle = when {
-                currentActiveCount == 1 -> {
-                    activeTasks.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title }
-                        ?: youtubeDLActive.firstOrNull()?.title
-                        ?: "Downloading..."
-                }
-                else -> "$currentActiveCount downloads"
+            val mainTitle = if (currentActiveCount == 1) {
+                activeTasks.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title } ?: youtubeDLActive.firstOrNull()?.title ?: "Downloading..."
+            } else {
+                "$currentActiveCount downloads"
             }
 
+            // Set downloads as primary foreground
             setForeground(notificationHelper.getForegroundInfo(
                 filename = mainTitle,
                 progress = totalProgress,
@@ -748,23 +871,52 @@ class DownloadWorker(
                 activeCount = currentActiveCount,
                 lines = lines
             ))
+            
+            // If remote is also enabled, show it as a secondary regular notification (so it doesn't hide)
+            if (remoteEnabled) {
+                notificationHelper.showRemoteAccessNotification(ip)
+            } else {
+                notificationHelper.cancelRemoteAccessNotification()
+            }
+            
             lastNotificationType = "progress"
             lastActiveCount = currentActiveCount
         } else if (remoteEnabled) {
-            val ip = getLocalIpAddress()
-            // Only update if type changed or IP changed
-            if (lastNotificationType != "remote" || lastRemoteIp != ip) {
-                Log.d("DownloadWorker", "Updating Remote Access notification (IP: $ip)")
-                setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip))
-                lastNotificationType = "remote"
-                lastRemoteIp = ip
-            }
+            // No active downloads, but remote is on. 
+            // Make Remote Access the primary foreground so the app stays alive.
+            setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip))
+            // Always clear the progress notification when downloads finish
+            notificationHelper.cancelProgress()
+            
+            lastNotificationType = "remote"
+            lastRemoteIp = ip
         } else {
             if (lastNotificationType != null) {
                 notificationHelper.cancelProgress()
+                notificationHelper.cancelRemoteAccessNotification()
                 lastNotificationType = null
             }
         }
+    }
+
+    private suspend fun discoverNewTask(task: com.rabbit.downloader.network.model.Aria2Task): com.rabbit.downloader.data.Download? {
+        Log.d("DownloadWorker", "DISCOVERY: Detected unknown task ${task.gid}. Importing...")
+        
+        val url = task.files?.firstOrNull()?.uris?.firstOrNull()?.uri 
+                  ?: task.bittorrent?.info?.name 
+                  ?: "Discovered Task"
+        
+        val newDownload = com.rabbit.downloader.data.Download(
+            gid = task.gid,
+            url = url,
+            title = getAria2TaskName(task) ?: "Discovered Task",
+            engine = "aria2",
+            status = "Waiting", // Default till loop updates it
+            timestamp = System.currentTimeMillis()
+        )
+        
+        repository.insertDownload(newDownload)
+        return repository.getDownloadByGid(task.gid)
     }
 
     private fun getLocalIpAddress(): String {
@@ -836,17 +988,26 @@ class DownloadWorker(
 
     private fun getAria2TaskName(task: com.rabbit.downloader.network.model.Aria2Task): String? {
         // 1. Torrent Name
-        task.bittorrent?.info?.name?.let { if (it.isNotBlank()) return it.replace("[METADATA]", "").trim() }
-        
-        // 2. Filename from first file
-        task.files?.firstOrNull()?.let { file ->
-            if (file.path.isNotBlank()) {
-                val f = File(file.path)
-                if (f.name.isNotBlank()) return f.name.replace("[METADATA]", "").trim()
+        val torrentName = task.bittorrent?.info?.name?.replace("[METADATA]", "")?.trim()
+        if (!torrentName.isNullOrBlank()) {
+            // Ignore hex hashes as names
+            if (!torrentName.matches(Regex("^[a-fA-F0-9]{40}$"))) {
+                return torrentName
             }
         }
         
-        // 3. Fallback to GID
+        // 2. Filename from first file
+        task.files?.firstOrNull()?.let { file ->
+            if (!file.path.isNullOrBlank()) {
+                val f = File(file.path)
+                val fileName = f.name.replace("[METADATA]", "").trim()
+                if (fileName.isNotBlank()) return fileName
+            }
+        }
+        
+        // 3. Fallback for metadata stage
+        if (task.bittorrent != null) return "Magnet Metadata"
+
         return null
     }
 
