@@ -12,6 +12,7 @@ class Aria2ProcessManager(private val context: Context) {
 
     companion object {
         private var process: Process? = null
+        private var lastStartedRemoteEnabled: Boolean? = null
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -43,9 +44,22 @@ class Aria2ProcessManager(private val context: Context) {
     }
 
     fun startAria2(): Boolean {
+        // Load performance settings from database early to check remote settings
+        val db = com.rabbit.downloader.data.AppDatabase.getDatabase(context)
+        val repository = com.rabbit.downloader.data.DownloadRepository(db.appDao(), context)
+
+        val remoteEnabled = kotlinx.coroutines.runBlocking {
+            repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+        }
+
         if (process != null && isAria2Running()) {
-            Log.d("Aria2", "Process already running")
-            return true
+            if (lastStartedRemoteEnabled == remoteEnabled) {
+                Log.d("Aria2", "Process already running with correct settings")
+                return true
+            } else {
+                Log.i("Aria2", "Process running with WRONG remote settings. Restarting...")
+                stopAria2()
+            }
         }
 
         val binToUse = getWorkingBinPath()
@@ -60,10 +74,6 @@ class Aria2ProcessManager(private val context: Context) {
             sessionFile.createNewFile()
         }
 
-        // Load performance settings from database
-        val db = com.rabbit.downloader.data.AppDatabase.getDatabase(context)
-        val repository = com.rabbit.downloader.data.DownloadRepository(db.appDao(), context)
-        
         val maxConcurrent = kotlinx.coroutines.runBlocking {
             repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3
         }
@@ -78,6 +88,8 @@ class Aria2ProcessManager(private val context: Context) {
             repository.getRpcToken()
         }
         
+        lastStartedRemoteEnabled = remoteEnabled
+        
         try {
             // Dynamic DNS Discovery (Official README recommendation)
             val dns1 = getSystemProp("net.dns1")
@@ -87,7 +99,7 @@ class Aria2ProcessManager(private val context: Context) {
             val cmd = mutableListOf(
                 binToUse,
                 "--enable-rpc",
-                "--rpc-listen-all=true",
+                "--rpc-listen-all=$remoteEnabled",
                 "--rpc-allow-origin-all=true",
                 "--rpc-secret=$rpcToken",
                 "--dir=${dataDir.absolutePath}",
@@ -164,20 +176,28 @@ class Aria2ProcessManager(private val context: Context) {
             Log.d("Aria2", "Started with PID: $pid using LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}")
 
             scope.launch {
-                process?.inputStream?.bufferedReader()?.use { reader ->
-                    var line: String?
-                    while (reader.readLine().also { line = it } != null) {
-                        Log.d("Aria2-Native", line ?: "")
+                try {
+                    process?.inputStream?.bufferedReader()?.use { reader ->
+                        var line: String?
+                        while (reader.readLine().also { line = it } != null) {
+                            Log.d("Aria2-Native", line ?: "")
+                        }
                     }
+                } catch (_: java.io.IOException) {
+                    // Stream closed or interrupted, ignore as it's expected on shutdown
                 }
             }
             
             scope.launch {
-                process?.errorStream?.bufferedReader()?.use { reader ->
-                    var line: String?
-                    while (reader.readLine().also { line = it } != null) {
-                        Log.e("Aria2-Native-Err", line ?: "")
+                try {
+                    process?.errorStream?.bufferedReader()?.use { reader ->
+                        var line: String?
+                        while (reader.readLine().also { line = it } != null) {
+                            Log.e("Aria2-Native-Err", line ?: "")
+                        }
                     }
+                } catch (_: java.io.IOException) {
+                    // Stream closed or interrupted, ignore
                 }
             }
             
@@ -191,8 +211,24 @@ class Aria2ProcessManager(private val context: Context) {
     
     @Suppress("unused")
     fun stopAria2() {
+        Log.d("Aria2", "Stopping Aria2 process...")
         process?.destroy()
+        // Wait briefly for clean exit
+        var count = 0
+        while (isAria2Running() && count < 10) {
+            Thread.sleep(100)
+            count++
+        }
+        if (isAria2Running()) {
+            Log.w("Aria2", "Process didn't stop, forcing...")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                process?.destroyForcibly()
+            } else {
+                process?.destroy() // Fallback for older APIs
+            }
+        }
         process = null
+        lastStartedRemoteEnabled = null
     }
 
 
@@ -219,7 +255,7 @@ class Aria2ProcessManager(private val context: Context) {
         return try {
             val process = Runtime.getRuntime().exec("getprop $propName")
             process.inputStream.bufferedReader().use { it.readLine() ?: "" }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             ""
         }
     }

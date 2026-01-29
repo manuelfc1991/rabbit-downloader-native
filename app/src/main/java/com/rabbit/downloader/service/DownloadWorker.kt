@@ -41,6 +41,7 @@ class DownloadWorker(
     private var lastNotificationType: String? = null // "progress" or "remote"
     private var lastRemoteIp: String? = null
     private var lastActiveCount = -1
+    private var lastRemoteEnabled: Boolean? = null
 
     init {
         val db = AppDatabase.getDatabase(context)
@@ -100,6 +101,8 @@ class DownloadWorker(
                 }
 
                 updateStatsAndNotifications(rulesSatisfied)
+                
+                // Only sync global settings once per few loops or if explicit check needed
                 syncGlobalSettings()
 
                 val activeStatuses = listOf(
@@ -108,6 +111,13 @@ class DownloadWorker(
                 )
                 val activeCount = repository.getDownloadsByStatusSync(activeStatuses).size
                 val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+
+                // Force RESTART engine if remote access setting changed
+                if (lastRemoteEnabled != null && lastRemoteEnabled != remoteEnabled) {
+                    Log.i("DownloadWorker", "Remote access setting changed. Syncing engine...")
+                    aria2Manager.startAria2()
+                }
+                lastRemoteEnabled = remoteEnabled
 
                 if (activeCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
                     // Small grace period to ensure we aren't just transitioning states (e.g. metadata fetching)
@@ -125,7 +135,7 @@ class DownloadWorker(
                 if (e is ConnectException || !aria2Manager.isAria2Running()) {
                     aria2Manager.startAria2()
                 }
-                delay(5000)
+                delay(3000)
             }
         }
     }
@@ -274,10 +284,10 @@ class DownloadWorker(
                         val statusResp = Aria2Client.service.tellStatus(statusReq)
                         
                         if (statusResp.isSuccessful && statusResp.body()?.result != null) {
-                            val engineStatus = statusResp.body()?.result?.status
-                            // ONLY unpause if the task is actually paused or removed
-                            if (engineStatus == "paused" || engineStatus == "removed") {
-                                Log.d("DownloadWorker", "Aria2 task $gid is $engineStatus, unpausing...")
+                            val task = statusResp.body()?.result
+                            // If the app says "Pending" but engine is "paused", force an unpause for snappier response
+                            if (download.status == "Pending" && task?.status == "paused") {
+                                Log.d("DownloadWorker", "Enforcing local resume (unpause) on task $gid in resume loop")
                                 val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
                                 Aria2Client.service.executeStringResult(unpauseReq)
                             }
@@ -574,15 +584,27 @@ class DownloadWorker(
                 val currentMax = currentOptions["max-concurrent-downloads"]
                 val currentDL = currentOptions["max-overall-download-limit"]
                 val currentUL = currentOptions["max-overall-upload-limit"]
+                
+                // Aria2 sometimes converts "50K" to numeric bytes "51200" or back.
+                // To avoid loop-sync spam, we check if the values are logically the same.
+                fun areLimitsEqual(ariaVal: String?, dbVal: String?): Boolean {
+                    if (ariaVal == dbVal) return true
+                    if (ariaVal == null || dbVal == null) return false
+                    // Try to parse both to bytes and compare
+                    try {
+                        val ariaBytes = if (ariaVal.endsWith("K", true)) ariaVal.dropLast(1).toLong() * 1024 else ariaVal.toLong()
+                        val dbBytes = if (dbVal.endsWith("K", true)) dbVal.dropLast(1).toLong() * 1024 else dbVal.toLong()
+                        return ariaBytes == dbBytes
+                    } catch (_: Exception) { return false }
+                }
 
-                // 3. Compare and Update if needed
                 val updates = mutableMapOf<String, String>()
                 if (currentMax != maxConcurrent) updates["max-concurrent-downloads"] = maxConcurrent
-                if (currentDL != dlLimitStr) updates["max-overall-download-limit"] = dlLimitStr
-                if (currentUL != ulLimitStr) updates["max-overall-upload-limit"] = ulLimitStr
+                if (!areLimitsEqual(currentDL, dlLimitStr)) updates["max-overall-download-limit"] = dlLimitStr
+                if (!areLimitsEqual(currentUL, ulLimitStr)) updates["max-overall-upload-limit"] = ulLimitStr
 
                 if (updates.isNotEmpty()) {
-                    Log.d("DownloadWorker", "Syncing global settings to Aria2: $updates")
+                    Log.d("DownloadWorker", "Syncing global settings to Aria2: $updates (Current DL: $currentDL, DB DL: $dlLimitStr)")
                     val changeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = listOf(token, updates))
                     Aria2Client.service.changeGlobalOption(changeReq)
                 }
@@ -593,21 +615,22 @@ class DownloadWorker(
     }
 
     private suspend fun updateStatsAndNotifications(rulesSatisfied: Boolean) {
-        val token = "token:${repository.getRpcToken()}"
+        val rawToken = repository.getRpcToken()
+        val rpcToken = "token:$rawToken"
         
         // --- ARIA2 STATS ---
         val activeTasks = try {
-            val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = listOf(token))
+            val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = listOf(rpcToken))
             Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList()
         } catch (_: Exception) { emptyList() }
         
         val waitingTasks = try {
-            val waitingReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = listOf(token, 0, 50))
+            val waitingReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = listOf(rpcToken, 0, 50))
             Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList()
         } catch (_: Exception) { emptyList() }
 
         val stoppedTasks = try {
-            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 50))
+            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(rpcToken, 0, 50))
             Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList()
         } catch (_: Exception) { emptyList() }
 
@@ -633,24 +656,41 @@ class DownloadWorker(
             
             if (download == null) continue // Should not happen after discovery
             
-            // NEW: Support for Remote Resume
-            // If the task is active in engine, rules are satisfied, but DB says Paused,
-            // it means the user likely resumed it via Remote Access/RPC. 
-            // We should accept this and update the DB instead of forcing it to pause.
-            if (download.status == "Paused") {
-                if (rulesSatisfied) {
-                    Log.d("DownloadWorker", "Remote resume detected for ${task.gid}. Updating DB to Downloading.")
+            // Remote Sync Logic: We trust the engine's status if rules are satisfied
+            if (rulesSatisfied) {
+                val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+                
+                // --- NEW: Local Action Protection ---
+                // If the user just performed a local action (Pause/Resume) in the last 15 seconds,
+                // we DON'T override the DB status with the engine status yet.
+                // This prevents the "fighting" where the engine is still reporting old status.
+                val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
+                
+                if (download.status == "Paused") {
+                    if (remoteEnabled && !recentlyEdited) {
+                         // Task is active in engine but DB said it was paused -> Remote Resume
+                        Log.i("DownloadWorker", "Remote resume detected for ${task.gid} (Engine: active, DB: Paused).")
+                        repository.updateStatus(task.gid, "Downloading")
+                    } else if (!remoteEnabled || recentlyEdited) {
+                        // Remote disabled or just paused locally: App UI is the source of truth. Enforce pause.
+                        Log.d("DownloadWorker", "Enforcing local Pause on active task ${task.gid} (RecentlyEdited=$recentlyEdited)")
+                        try {
+                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
+                            Aria2Client.service.executeStringResult(pauseReq)
+                        } catch (_: Exception) {}
+                    }
+                } else if (download.status?.startsWith("Waiting") == true) {
+                     // If it was waiting (e.g. for WiFi) and is now running, we assume it's valid to resume
+                    Log.i("DownloadWorker", "Auto-resume detected for ${task.gid}. Updating DB to Downloading.")
                     repository.updateStatus(task.gid, "Downloading")
-                    // Now that we updated the DB, 'download' variable is slightly stale 
-                    // but the logic below will handle the rest.
-                } else {
-                    // RULES NOT SATISFIED: Force the engine back to pause if the app says Paused
-                    try {
-                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, task.gid))
-                        Aria2Client.service.executeStringResult(pauseReq)
-                    } catch (_: Exception) {}
-                    continue 
                 }
+            } else {
+                // Rules NOT satisfied: Force the engine back to pause if it's active
+                try {
+                    val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
+                    Aria2Client.service.executeStringResult(pauseReq)
+                } catch (_: Exception) {}
+                continue 
             }
 
             // Sync Filename/Title if missing
@@ -671,10 +711,18 @@ class DownloadWorker(
             val eta = calculateEta(task)
             
             // IF rules are satisfied, we can update status to Downloading/Starting
-            // IF NOT satisfied, we keep the "Waiting for..." status set by updateStatusForBlockedRules
+            // BUT we skip this if there was a recent manual pause to avoid UI flickering
             if (rulesSatisfied) {
-                val status = if (progress > 0) "Downloading" else "Starting"
-                repository.updateStatus(task.gid, status, progress, speed, eta)
+                val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
+                val isActuallyPaused = download.status == "Paused" && recentlyEdited
+                
+                if (!isActuallyPaused) {
+                    val status = if (progress > 0) "Downloading" else "Starting"
+                    repository.updateStatus(task.gid, status, progress, speed, eta)
+                } else {
+                    // Just update progress/speed/eta but keep "Paused" status
+                    repository.updateStatus(task.gid, "Paused", progress, speed, eta)
+                }
             } else {
                 // Just update progress/speed/eta but not status
                 repository.updateStatus(task.gid, download.status ?: "Waiting", progress, speed, eta)
@@ -694,27 +742,46 @@ class DownloadWorker(
             
             if (download == null) continue
             
-            // Respect Manual Pause & Support Remote Resume for Waiting tasks
-            if (download.status == "Paused" && task.status != "paused") {
-                if (rulesSatisfied) {
-                    // Task is waiting/active in engine, rules are ok, DB is paused -> Resume DB
-                    Log.d("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB.")
-                    repository.updateStatus(task.gid, "Waiting")
-                } else {
+            // Remote Sync Logic for Waiting/Paused tasks
+            if (rulesSatisfied) {
+                val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
+
+                if (task.status == "paused" && (download.status == "Downloading" || download.status == "Starting" || download.status == "Waiting" || download.status == "Pending")) {
+                    if (!recentlyEdited) {
+                        // Task is paused in engine but DB says Downloading -> Remote Pause
+                        Log.i("DownloadWorker", "Remote pause detected for ${task.gid}. Updating DB to Paused.")
+                        repository.updateStatus(task.gid, "Paused")
+                    } else {
+                        // User just resumed locally, but engine is still paused. Unpause it.
+                        Log.d("DownloadWorker", "Enforcing local resume (unpause) on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
+                        try {
+                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(rpcToken, task.gid))
+                            Aria2Client.service.executeStringResult(unpauseReq)
+                        } catch (_: Exception) {}
+                    }
+                } else if (task.status != "paused" && download.status == "Paused") {
+                    if (!recentlyEdited) {
+                        // Task is resumed in engine (waiting) but DB says Paused -> Remote Resume
+                        Log.i("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB to Waiting.")
+                        repository.updateStatus(task.gid, "Waiting")
+                    } else {
+                        // User just paused locally, but engine is still active/waiting. Pause it.
+                        Log.d("DownloadWorker", "Enforcing local pause on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
+                        try {
+                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
+                            Aria2Client.service.executeStringResult(pauseReq)
+                        } catch (_: Exception) {}
+                    }
+                }
+            } else {
+                // Rules NOT satisfied: Ensure engine is paused if it's not
+                if (task.status != "paused") {
                     try {
-                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, task.gid))
+                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
                         Aria2Client.service.executeStringResult(pauseReq)
                     } catch (_: Exception) {}
                     continue
                 }
-            }
-            
-            // Resume if DB says Downloading but Aria2 is paused
-            if (download.status == "Downloading" && task.status == "paused" && rulesSatisfied) {
-                try {
-                    val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, task.gid))
-                    Aria2Client.service.executeStringResult(unpauseReq)
-                } catch (_: Exception) {}
             }
 
             // Sync Filename/Title for waiting tasks too!
@@ -727,8 +794,20 @@ class DownloadWorker(
             }
 
             if (rulesSatisfied) {
-                val status = if (task.status == "waiting") "Waiting" else "Paused"
-                repository.updateStatus(task.gid, status, calculateProgress(task))
+                val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
+                val isActuallyPaused = download.status == "Paused" && recentlyEdited
+                
+                if (!isActuallyPaused) {
+                    val dbStatus = when (task.status) {
+                        "waiting" -> "Waiting"
+                        "paused" -> "Paused"
+                        "active" -> "Downloading"
+                        else -> download.status ?: "Waiting"
+                    }
+                    repository.updateStatus(task.gid, dbStatus, calculateProgress(task))
+                } else {
+                    repository.updateStatus(task.gid, "Paused", calculateProgress(task))
+                }
             } else {
                 // Keep the "Waiting for..." status
                 repository.updateStatus(task.gid, download.status ?: "Waiting", calculateProgress(task))
@@ -797,7 +876,7 @@ class DownloadWorker(
                             Log.w("DownloadWorker", "Duplicate task detected: ${task.gid} (InfoHash: $infoHash)")
                             
                             // 1. Search for a healthy version of this download in Aria 2
-                            val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 50))
+                            val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(rpcToken, 0, 50))
                             val fullStoppedTasks = try { Aria2Client.service.tellStopped(fullStoppedReq).body()?.result ?: emptyList() } catch (_: Exception) { emptyList() }
                             
                             val allTasks = activeTasks + waitingTasks + fullStoppedTasks
@@ -843,12 +922,14 @@ class DownloadWorker(
         // --- NOTIFICATION ---
         val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
         val ip = getLocalIpAddress()
-        val currentActiveCount = activeTasks.size + youtubeDLActive.size
+        // Filter tasks to only include those tracked in our database to avoid "ghost" notifications of deleted tasks
+        val trackedActiveAria2 = activeTasks.filter { repository.getDownloadByGid(it.gid) != null }
+        val currentActiveCount = trackedActiveAria2.size + youtubeDLActive.size
         
         if (currentActiveCount > 0) {
-            val aria2Speed = activeTasks.sumOf { it.downloadSpeed.toLong() }
+            val aria2Speed = trackedActiveAria2.sumOf { it.downloadSpeed.toLong() }
             val lines = mutableListOf<String>()
-            activeTasks.forEach { task ->
+            trackedActiveAria2.forEach { task ->
                 val name = repository.getDownloadByGid(task.gid)?.title ?: task.gid
                 lines.add("$name: ${String.format(Locale.US, "%.1f", calculateProgress(task))}% • ${formatSpeed(task.downloadSpeed.toLong())}")
             }
@@ -856,9 +937,9 @@ class DownloadWorker(
                 lines.add("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")
             }
 
-            val totalProgress = (activeTasks.map { calculateProgress(it) } + youtubeDLActive.map { it.progress }).average().toFloat()
+            val totalProgress = (trackedActiveAria2.map { calculateProgress(it) } + youtubeDLActive.map { it.progress }).average().toFloat()
             val mainTitle = if (currentActiveCount == 1) {
-                activeTasks.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title } ?: youtubeDLActive.firstOrNull()?.title ?: "Downloading..."
+                trackedActiveAria2.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title } ?: youtubeDLActive.firstOrNull()?.title ?: "Downloading..."
             } else {
                 "$currentActiveCount downloads"
             }
@@ -874,7 +955,7 @@ class DownloadWorker(
             
             // If remote is also enabled, show it as a secondary regular notification (so it doesn't hide)
             if (remoteEnabled) {
-                notificationHelper.showRemoteAccessNotification(ip)
+                notificationHelper.showRemoteAccessNotification(ip, rawToken)
             } else {
                 notificationHelper.cancelRemoteAccessNotification()
             }
@@ -884,7 +965,7 @@ class DownloadWorker(
         } else if (remoteEnabled) {
             // No active downloads, but remote is on. 
             // Make Remote Access the primary foreground so the app stays alive.
-            setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip))
+            setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip, rawToken))
             // Always clear the progress notification when downloads finish
             notificationHelper.cancelProgress()
             

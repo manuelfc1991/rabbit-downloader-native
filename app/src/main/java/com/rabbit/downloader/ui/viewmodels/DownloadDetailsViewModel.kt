@@ -149,7 +149,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     fun startDownload(gid: String) {
         viewModelScope.launch {
             // Set to Pending so Worker picks it up
-            repository.updateStatus(gid, "Pending", 0f)
+            repository.updateStatus(gid, "Pending", 0f, timestamp = System.currentTimeMillis())
             repository.enqueueDownloadWork()
             _download.value = repository.getDownloadByGid(gid)
         }
@@ -158,7 +158,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     fun startDownloadWithFormat(formatId: String, gid: String) {
         viewModelScope.launch {
             repository.updateFormatSelection(gid, formatId, formatId)
-            repository.updateStatus(gid, "Pending", 0f)
+            repository.updateStatus(gid, "Pending", 0f, timestamp = System.currentTimeMillis())
             repository.enqueueDownloadWork()
             _download.value = repository.getDownloadByGid(gid)
         }

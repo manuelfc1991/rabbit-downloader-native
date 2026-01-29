@@ -23,7 +23,7 @@ class NotificationHelper(private val context: Context) {
  
     companion object {
         private const val CHANNEL_ID = "rabbit_download_channel"
-        private const val SERVICE_CHANNEL_ID = "rabbit_service_channel"
+        private const val SERVICE_CHANNEL_ID = "rabbit_silent_status_v3"
         private const val PROGRESS_NOTIF_ID = 999
         private const val REMOTE_NOTIF_ID = 1000
     }
@@ -67,7 +67,7 @@ class NotificationHelper(private val context: Context) {
         return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
     }
 
-    fun getRemoteAccessForegroundInfo(ip: String): ForegroundInfo {
+    fun getRemoteAccessForegroundInfo(ip: String, token: String): ForegroundInfo {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -82,11 +82,12 @@ class NotificationHelper(private val context: Context) {
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
-            .setContentText("Remote control service is active at $ip:6800")
+            .setContentText("Remote control service is active at $ip:6800 | Secret: $token")
             .setContentIntent(pendingIntent)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setGroup("rabbit_service_group")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (smallIconCompat != null) {
@@ -98,7 +99,7 @@ class NotificationHelper(private val context: Context) {
         return ForegroundInfo(REMOTE_NOTIF_ID, builder.build())
     }
 
-    fun showRemoteAccessNotification(ip: String) {
+    fun showRemoteAccessNotification(ip: String, token: String) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -113,11 +114,12 @@ class NotificationHelper(private val context: Context) {
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
-            .setContentText("Remote control service is active at $ip:6800")
+            .setContentText("Direct: $ip:6800 | Secret: $token")
             .setContentIntent(pendingIntent)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setGroup("rabbit_service_group")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         if (smallIconCompat != null) {

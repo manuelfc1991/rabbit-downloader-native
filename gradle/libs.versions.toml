@@ -1,6 +1,6 @@
 [versions]
-agp = "9.0.0"
-kotlin = "2.2.10"
+agp = "8.13.2"
+kotlin = "1.9.24"
 coreKtx = "1.12.0"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -15,7 +15,8 @@ youtubedl = "0.18.1"
 navCompose = "2.7.6"
 lifecycleViewModelCompose = "2.7.0"
 material = "1.11.0"
-ksp = "2.3.2"
+ksp = "1.9.24-1.0.20"
+composeCompiler = "1.5.14"
 coil = "2.5.0"
 splashscreen = "1.0.1"
 work = "2.9.0"
@@ -61,4 +62,4 @@ youtubedl-android-aria2c = { group = "io.github.junkfood02.youtubedl-android", n
 android-application = { id = "com.android.application", version.ref = "agp" }
 jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
-kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+# Note: kotlin-compose plugin removed as it requires Kotlin 2.0+

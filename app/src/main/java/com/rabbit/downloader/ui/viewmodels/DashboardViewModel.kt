@@ -65,14 +65,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun pauseDownload(gid: String) {
         viewModelScope.launch {
-            repository.updateStatus(gid, "Paused")
+            repository.updateStatus(gid, "Paused", timestamp = System.currentTimeMillis())
             repository.enqueueDownloadWork()
         }
     }
 
     fun resumeDownload(gid: String) {
         viewModelScope.launch {
-            repository.updateStatus(gid, "Pending")
+            repository.updateStatus(gid, "Pending", timestamp = System.currentTimeMillis())
             repository.enqueueDownloadWork()
         }
     }

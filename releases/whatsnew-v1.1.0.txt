@@ -1,9 +1,0 @@
-<en-IN>
-- Fixed progress bar resetting to zero after app restart.
-- Added Auto-Discovery: downloads added via Remote Access now sync automatically to the app UI.
-- Improved Remote Access sync: deleting a download now correctly removes it from the engine.
-- Redesigned status bar icons and notifications for better visibility.
-- Added real-time battery and Wi-Fi status alerts.
-- Added duplicate download detection and notifications.
-- General UI polish and performance optimisations.
-</en-IN>

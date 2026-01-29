@@ -216,12 +216,21 @@ fun DashboardScreen(navController: NavController) {
                             }
                         },
                         text = {
-                            Column {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        ImageView(ctx).apply {
+                                            setImageResource(R.mipmap.ic_launcher)
+                                        }
+                                    },
+                                    modifier = Modifier.size(64.dp)
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
                                 Text("Rabbit Downloader", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                                 Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(16.dp))
                                 
-                                Text("Rabbit is a premium, native interface for high-performance downloading. It is powered by independent, world-class open-source engines:", style = MaterialTheme.typography.bodyMedium)
+                                Text("Rabbit is a premium, native interface for high-performance downloading. It is powered by independent, world-class open-source engines:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
                                 
                                 Spacer(modifier = Modifier.height(16.dp))
                                 

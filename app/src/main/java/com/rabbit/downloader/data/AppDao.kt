@@ -34,14 +34,14 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDownload(download: Download): Long
 
-    @Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, eta = :eta WHERE gid = :gid")
-    suspend fun updateStatus(gid: String, status: String, progress: Float, speed: String?, eta: String?)
+    @Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, eta = :eta, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
+    suspend fun updateStatus(gid: String, status: String, progress: Float, speed: String?, eta: String?, timestamp: Long = 0)
 
-    @Query("UPDATE downloads SET status = :status WHERE gid = :gid")
-    suspend fun updateStatus(gid: String, status: String)
+    @Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
+    suspend fun updateStatus(gid: String, status: String, timestamp: Long = 0)
 
-    @Query("UPDATE downloads SET status = :newStatus WHERE status IN (:currentStatuses)")
-    suspend fun updateStatusForStatuses(currentStatuses: List<String>, newStatus: String)
+    @Query("UPDATE downloads SET status = :newStatus, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE status IN (:currentStatuses)")
+    suspend fun updateStatusForStatuses(currentStatuses: List<String>, newStatus: String, timestamp: Long = 0)
 
     @Query("UPDATE downloads SET downloadSpeed = :downloadSpeed, uploadSpeed = :uploadSpeed, eta = :eta WHERE gid = :gid")
     suspend fun updateSpeedAndEta(gid: String, downloadSpeed: String?, uploadSpeed: String?, eta: String?)

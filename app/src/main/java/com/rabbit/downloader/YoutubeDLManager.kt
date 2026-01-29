@@ -38,9 +38,9 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
                 
-                // Simplified but robust headers
+                // Simplified but robust headers - Restored to your "old code" style
                 request.addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                request.addOption("--retries", 3)
+                request.addOption("--retries", 5)
                 request.addOption("--geo-bypass")
                 
                 val response = try {
@@ -129,7 +129,7 @@ class YoutubeDLManager(private val context: Context) {
         onProgress: (Float, Long, String?, String?, String?) -> Unit // progress, eta, speed, totalSize, downloadedSize
     ): YoutubeDLResponse? {
         return withContext(Dispatchers.IO) {
-            try {
+            try     {
                 val request = YoutubeDLRequest(url)
                 request.addOption("-f", format)
                 if (extractAudio) {
@@ -147,11 +147,10 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
                 
-                // Advanced bypass options for 403 errors
+                // Advanced bypass options (Restored to stable version)
                 request.addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                 request.addOption("--add-header", "Accept:text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
                 request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-                request.addOption("--add-header", "Accept-Encoding:gzip, deflate")
                 request.addOption("--add-header", "DNT:1")
                 request.addOption("--add-header", "Connection:keep-alive")
                 request.addOption("--add-header", "Upgrade-Insecure-Requests:1")
@@ -167,10 +166,6 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--geo-bypass")
                 request.addOption("--geo-bypass-country", "US")
                 request.addOption("--extractor-retries", 5)
-                
-                // Rate limiting avoidance
-                request.addOption("--sleep-requests", 1) // Sleep 1 second between requests
-                request.addOption("--sleep-interval", 1) // Sleep before each download
                 
                 // Prevent "File name too long" errors (Errno 36) - 80 chars is safer for 3-byte characters
                 request.addOption("--trim-filenames", "80")
@@ -204,24 +199,16 @@ class YoutubeDLManager(private val context: Context) {
     }
 
     private fun parseSpeed(line: String): String? {
-        // Example: at 1.23MiB/s or at 500.0KiB/s
         val regex = "at\\s+([\\d.]+[a-zA-Z/]+)".toRegex()
         return regex.find(line)?.groupValues?.get(1)?.trim()
     }
 
     private fun parseSize(line: String): String? {
-        // Example: of 100.00MiB or of ~ 100.00MiB
         val regex = "of\\s+~?\\s*([\\d.]+[a-zA-Z]+)".toRegex()
         return regex.find(line)?.groupValues?.get(1)?.trim()
     }
 
     private fun parseDownloadedSize(line: String): String? {
-        // Supported formats:
-        // [download]  10.00MiB at  1.23MiB/s
-        // [download]  10.00MiB of 100.00MiB at ...
-        // [download]  10.0% of 100.00MiB at ... (Size is hidden, we won't return percentage)
-        
-        // 1. Try "X of Y" - skip if X is percentage
         val ofRegex = "\\[download]\\s+([\\d.]+[a-zA-Z]+)\\s+of".toRegex()
         val ofMatch = ofRegex.find(line)
         if (ofMatch != null) {
@@ -229,7 +216,6 @@ class YoutubeDLManager(private val context: Context) {
             if (!value.contains("%")) return value
         }
         
-        // 2. Try "X at Y"
         val atRegex = "\\[download]\\s+([\\d.]+[a-zA-Z]+)\\s+at".toRegex()
         val atMatch = atRegex.find(line)
         if (atMatch != null) {

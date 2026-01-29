@@ -34,5 +34,6 @@ data class Download(
     val downloadedSize: String? = null,
     val isSequential: Boolean = false,
     val retryCount: Int = 0,
+    val lastManualAction: Long = 0, // NEW: Timestamp to track local UI actions
     val timestamp: Long = System.currentTimeMillis()
 )

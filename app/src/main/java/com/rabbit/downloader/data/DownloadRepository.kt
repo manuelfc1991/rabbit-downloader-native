@@ -55,7 +55,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.insertDownload(download)
     }
 
-    suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, eta: String? = null) {
+    suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, eta: String? = null, timestamp: Long = 0) {
         val current = appDao.getDownloadByGid(gid)
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
@@ -70,21 +70,22 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 status, 
                 if (shouldUpdateProgress) progress else currentProgress, 
                 speed ?: current?.downloadSpeed, 
-                eta ?: current?.eta
+                eta ?: current?.eta,
+                timestamp
             )
         } else {
-            appDao.updateStatus(gid, status)
+            appDao.updateStatus(gid, status, timestamp)
         }
     }
 
     suspend fun pauseAllDownloads() {
         val activeStatuses = listOf("Downloading", "Starting", "Pending", "Waiting")
-        appDao.updateStatusForStatuses(activeStatuses, "Paused")
+        appDao.updateStatusForStatuses(activeStatuses, "Paused", System.currentTimeMillis())
     }
 
     suspend fun resumeAllDownloads() {
         val pausedStatuses = listOf("Paused", "Error")
-        appDao.updateStatusForStatuses(pausedStatuses, "Pending")
+        appDao.updateStatusForStatuses(pausedStatuses, "Pending", System.currentTimeMillis())
     }
 
     suspend fun updateStatusForStatuses(statuses: List<String>, newStatus: String) {
@@ -209,7 +210,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         if (!existing.isNullOrBlank()) return existing
         
         // Generate once and store
-        val newToken = "rabbit_" + java.util.UUID.randomUUID().toString().take(8)
+        val newToken = "rabbit_" + UUID.randomUUID().toString().take(8)
         appDao.setSetting(Setting("rpc_token", newToken))
         return newToken
     }
