@@ -38,6 +38,12 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    private val _hideQualityPreview = MutableStateFlow(false)
+    val hideQualityPreview: StateFlow<Boolean> = _hideQualityPreview.asStateFlow()
+
+    // Optimistic UI state for file selections: gid -> Map<index, isSelected>
+    private val pendingSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
     init {
         val database = AppDatabase.getDatabase(application)
         repository = DownloadRepository(database.appDao(), application)
@@ -52,29 +58,45 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             
             if (d != null) {
                 if (d.engine == "yt-dlp") {
-                    fetchVideoMetadata(d)
+                    launch { fetchVideoMetadata(d) }
                 } else if (d.engine == "aria2") {
                     val gid = d.gid
                     if (gid != null) {
-                        fetchAria2Details(gid)
+                        launch { fetchAria2Details(gid) }
                     }
                 }
             }
             _isLoading.value = false
-            
-            // Start observing this specific download for updates
+        }
+
+        // Start observing this specific download for updates in a separate coroutine
+        // This ensures progress updates (from repository) are never blocked by metadata fetching
+        viewModelScope.launch {
             repository.allDownloads.collect { list ->
                 val updated = list.find { it.id == id }
                 if (updated != null) {
                     val oldGid = _download.value?.gid
                     _download.value = updated
                     
-                    // If GID changed (due to worker re-adding it), refresh details
-                    if (updated.gid != null && updated.gid != oldGid) {
-                        fetchAria2Details(updated.gid)
+                    if (updated.gid != null && updated.engine == "aria2") {
+                        // For aria2, we also poll for individual file progress
+                        if (updated.gid != oldGid || updated.status == "Downloading" || updated.status == "Starting") {
+                            fetchAria2Details(updated.gid)
+                        }
                     }
                 }
             }
+        }
+
+        // Observe settings too
+        viewModelScope.launch {
+            repository.allDownloads.collect { // Note: using repository.allDownloads as a trigger is a bit hacky, butrepository doesn't have a settings flow yet. 
+                // Let's just fetch it once and then maybe poll or rely on recomposition when entering screen
+            }
+        }
+        
+        viewModelScope.launch {
+            _hideQualityPreview.value = repository.getSetting("hide_quality_preview", "false").toBoolean()
         }
     }
 
@@ -122,7 +144,23 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             )
             val response = Aria2Client.service.tellStatus(request)
             if (response.isSuccessful) {
-                _aria2Task.value = response.body()?.result
+                val task = response.body()?.result
+                
+                // Clear pending selections that have been confirmed by the engine
+                if (task?.files != null) {
+                    val currentPending = pendingSelections.value.toMutableMap()
+                    task.files.forEach { file ->
+                        val key = "${gid}_${file.index}"
+                        if (currentPending[key] == (file.selected == "true")) {
+                            currentPending.remove(key)
+                        }
+                    }
+                    if (currentPending.size != pendingSelections.value.size) {
+                        pendingSelections.value = currentPending
+                    }
+                }
+                
+                _aria2Task.value = task
             } else {
                 Log.e("DetailsVM", "Failed to fetch aria2 status: ${response.code()} for GID: $gid")
                 if (response.code() == 400) {
@@ -138,6 +176,22 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             _errorMessage.value = "Connect error: ensure engine is running"
         }
     }
+
+    // Export a derived files list that accounts for pending selections
+    val files: StateFlow<List<com.rabbit.downloader.network.model.Aria2File>> = 
+        combine(_aria2Task, pendingSelections) { task, pending ->
+            val actualFiles = task?.files ?: emptyList()
+            if (pending.isEmpty()) return@combine actualFiles
+            
+            actualFiles.map { file ->
+                val pendingState = pending["${task?.gid}_${file.index}"]
+                if (pendingState != null) {
+                    file.copy(selected = if (pendingState) "true" else "false")
+                } else {
+                    file
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun updateFormatSelection(gid: String, formatId: String, quality: String) {
         viewModelScope.launch {
@@ -164,18 +218,51 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
+    fun togglePauseResume(gid: String) {
+        viewModelScope.launch {
+            val d = repository.getDownloadByGid(gid) ?: return@launch
+            val isPaused = d.status == "Paused" || d.status == "Error" || d.status == "Removed"
+            
+            // If resuming, set to Pending so worker picks it up efficiently with rules
+            // If pausing, set to Paused directly
+            val newStatus = if (isPaused) "Pending" else "Paused" 
+            
+            repository.updateStatus(gid, newStatus, timestamp = System.currentTimeMillis())
+            
+            if (isPaused) {
+                repository.enqueueDownloadWork()
+            }
+            
+            _download.value = repository.getDownloadByGid(gid)
+        }
+    }
+
     fun toggleFileSelection(gid: String, fileIndex: String, isSelected: Boolean) {
         val currentTask = _aria2Task.value ?: return
         val currentFiles = currentTask.files ?: return
 
-        // Calculate new selection string
-        val selectedIndices = currentFiles.filter {
-            if (it.index == fileIndex) isSelected else it.selected == "true"
-        }.map { it.index }
+        // 1. Update Optimistic UI immediately
+        val key = "${gid}_${fileIndex}"
+        val newPending = pendingSelections.value.toMutableMap()
+        newPending[key] = isSelected
+        pendingSelections.value = newPending
 
-        if (selectedIndices.isEmpty() && isSelected) {
-            // Should not happen if logic is correct
-            return 
+        // 2. Calculate selection string for Aria2
+        val selectedIndices = currentFiles.map { file ->
+            val pendingValue = if (file.index == fileIndex) isSelected else {
+                // Check if other files have pending changes too
+                pendingSelections.value["${gid}_${file.index}"] ?: (file.selected == "true")
+            }
+            if (pendingValue) file.index else null
+        }.filterNotNull()
+
+        if (selectedIndices.isEmpty()) {
+            // Aria2 needs at least one file. If user tries to unselect all, we revert.
+            val revertedPending = pendingSelections.value.toMutableMap()
+            revertedPending.remove(key)
+            pendingSelections.value = revertedPending
+            android.widget.Toast.makeText(getApplication(), "At least one file must be selected", android.widget.Toast.LENGTH_SHORT).show()
+            return
         }
 
         val newSelectionString = selectedIndices.joinToString(",")
@@ -190,14 +277,50 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 )
                 val response = Aria2Client.service.changeOption(request)
                 if (response.isSuccessful) {
-                    // Refresh details to reflect changes
+                    // Refresh details, fetchAria2Details will eventually clear the pending state
                     fetchAria2Details(gid)
                 } else {
-                    _errorMessage.value = "Failed to update file selection"
+                    // Revert on failure
+                    val failedPending = pendingSelections.value.toMutableMap()
+                    failedPending.remove(key)
+                    pendingSelections.value = failedPending
+                    Log.e("DetailsVM", "Aria2 changeOption failed: ${response.code()}")
                 }
             } catch (e: Exception) {
-                Log.e("DetailsVM", "Error changing file selection", e)
-                _errorMessage.value = "Connection error"
+                // Revert on connection error
+                val failedPending = pendingSelections.value.toMutableMap()
+                failedPending.remove(key)
+                pendingSelections.value = failedPending
+                Log.e("DetailsVM", "Error changing selection", e)
+            }
+        }
+    }
+
+    fun toggleSequential(gid: String, enabled: Boolean) {
+        viewModelScope.launch {
+            try {
+                // 1. Update DB immediately for snappier UI
+                repository.updateSequential(gid, enabled)
+                
+                // 2. If it's an aria2 task, sync to engine
+                if (!gid.startsWith("youtubedl_")) {
+                    val token = "token:${repository.getRpcToken()}"
+                    val value = if (enabled) "true" else "false"
+                    val request = JsonRpcRequest(
+                        id = UUID.randomUUID().toString(),
+                        method = "aria2.changeOption",
+                        params = listOf(token, gid, mapOf("sequential-download" to value))
+                    )
+                    val response = Aria2Client.service.changeOption(request)
+                    if (!response.isSuccessful) {
+                        Log.e("DetailsVM", "Failed to update sequential option in engine")
+                    }
+                }
+                
+                // 3. Refresh local state
+                _download.value = repository.getDownloadByGid(gid)
+            } catch (e: Exception) {
+                Log.e("DetailsVM", "Error toggling sequential", e)
             }
         }
     }

@@ -124,6 +124,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateFormatSelection(gid, format, quality)
     }
 
+    suspend fun updateSequential(gid: String, isSequential: Boolean) {
+        appDao.updateSequential(gid, isSequential)
+    }
+
     @Suppress("unused")
     suspend fun incrementRetryCount(gid: String) {
         appDao.incrementRetryCount(gid)

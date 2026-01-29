@@ -11,6 +11,7 @@ import com.rabbit.downloader.data.AppDatabase
 import com.rabbit.downloader.data.DownloadRepository
 import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.util.PolicyValidator
 import com.rabbit.downloader.data.Download
 import kotlinx.coroutines.*
@@ -39,9 +40,10 @@ class DownloadWorker(
     
     private val activeYoutubeDLJobs = ConcurrentHashMap<String, Job>()
     private var lastNotificationType: String? = null // "progress" or "remote"
-    private var lastRemoteIp: String? = null
     private var lastActiveCount = -1
     private var lastRemoteEnabled: Boolean? = null
+    private var lastNotificationIp: String? = null 
+    private var lastNotificationProgressId: String? = null
 
     init {
         val db = AppDatabase.getDatabase(context)
@@ -103,7 +105,9 @@ class DownloadWorker(
                 updateStatsAndNotifications(rulesSatisfied)
                 
                 // Only sync global settings once per few loops or if explicit check needed
-                syncGlobalSettings()
+                if (System.currentTimeMillis() % 10000 < 1000) {
+                    syncGlobalSettings()
+                }
 
                 val activeStatuses = listOf(
                     "Downloading", "Starting", "Waiting", "Pending", 
@@ -116,6 +120,7 @@ class DownloadWorker(
                 if (lastRemoteEnabled != null && lastRemoteEnabled != remoteEnabled) {
                     Log.i("DownloadWorker", "Remote access setting changed. Syncing engine...")
                     aria2Manager.startAria2()
+                    delay(500) // Brief pause for engine to bind
                 }
                 lastRemoteEnabled = remoteEnabled
 
@@ -129,7 +134,7 @@ class DownloadWorker(
                     }
                 }
 
-                delay(1000)
+                delay(1500) // Slightly longer delay to reduce battery strain
             } catch (e: Exception) {
                 Log.e("DownloadWorker", "Error in loop: ${e.message}")
                 if (e is ConnectException || !aria2Manager.isAria2Running()) {
@@ -864,42 +869,44 @@ class DownloadWorker(
                     "complete" -> "Completed"
                     "error" -> {
                         Log.e("DownloadWorker", "Task ${task.gid} error. Code: ${task.errorCode}, Msg: ${task.errorMessage}")
-                        if (task.errorCode == "12") {
-                            // InfoHash already registered - this is a duplicate or we lost track of the real GID.
-                            val infoHash = task.infoHash ?: task.errorMessage?.let { msg ->
-                                // Fallback: try to extract from error message if possible
-                                if (msg.contains("InfoHash ")) {
-                                    msg.substringAfter("InfoHash ").substringBefore(" ")
-                                } else null
+                        when (task.errorCode) {
+                            "12" -> {
+                                // InfoHash already registered - this is a duplicate or we lost track of the real GID.
+                                val infoHash = task.infoHash ?: task.errorMessage?.let { msg ->
+                                    // Fallback: try to extract from error message if possible
+                                    if (msg.contains("InfoHash ")) {
+                                        msg.substringAfter("InfoHash ").substringBefore(" ")
+                                    } else null
+                                }
+                                
+                                Log.w("DownloadWorker", "Duplicate task detected: ${task.gid} (InfoHash: $infoHash)")
+                                
+                                // 1. Search for a healthy version of this download in Aria 2
+                                val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(rpcToken, 0, 50))
+                                val fullStoppedTasks = try { Aria2Client.service.tellStopped(fullStoppedReq).body()?.result ?: emptyList() } catch (_: Exception) { emptyList() }
+                                
+                                val allTasks = activeTasks + waitingTasks + fullStoppedTasks
+                                val existingTask = allTasks.find { it.infoHash == infoHash && it.gid != task.gid }
+                                
+                                if (existingTask != null) {
+                                    // We found the "live" version. Transition our DB entry to this GID.
+                                    Log.i("DownloadWorker", "Rescuing task: transitioning ${task.gid} -> ${existingTask.gid}")
+                                    repository.updateGidByOldGid(task.gid, existingTask.gid)
+                                } else {
+                                    // If we STILL can't find it, it's safer to keep the entry in Rabbit DB 
+                                    // but mark it as Error or Paused rather than flat-out deleting it, 
+                                    // so the user at least sees SOMETHING on the list.
+                                    Log.w("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")
+                                    repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine")
+                                }
+                                "Error"
                             }
-                            
-                            Log.w("DownloadWorker", "Duplicate task detected: ${task.gid} (InfoHash: $infoHash)")
-                            
-                            // 1. Search for a healthy version of this download in Aria 2
-                            val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(rpcToken, 0, 50))
-                            val fullStoppedTasks = try { Aria2Client.service.tellStopped(fullStoppedReq).body()?.result ?: emptyList() } catch (_: Exception) { emptyList() }
-                            
-                            val allTasks = activeTasks + waitingTasks + fullStoppedTasks
-                            val existingTask = allTasks.find { it.infoHash == infoHash && it.gid != task.gid }
-                            
-                            if (existingTask != null) {
-                                // We found the "live" version. Transition our DB entry to this GID.
-                                Log.i("DownloadWorker", "Rescuing task: transitioning ${task.gid} -> ${existingTask.gid}")
-                                repository.updateGidByOldGid(task.gid, existingTask.gid)
-                            } else {
-                                // If we STILL can't find it, it's safer to keep the entry in Rabbit DB 
-                                // but mark it as Error or Paused rather than flat-out deleting it, 
-                                // so the user at least sees SOMETHING on the list.
-                                Log.w("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")
-                                repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine")
+                            "15" -> {
+                                // Permission Denied / File already exists common on Android Scoped Storage
+                                repository.updateStatus(task.gid, "Error", 0f, null, "Permission Denied: File already exists or dir restricted.")
+                                "Error"
                             }
-                            "Error"
-                        } else if (task.errorCode == "15") {
-                            // Permission Denied / File already exists common on Android Scoped Storage
-                            repository.updateStatus(task.gid, "Error", 0f, null, "Permission Denied: File already exists or dir restricted.")
-                            "Error"
-                        } else {
-                            "Error"
+                            else -> "Error"
                         }
                     }
                     "removed" -> "Paused" // Handle manual removals as paused in DB if not deleted
@@ -944,16 +951,18 @@ class DownloadWorker(
                 "$currentActiveCount downloads"
             }
 
-            // Set downloads as primary foreground
-            setForeground(notificationHelper.getForegroundInfo(
-                filename = mainTitle,
-                progress = totalProgress,
-                speed = if (aria2Speed > 0) formatSpeed(aria2Speed) else null,
-                activeCount = currentActiveCount,
-                lines = lines
-            ))
+            val currentIdText = "$mainTitle-$totalProgress-$aria2Speed-${lines.size}"
+            if (lastNotificationType != "progress" || lastActiveCount != currentActiveCount || lastNotificationProgressId != currentIdText) {
+                setForeground(notificationHelper.getForegroundInfo(
+                    filename = mainTitle,
+                    progress = totalProgress,
+                    speed = if (aria2Speed > 0) formatSpeed(aria2Speed) else null,
+                    activeCount = currentActiveCount,
+                    lines = lines
+                ))
+            }
             
-            // If remote is also enabled, show it as a secondary regular notification (so it doesn't hide)
+            // Show remote as secondary regular notification if enabled
             if (remoteEnabled) {
                 notificationHelper.showRemoteAccessNotification(ip, rawToken)
             } else {
@@ -962,15 +971,15 @@ class DownloadWorker(
             
             lastNotificationType = "progress"
             lastActiveCount = currentActiveCount
+            lastNotificationProgressId = currentIdText
         } else if (remoteEnabled) {
-            // No active downloads, but remote is on. 
-            // Make Remote Access the primary foreground so the app stays alive.
-            setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip, rawToken))
-            // Always clear the progress notification when downloads finish
-            notificationHelper.cancelProgress()
+            if (lastNotificationType != "remote" || lastNotificationIp != ip) {
+                setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip, rawToken))
+                notificationHelper.cancelProgress()
+            }
             
             lastNotificationType = "remote"
-            lastRemoteIp = ip
+            lastNotificationIp = ip
         } else {
             if (lastNotificationType != null) {
                 notificationHelper.cancelProgress()
@@ -980,14 +989,14 @@ class DownloadWorker(
         }
     }
 
-    private suspend fun discoverNewTask(task: com.rabbit.downloader.network.model.Aria2Task): com.rabbit.downloader.data.Download? {
+    private suspend fun discoverNewTask(task: Aria2Task): Download? {
         Log.d("DownloadWorker", "DISCOVERY: Detected unknown task ${task.gid}. Importing...")
         
         val url = task.files?.firstOrNull()?.uris?.firstOrNull()?.uri 
                   ?: task.bittorrent?.info?.name 
                   ?: "Discovered Task"
         
-        val newDownload = com.rabbit.downloader.data.Download(
+        val newDownload = Download(
             gid = task.gid,
             url = url,
             title = getAria2TaskName(task) ?: "Discovered Task",
@@ -1002,18 +1011,29 @@ class DownloadWorker(
 
     private fun getLocalIpAddress(): String {
         try {
-            val en = java.net.NetworkInterface.getNetworkInterfaces()
-            while (en.hasMoreElements()) {
-                val intf = en.nextElement()
-                val enumIpAddr = intf.inetAddresses
-                while (enumIpAddr.hasMoreElements()) {
-                    val inetAddress = enumIpAddr.nextElement()
-                    if (!inetAddress.isLoopbackAddress && inetAddress is java.net.Inet4Address) {
-                        return inetAddress.hostAddress ?: "Unknown"
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            // Priority: Wi-Fi (wlan) > Ethernet (eth) > Other Mobile/LTE (rmnet/p2p)
+            val sortedIntfs = interfaces.sortedBy { intf ->
+                when {
+                    intf.name.contains("wlan", ignoreCase = true) -> 0
+                    intf.name.contains("eth", ignoreCase = true) -> 1
+                    else -> 2
+                }
+            }
+
+            for (intf in sortedIntfs) {
+                if (!intf.isUp || intf.isLoopback) continue
+                val addresses = intf.inetAddresses
+                while (addresses.hasMoreElements()) {
+                    val addr = addresses.nextElement()
+                    if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                        return addr.hostAddress ?: continue
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.e("DownloadWorker", "Failed to detect IP", e)
+        }
         return "Unknown"
     }
 

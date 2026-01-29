@@ -89,12 +89,18 @@ fun SettingsScreen(navController: NavController) {
             }
 
             item {
-                SettingsCategory("Organization") {
+                SettingsCategory("Media & Metadata") {
                     SettingSwitchItem(
                         title = "Auto-Categorize Files",
                         description = "Move files to Downloads/rabbit/Movies, Music, etc.",
                         checked = uiState.autoCategory,
                         onCheckedChange = { viewModel.updateAutoCategory(it) }
+                    )
+                    SettingSwitchItem(
+                        title = "Disable Media List",
+                        description = "Disable the 'Available Resolutions' section in media details for a cleaner look.",
+                        checked = uiState.hideQualityPreview,
+                        onCheckedChange = { viewModel.updateHideQualityPreview(it) }
                     )
                 }
             }

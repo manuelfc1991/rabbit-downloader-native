@@ -1,0 +1,14 @@
+<en-IN>
+- Fixed Remote Access connection and IP detection.
+- Added Pause/Resume controls in Download Details.
+- Improved engine stability and background sync.
+- Enhanced storage and Scoped Storage reliability.
+- Added auto-discovery for remote tasks.
+- Fixed download ETA calculation for better accuracy.
+- Better error reporting and actionable diagnostics.
+- Redesigned status bar icons and notifications.
+- Fixed progress bar resetting after restart.
+- Added battery and network status alerts.
+- Smart duplicate download detection.
+- UI polish and performance optimizations.
+</en-IN>

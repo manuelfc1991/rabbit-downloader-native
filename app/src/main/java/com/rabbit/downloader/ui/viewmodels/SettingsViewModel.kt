@@ -34,6 +34,7 @@ data class SettingsUiState(
     val nightOwlStart: String = "00:00",
     val nightOwlEnd: String = "08:00",
     val autoCategory: Boolean = false,
+    val hideQualityPreview: Boolean = false,
     val localIp: String = "Detecting...",
     val rpcToken: String = "Loading..."
 )
@@ -81,6 +82,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 nightOwlStart = settings["night_owl_start"] ?: "00:00",
                 nightOwlEnd = settings["night_owl_end"] ?: "08:00",
                 autoCategory = (settings["auto_category"] ?: "false").toBoolean(),
+                hideQualityPreview = (settings["hide_quality_preview"] ?: "false").toBoolean(),
                 rpcToken = rpcToken
             )
             
@@ -170,6 +172,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateAutoCategory(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(autoCategory = enabled)
         saveSetting("auto_category", enabled.toString())
+    }
+
+    fun updateHideQualityPreview(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(hideQualityPreview = enabled)
+        saveSetting("hide_quality_preview", enabled.toString())
     }
 
     fun updateRpcToken(value: String) {

@@ -4,6 +4,8 @@ import android.app.Application
 import com.rabbit.downloader.BuildConfig
 import com.rabbit.downloader.R
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -323,7 +328,7 @@ fun DashboardScreen(navController: NavController) {
                                 Text(
                                     title, 
                                     color = if (selectedTabIndex == index) MaterialTheme.colorScheme.primary 
-                                            else androidx.compose.ui.graphics.Color.Gray
+                                            else Color.Gray
                                 ) 
                             }
                         )
@@ -398,12 +403,14 @@ fun DashboardScreen(navController: NavController) {
                             when (action) {
                                 "Pause" -> viewModel.pauseDownload(download.gid ?: "")
                                 "Resume" -> viewModel.resumeDownload(download.gid ?: "")
-                                "Delete" -> downloadToDelete = download
+                                "Delete" -> {
+                                    downloadToDelete = download
+                                }
                                 "Open" -> {
                                     android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
-                                    var currentPath = download.filePath
                                     
                                     // Path Rescue: If path is null but completed, try to find it
+                                    var currentPath = download.filePath
                                     if (currentPath == null && download.status == "Completed") {
                                         android.util.Log.d("RabbitOpen", "Path is null but completed, attempting rescue...")
                                         val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
@@ -540,27 +547,46 @@ fun DownloadItemCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-
-            val statusText = buildString {
-                append(download.status ?: "Pending")
-                append(" • ${String.format(java.util.Locale.US, "%.1f", download.progress)}%")
+            val statusColor = when (download.status) {
+                "Completed" -> MaterialTheme.colorScheme.primary
+                "Starting" -> MaterialTheme.colorScheme.primary
+                "Downloading" -> Color(0xFF1E88E5)
+                "Error" -> Color(0xFFE53935)
+                else -> Color.Gray
             }
 
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = when (download.status) {
-                    "Error" -> MaterialTheme.colorScheme.error
-                    "Starting" -> MaterialTheme.colorScheme.primary
-                    "Downloading" -> MaterialTheme.colorScheme.primary
-                    "Completed" -> MaterialTheme.colorScheme.primary
-                    else -> androidx.compose.ui.graphics.Color.Gray
-                },
-                modifier = Modifier.padding(top = 4.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = download.status ?: "Pending",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = statusColor,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                )
+
+                Text(
+                    text = " • ${String.format(java.util.Locale.US, "%.1f", download.progress)}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                
+                if (download.isSequential) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = "SEQUENTIAL",
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 8.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
             
             val animatedProgress by animateFloatAsState(
@@ -573,9 +599,10 @@ fun DownloadItemCard(
                 progress = animatedProgress,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    .height(4.dp),
+                color = statusColor,
+                trackColor = statusColor.copy(alpha = 0.2f),
+                strokeCap = StrokeCap.Round
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -602,7 +629,7 @@ fun DownloadItemCard(
                 Text(
                     text = infoText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.ui.graphics.Color.Gray,
+                    color = Color.Gray,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -615,7 +642,7 @@ fun DownloadItemCard(
                         Icon(
                             Icons.Default.Delete, 
                             contentDescription = "Delete", 
-                            tint = androidx.compose.ui.graphics.Color.Red,
+                            tint = Color.Red,
                             modifier = Modifier.size(20.dp)
                         )
                     }

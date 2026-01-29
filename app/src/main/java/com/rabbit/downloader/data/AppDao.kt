@@ -70,6 +70,9 @@ interface AppDao {
     @Query("UPDATE downloads SET format = :format, quality = :quality WHERE gid = :gid")
     suspend fun updateFormatSelection(gid: String, format: String, quality: String)
 
+    @Query("UPDATE downloads SET isSequential = :isSequential WHERE gid = :gid")
+    suspend fun updateSequential(gid: String, isSequential: Boolean)
+
     @Query("UPDATE downloads SET retryCount = retryCount + 1 WHERE gid = :gid")
     suspend fun incrementRetryCount(gid: String)
 

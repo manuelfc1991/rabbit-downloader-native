@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +37,16 @@ import com.rabbit.downloader.ui.viewmodels.DownloadDetailsViewModel
 import com.rabbit.downloader.VideoFormat
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.Aria2File
+import com.rabbit.downloader.data.Download
 import java.io.File
+import java.util.Locale
+import android.os.Environment
+import android.widget.Toast
+import android.content.Context
+import android.content.Intent
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import android.content.ClipData
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,8 +58,10 @@ fun DownloadDetailsScreen(
     val download by viewModel.download.collectAsState()
     val metadata by viewModel.metadata.collectAsState()
     val aria2Task by viewModel.aria2Task.collectAsState()
+    val files by viewModel.files.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
+    val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) {
@@ -104,8 +117,26 @@ fun DownloadDetailsScreen(
                 actions = {
                     if (download?.status == "Completed") {
                         IconButton(onClick = { 
-                            download?.filePath?.let { path ->
+                            val dl = download ?: return@IconButton
+                            var currentPath = dl.filePath
+                            
+                            // Path Rescue
+                            if (currentPath == null) {
+                                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                                val rabbitDir = File(dir, "Rabbit")
+                                val title = dl.title ?: ""
+                                val rescuedFile = rabbitDir.listFiles()?.find { 
+                                    it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                }
+                                if (rescuedFile != null) {
+                                    currentPath = rescuedFile.absolutePath
+                                }
+                            }
+                            
+                            currentPath?.let { path ->
                                 shareFile(context, path)
+                            } ?: run {
+                                Toast.makeText(context, "Cannot share: file path unknown", Toast.LENGTH_SHORT).show()
                             }
                         }) {
                             Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White)
@@ -145,24 +176,7 @@ fun DownloadDetailsScreen(
                             !title.endsWith(".exe") && !title.endsWith(".apk")
                         } ?: true)
 
-                    var selectedTabIndex by remember { mutableStateOf(0) }
-                    val tabs = listOf("Details", "Files")
 
-                    if (!isVideo && download?.engine == "aria2") {
-                        TabRow(
-                            selectedTabIndex = selectedTabIndex,
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ) {
-                            tabs.forEachIndexed { index, title ->
-                                Tab(
-                                    selected = selectedTabIndex == index,
-                                    onClick = { selectedTabIndex = index },
-                                    text = { Text(title) }
-                                )
-                            }
-                        }
-                    }
 
                     LazyColumn(
                         modifier = Modifier.weight(1f),
@@ -171,7 +185,7 @@ fun DownloadDetailsScreen(
                         if (isVideo) {
                              // VIDEO LAYOUT
                             item {
-                                VideoThumbnailHeader(metadata?.thumbnail ?: download?.thumbnailUrl, download?.status)
+                                VideoThumbnailHeader(metadata?.thumbnail ?: download?.thumbnailUrl)
                             }
                             item {
                                 MainProgressBar(download)
@@ -220,10 +234,10 @@ fun DownloadDetailsScreen(
                                         videoFormats.sortedByDescending { format -> 
                                             format.resolution?.filter { char -> char.isDigit() }?.toIntOrNull() ?: 0 
                                         } + audioByQuality.sortedByDescending { it.abr ?: 0f }
-                                    } ?: emptyList()
+                                     } ?: emptyList()
                                 
-                                if (filteredFormats.isNotEmpty()) {
-                                    item { SectionHeader("Available Resolutions / Formats") }
+                                 if (filteredFormats.isNotEmpty() && !hideQualityPreview) {
+                                     item { SectionHeader("Available Resolutions / Formats") }
                                     items(filteredFormats) { format ->
                                         FormatItem(
                                             format = format, 
@@ -247,56 +261,80 @@ fun DownloadDetailsScreen(
                             }
                         } else {
                             // FILE / TORRENT LAYOUT
-                            if (selectedTabIndex == 0) {
-                                // Details Tab
-                                item {
-                                    FileHeader(
-                                        title = download?.title ?: "File Download", 
-                                        url = if (aria2Task?.infoHash != null) "Info Hash: ${aria2Task?.infoHash}" else download?.url
-                                    )
-                                }
-                                
-                                item {
-                                    MainProgressBar(download)
-                                }
-                                
-                                item {
-                                    FileStatsSection(aria2Task)
-                                }
-                                
-                                // If not showing tabs (e.g. standard file download), show content here
-                                if (download?.engine != "aria2") {
-                                     val files = aria2Task?.files ?: emptyList()
-                                     if (files.isNotEmpty()) {
-                                         item { SectionHeader("Content (${files.size} files)") }
-                                         items(files) { ariaFile ->
-                                             TorrentFileItem(ariaFile)
-                                         }
-                                     }
-                                }
+                            item {
+                                FileHeader(
+                                    title = download?.title ?: "File Download", 
+                                    url = if (aria2Task?.infoHash != null) "Info Hash: ${aria2Task?.infoHash}" else download?.url
+                                )
+                            }
+                            
+                            item {
+                                MainProgressBar(download)
+                            }
+                            
+                            val isTorrent = aria2Task?.bittorrent != null
+                            if (isTorrent) {
+                                item { TorrentStatsSection(aria2Task) }
                             } else {
-                                // Files Tab (Aria2 only)
-                                val files = aria2Task?.files ?: emptyList()
-                                if (files.isEmpty()) {
-                                    item {
-                                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                            Text("No files or loading metadata...", color = Color.Gray)
+                                item { FileStatsSection(aria2Task, download?.status) }
+                            }
+
+                            // Sequential Toggle (for aria2)
+                            item {
+                                download?.let { dl ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                            .padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "Sequential Download",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                "Download pieces in order (useful for previewing)",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                    }
-                                } else {
-                                    items(files) { ariaFile ->
-                                        SelectableTorrentFileItem(
-                                            ariaFile = ariaFile,
-                                            isChecked = ariaFile.selected == "true",
-                                            onToggle = { isChecked ->
-                                                download?.gid?.let { gid ->
-                                                    viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
-                                                }
-                                            }
+                                        Switch(
+                                            checked = dl.isSequential,
+                                            onCheckedChange = { viewModel.toggleSequential(dl.gid ?: "", it) },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                                            )
                                         )
                                     }
                                 }
                             }
+                            
+                             // Show content section
+                             if (download?.engine == "aria2") {
+                                  if (files.isNotEmpty()) {
+                                      item { SectionHeader("Content (${files.size} files)") }
+                                      items(files) { ariaFile ->
+                                          SelectableTorrentFileItem(
+                                              ariaFile = ariaFile,
+                                              parentStatus = download?.status,
+                                              isChecked = ariaFile.selected == "true",
+                                              onToggle = { isChecked ->
+                                                  download?.gid?.let { gid ->
+                                                      viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
+                                                  }
+                                              }
+                                          )
+                                      }
+                                  }
+                             }
                         }
                         
                         if (error != null && metadata == null && aria2Task == null) {
@@ -311,16 +349,47 @@ fun DownloadDetailsScreen(
             }
             
             // Bottom Action Button
-            val showButton = download?.status == "Completed" || download?.status == "Error" || (download?.status == "Pending" && download?.engine == "yt-dlp")
+            val status = download?.status
+            val isCompleted = status == "Completed"
+            val isError = status == "Error" || status?.startsWith("Error") == true
+            val isRunning = status == "Downloading" || status == "Starting" || status?.startsWith("Waiting") == true
+            val isPaused = status == "Paused"
+            val isPendingYt = status == "Pending" && download?.engine == "yt-dlp"
+
+            val showButton = isCompleted || isError || isRunning || isPaused || isPendingYt
+
             if (showButton) {
                 Button(
                     onClick = { 
-                        if (download?.status == "Completed") {
-                            download?.filePath?.let { path ->
+                        val dl = download ?: return@Button
+                        if (isCompleted) {
+                            var currentPath = dl.filePath
+                            
+                            // Path Rescue
+                            if (currentPath == null) {
+                                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                                val rabbitDir = File(dir, "Rabbit")
+                                val title = dl.title ?: ""
+                                val rescuedFile = rabbitDir.listFiles()?.find { 
+                                    it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                }
+                                if (rescuedFile != null) {
+                                    currentPath = rescuedFile.absolutePath
+                                }
+                            }
+                            
+                            currentPath?.let { path ->
                                 openFile(context, path)
+                            } ?: run {
+                                Toast.makeText(context, "Cannot open: file path unknown", Toast.LENGTH_SHORT).show()
+                            }
+                        } else if (isRunning || isPaused) {
+                            dl.gid?.let { gid ->
+                                viewModel.togglePauseResume(gid)
                             }
                         } else {
-                            download?.gid?.let { gid ->
+                            // Error or Pending Start
+                            dl.gid?.let { gid ->
                                 viewModel.startDownload(gid)
                             }
                         }
@@ -330,18 +399,34 @@ fun DownloadDetailsScreen(
                         .padding(24.dp)
                         .fillMaxWidth()
                         .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                    ),
                     shape = RoundedCornerShape(28.dp)
                 ) {
+                    val icon = when {
+                        isCompleted -> Icons.Default.PlayArrow
+                        isRunning -> Icons.Default.Pause
+                        else -> Icons.Default.PlayArrow
+                    }
+                    
+                    val text = when {
+                        isCompleted -> "Watch Now"
+                        isError -> "Retry Download"
+                        isRunning -> "Pause Download"
+                        isPaused -> "Resume Download"
+                        else -> "Start Download"
+                    }
+
                     Icon(
-                        imageVector = if (download?.status == "Completed") Icons.Default.PlayArrow else Icons.Default.PlayArrow,
+                        imageVector = icon,
                         contentDescription = null, 
-                        tint = Color.Black
+                        tint = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (download?.status == "Completed") "Watch Now" else if (download?.status == "Error") "Retry Download" else "Start Download", 
-                        color = Color.Black, 
+                        text = text, 
+                        color = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black, 
                         fontWeight = FontWeight.Bold, 
                         fontSize = 16.sp
                     )
@@ -365,7 +450,7 @@ fun SectionHeader(text: String) {
 }
 
 @Composable
-fun VideoThumbnailHeader(thumbnail: String?, status: String?) {
+fun VideoThumbnailHeader(thumbnail: String?) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -387,31 +472,10 @@ fun VideoThumbnailHeader(thumbnail: String?, status: String?) {
                     )
                 )
         )
-        StatusBadge(status, Modifier.align(Alignment.TopEnd))
     }
 }
 
-@Composable
-fun StatusBadge(status: String?, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.padding(16.dp),
-        color = when(status) {
-            "Completed" -> Color(0xFF43A047)
-            "Starting" -> Color(0xFFFFB300) // Amber/Yellow
-            "Downloading" -> Color(0xFF1E88E5)
-            "Error" -> Color(0xFFE53935)
-            else -> Color(0xFF757575)
-        },
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Text(
-            text = status ?: "Pending",
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            color = Color.White,
-            style = MaterialTheme.typography.labelMedium
-        )
-    }
-}
+
 
 @Composable
 fun VideoInfoSection(title: String, url: String, duration: String, res: String, size: String) {
@@ -528,78 +592,37 @@ fun InfoItem(label: String, value: String) {
 }
 
 @Composable
-fun FileStatsSection(task: Aria2Task?) {
+fun FileStatsSection(task: Aria2Task?, status: String?) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         val size = formatSize(task?.totalLength?.toLongOrNull() ?: 0L)
         InfoItem("Total Size", size)
-        InfoItem("Status", task?.status?.replaceFirstChar { it.uppercase() } ?: "Unknown")
+        InfoItem("Status", status ?: "Unknown")
     }
     Spacer(modifier = Modifier.height(24.dp))
 }
 
 @Composable
-fun TorrentFileItem(ariaFile: Aria2File) {
+fun SelectableTorrentFileItem(
+    ariaFile: Aria2File, 
+    parentStatus: String?,
+    isChecked: Boolean, 
+    onToggle: (Boolean) -> Unit
+) {
     val name = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }
     val progress = try {
-        val total = ariaFile.length.toLong()
-        val completed = ariaFile.completedLength.toLong()
-        if (total > 0) {
-            val percentage = (completed.toDouble() / total.toDouble()) * 100
-             if (completed > 0) percentage.toInt().coerceAtLeast(1) else 0
-        } else 0
-    } catch(_: Exception) { 0 }
+        val total = ariaFile.length.toDoubleOrNull() ?: 0.0
+        val completed = ariaFile.completedLength.toDoubleOrNull() ?: 0.0
+        if (total > 0) (completed / total) else 0.0
+    } catch(_: Exception) { 0.0 }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = name,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = formatSize(ariaFile.length.toLongOrNull() ?: 0L),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = progress / 100f,
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color(0xFF333333)
-            )
-        }
-    }
-}
-
-@Composable
-fun SelectableTorrentFileItem(ariaFile: Aria2File, isChecked: Boolean, onToggle: (Boolean) -> Unit) {
-    val name = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }
-    val progress = try {
-        val total = ariaFile.length.toLong()
-        val completed = ariaFile.completedLength.toLong()
-        if (total > 0) {
-            val percentage = (completed.toDouble() / total.toDouble()) * 100
-            if (completed > 0) percentage.toInt().coerceAtLeast(1) else 0
-        } else 0
-    } catch(_: Exception) { 0 }
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.toFloat(),
+        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+        label = "selectableFileProgress"
+    )
 
     Surface(
         modifier = Modifier
@@ -638,15 +661,49 @@ fun SelectableTorrentFileItem(ariaFile: Aria2File, isChecked: Boolean, onToggle:
                 }
             }
             if (isChecked) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                val fileStatus = when {
+                    progress >= 1.0 -> "Completed"
+                    parentStatus == "Paused" || parentStatus == "Stopped" -> "Paused"
+                    parentStatus == "Error" -> "Error"
+                    parentStatus == "Starting" -> "Starting"
+                    else -> "Downloading..."
+                }
+                
+                val fileStatusColor = when (fileStatus) {
+                    "Completed" -> MaterialTheme.colorScheme.primary
+                    "Starting" -> MaterialTheme.colorScheme.primary
+                    "Downloading..." -> Color(0xFF1E88E5)
+                    "Error" -> Color(0xFFE53935)
+                    else -> Color.Gray
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = fileStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = fileStatusColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = " • ${String.format(java.util.Locale.US, "%.1f", progress * 100)}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 LinearProgressIndicator(
-                    progress = progress / 100f,
+                    progress = animatedProgress,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 40.dp) // Align with text
-                        .height(2.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color(0xFF333333)
+                        .padding(start = 40.dp)
+                        .height(8.dp),
+                    color = fileStatusColor,
+                    trackColor = fileStatusColor.copy(alpha = 0.2f),
+                    strokeCap = StrokeCap.Round
                 )
             }
         }
@@ -660,36 +717,48 @@ private fun formatSize(bytes: Long): String {
     return String.format("%.2f %s", bytes / (1024.0.pow(digitGroups.toDouble())), units[digitGroups])
 }
 
-private fun shareFile(context: android.content.Context, path: String) {
+private fun shareFile(context: Context, path: String) {
     val file = File(path)
-    if (!file.exists()) return
+    if (!file.exists()) {
+        Toast.makeText(context, "File not found: ${file.name}", Toast.LENGTH_SHORT).show()
+        return
+    }
     try {
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val ext = file.extension.lowercase()
-        val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val intent = Intent(Intent.ACTION_SEND).apply {
             this.type = type
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            clipData = android.content.ClipData.newRawUri(null, uri)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(null, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(android.content.Intent.createChooser(intent, "Share via"))
-    } catch (e: Exception) { e.printStackTrace() }
+        context.startActivity(Intent.createChooser(intent, "Share via"))
+    } catch (e: Exception) { 
+        e.printStackTrace()
+        Toast.makeText(context, "Error sharing: ${e.message}", Toast.LENGTH_SHORT).show()
+    }
 }
 
-private fun openFile(context: android.content.Context, path: String) {
+private fun openFile(context: Context, path: String) {
     val file = File(path)
-    if (!file.exists()) return
+    if (!file.exists()) {
+        Toast.makeText(context, "File not found: ${file.name}", Toast.LENGTH_SHORT).show()
+        return
+    }
     try {
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())
-        val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val ext = file.extension.lowercase()
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, type)
-            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
-    } catch (e: Exception) { e.printStackTrace() }
+    } catch (e: Exception) { 
+        e.printStackTrace()
+        Toast.makeText(context, "Error opening file: ${e.message}", Toast.LENGTH_SHORT).show()
+    }
 }
 
 
@@ -774,26 +843,33 @@ private fun formatDuration(seconds: Int): String {
 }
 
 @Composable
-fun MainProgressBar(download: com.rabbit.downloader.data.Download?) {
-    if (download == null || download.status == "Pending" || download.status == "Starting") return
+fun MainProgressBar(download: Download?) {
+    if (download == null || download.status == "Pending") return
     
     val progress = download.progress
-    val isCompleted = download.status == "Completed"
     
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val statusColor = when (download.status) {
+            "Completed" -> MaterialTheme.colorScheme.primary
+            "Starting" -> MaterialTheme.colorScheme.primary
+            "Downloading" -> Color(0xFF1E88E5)
+            "Error" -> Color(0xFFE53935)
+            else -> Color.Gray
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isCompleted) "Completed" else "Downloading...",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isCompleted) Color(0xFF43A047) else MaterialTheme.colorScheme.primary
+                text = download.status ?: "Pending",
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor,
+                fontWeight = FontWeight.Bold
             )
             Text(
-                text = "${String.format(java.util.Locale.US, "%.1f", progress)}%",
-                style = MaterialTheme.typography.labelMedium,
+                text = " • ${String.format(Locale.US, "%.1f", progress)}%",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -805,14 +881,16 @@ fun MainProgressBar(download: com.rabbit.downloader.data.Download?) {
             label = "progress"
         )
 
+        // statusColor defined above
+
         LinearProgressIndicator(
             progress = animatedProgress,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = if (isCompleted) Color(0xFF43A047) else MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                .height(8.dp),
+            color = statusColor,
+            trackColor = statusColor.copy(alpha = 0.2f),
+            strokeCap = StrokeCap.Round
         )
         Spacer(modifier = Modifier.height(16.dp))
     }
