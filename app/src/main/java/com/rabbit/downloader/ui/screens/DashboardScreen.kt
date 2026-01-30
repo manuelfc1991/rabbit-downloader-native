@@ -283,15 +283,32 @@ fun DashboardScreen(navController: NavController) {
                 }
 
                 if (downloadToDelete != null) {
+                    var deleteFile by remember { mutableStateOf(false) }
                     AlertDialog(
                         onDismissRequest = { downloadToDelete = null },
                         title = { Text("Delete Download") },
-                        text = { Text("Are you sure you want to delete this download? This action cannot be undone.") },
+                        text = { 
+                            Column {
+                                Text("Are you sure you want to delete this download? This action cannot be undone.")
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { deleteFile = !deleteFile }
+                                ) {
+                                    Checkbox(
+                                        checked = deleteFile,
+                                        onCheckedChange = { deleteFile = it }
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Also delete file from storage")
+                                }
+                            }
+                        },
                         confirmButton = {
                             TextButton(
                                 onClick = {
                                     downloadToDelete?.let { download ->
-                                        viewModel.deleteDownload(download)
+                                        viewModel.deleteDownload(download, deleteFile)
                                     }
                                     downloadToDelete = null
                                 },

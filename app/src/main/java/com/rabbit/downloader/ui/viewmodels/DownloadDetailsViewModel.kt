@@ -143,7 +143,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 params = listOf(token, gid)
             )
             val response = Aria2Client.service.tellStatus(request)
-            if (response.isSuccessful) {
+                if (response.isSuccessful) {
                 val task = response.body()?.result
                 
                 // Clear pending selections that have been confirmed by the engine
@@ -160,7 +160,52 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                     }
                 }
                 
+                
                 _aria2Task.value = task
+                
+                // SYNC FIX: Update local download object with FRESH progress from this live task
+                // This prevents the "Main Bar vs Content List" mismatch caused by DB lag.
+                if (task != null) {
+                    val currentDl = _download.value
+                    if (currentDl != null) {
+                         try {
+                            // Calculate progress based on SELECTED files for torrents
+                            val freshProgress = if (!task.files.isNullOrEmpty()) {
+                                val selectedFiles = task.files.filter { it.selected == "true" }
+                                if (selectedFiles.isEmpty()) {
+                                    0f
+                                } else {
+                                    var totalSelected = 0L
+                                    var completedSelected = 0L
+                                    selectedFiles.forEach { file ->
+                                        totalSelected += file.length.toLongOrNull() ?: 0L
+                                        completedSelected += file.completedLength.toLongOrNull() ?: 0L
+                                    }
+                                    if (totalSelected > 0) {
+                                        ((completedSelected.toDouble() / totalSelected.toDouble()) * 100).toFloat()
+                                    } else 0f
+                                }
+                            } else {
+                                // Single file - use task totals
+                                val total = task.totalLength.toDouble()
+                                val completed = task.completedLength.toDouble()
+                                if (total > 0) ((completed / total) * 100).toFloat() else 0f
+                            }
+                            
+                            // Only update if significantly different to avoid jitter
+                            if (java.lang.Math.abs(freshProgress - currentDl.progress) > 0.1) {
+                                _download.value = currentDl.copy(
+                                    progress = freshProgress,
+                                    downloadedSize = formatBytes(task.completedLength.toLong())
+                                )
+                            }
+                         } catch (e: Exception) {
+                             Log.e("DetailsVM", "Error syncing live progress", e)
+                         }
+                    }
+                }
+
+
             } else {
                 Log.e("DetailsVM", "Failed to fetch aria2 status: ${response.code()} for GID: $gid")
                 if (response.code() == 400) {
@@ -175,6 +220,14 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             Log.e("DetailsVM", "Error fetching aria2 status", e)
             _errorMessage.value = "Connect error: ensure engine is running"
         }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes <= 0) return "0.0 B"
+        val units = arrayOf("B", "KB", "MB", "GB", "TB")
+        val digitGroups = (kotlin.math.log10(bytes.toDouble()) / kotlin.math.log10(1024.0)).toInt()
+        val value = bytes / Math.pow(1024.0, digitGroups.toDouble())
+        return String.format(java.util.Locale.US, "%.2f %s", value, units[digitGroups])
     }
 
     // Export a derived files list that accounts for pending selections
@@ -269,6 +322,22 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
         viewModelScope.launch {
             try {
+                // IF COMPLETED: Restart torrent immediately, don't try changeOption (it throws 400)
+                val currentStatus = _download.value?.status
+                if (currentStatus == "Completed") {
+                    Log.d("DetailsVM", "User modified completed torrent. Restarting...")
+                    repository.restartCompletedTorrent(gid, newSelectionString)
+                    
+                    // Clear pending since we are starting fresh
+                    val freshPending = pendingSelections.value.toMutableMap()
+                    freshPending.remove(key)
+                    pendingSelections.value = freshPending
+                    
+                    // Trigger a refresh/fetch to pick up new status quickly
+                    // Note: This might fail if GID changed, but repo updates GID mapping
+                    return@launch
+                }
+
                 val token = "token:${repository.getRpcToken()}"
                 val request = JsonRpcRequest(
                     id = UUID.randomUUID().toString(),
@@ -277,7 +346,6 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 )
                 val response = Aria2Client.service.changeOption(request)
                 if (response.isSuccessful) {
-                    // Refresh details, fetchAria2Details will eventually clear the pending state
                     fetchAria2Details(gid)
                 } else {
                     // Revert on failure
@@ -325,15 +393,15 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun deleteDownload(gid: String) {
+    fun deleteDownload(gid: String, deleteFile: Boolean = false) {
         viewModelScope.launch {
-            repository.deleteDownload(gid)
+            repository.deleteDownload(gid, deleteFile)
         }
     }
 
-    fun deleteDownloadById(id: Int) {
+    fun deleteDownloadById(id: Int, deleteFile: Boolean = false) {
         viewModelScope.launch {
-            repository.deleteDownloadById(id)
+            repository.deleteDownloadById(id, deleteFile)
         }
     }
 

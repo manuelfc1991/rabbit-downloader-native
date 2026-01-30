@@ -715,6 +715,20 @@ class DownloadWorker(
             val speed = formatSpeed(task.downloadSpeed.toLong())
             val eta = calculateEta(task)
             
+            // Calculate sizes based on selected files for torrents
+            val (totalSize, completedSize) = if (!task.files.isNullOrEmpty()) {
+                val selectedFiles = task.files.filter { it.selected == "true" }
+                var total = 0L
+                var completed = 0L
+                selectedFiles.forEach { file ->
+                    total += file.length.toLongOrNull() ?: 0L
+                    completed += file.completedLength.toLongOrNull() ?: 0L
+                }
+                Pair(total, completed)
+            } else {
+                Pair(task.totalLength.toLong(), task.completedLength.toLong())
+            }
+            
             // IF rules are satisfied, we can update status to Downloading/Starting
             // BUT we skip this if there was a recent manual pause to avoid UI flickering
             if (rulesSatisfied) {
@@ -733,8 +747,8 @@ class DownloadWorker(
                 repository.updateStatus(task.gid, download.status ?: "Waiting", progress, speed, eta)
             }
             
-            repository.updateFileSize(task.gid, formatSize(task.totalLength.toLong()))
-            repository.updateDownloadedSize(task.gid, formatSize(task.completedLength.toLong()))
+            repository.updateFileSize(task.gid, formatSize(totalSize))
+            repository.updateDownloadedSize(task.gid, formatSize(completedSize))
         }
 
         for (task in waitingTasks) {
@@ -853,6 +867,19 @@ class DownloadWorker(
 
                 // New Task Discovery for stopped tasks (e.g. finished before we saw them)
                 if (existingDownload == null) {
+                    // Fix for Ghost Magnet Strings: Don't import metadata tasks that already spawned children.
+                    // If we see a task here that is NOT in the DB, but HAS a child (followedBy), 
+                    // it means the child transition was likely already handled (and maybe deleted), 
+                    // or the metadata task is just lingering. We should ignore it and clean it up.
+                    if (!task.followedBy.isNullOrEmpty()) {
+                        Log.d("DownloadWorker", "Ignoring orphaned metadata task: ${task.gid} (Followed by ${task.followedBy[0]})")
+                        try {
+                            val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(rpcToken, task.gid))
+                            Aria2Client.service.executeStringResult(removeResultReq)
+                        } catch (_: Exception) {}
+                        continue
+                    }
+
                     existingDownload = discoverNewTask(task)
                 }
 
@@ -1079,12 +1106,40 @@ class DownloadWorker(
 
     private fun calculateProgress(task: com.rabbit.downloader.network.model.Aria2Task): Float {
         return try {
-            val completed = task.completedLength.toDouble()
-            val total = task.totalLength.toDouble()
-            if (total > 0) {
-                ((completed / total) * 100).toFloat()
-            } else 0f
-        } catch (_: Exception) { 0f }
+            // For torrents with file selection, we need to calculate based on SELECTED files only
+            if (!task.files.isNullOrEmpty()) {
+                val selectedFiles = task.files.filter { it.selected == "true" }
+                
+                if (selectedFiles.isEmpty()) {
+                    // No files selected - shouldn't happen but handle gracefully
+                    return 0f
+                }
+                
+                var totalSelected = 0L
+                var completedSelected = 0L
+                
+                selectedFiles.forEach { file ->
+                    totalSelected += file.length.toLongOrNull() ?: 0L
+                    completedSelected += file.completedLength.toLongOrNull() ?: 0L
+                }
+                
+                if (totalSelected > 0) {
+                    ((completedSelected.toDouble() / totalSelected.toDouble()) * 100).toFloat()
+                } else {
+                    0f
+                }
+            } else {
+                // Single file download - use task totals
+                val completed = task.completedLength.toDouble()
+                val total = task.totalLength.toDouble()
+                if (total > 0) {
+                    ((completed / total) * 100).toFloat()
+                } else 0f
+            }
+        } catch (e: Exception) { 
+            Log.e("DownloadWorker", "Error calculating progress", e)
+            0f 
+        }
     }
 
     private fun getAria2TaskName(task: com.rabbit.downloader.network.model.Aria2Task): String? {

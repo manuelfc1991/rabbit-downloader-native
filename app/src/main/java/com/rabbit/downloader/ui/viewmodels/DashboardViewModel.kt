@@ -91,12 +91,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun deleteDownload(download: Download) {
+    fun deleteDownload(download: Download, deleteFile: Boolean = false) {
         viewModelScope.launch {
             if (!download.gid.isNullOrBlank()) {
-                repository.deleteDownload(download.gid)
+                repository.deleteDownload(download.gid, deleteFile)
             } else {
-                repository.deleteDownloadById(download.id)
+                repository.deleteDownloadById(download.id, deleteFile)
             }
             repository.enqueueDownloadWork()
         }

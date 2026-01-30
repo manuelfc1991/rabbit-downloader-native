@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -71,19 +72,36 @@ fun DownloadDetailsScreen(
     val context = LocalContext.current
 
     if (showDeleteConfirmation) {
+        var deleteFile by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             title = { Text("Delete Download") },
-            text = { Text("Are you sure you want to delete this download? This action cannot be undone.") },
+            text = { 
+                Column {
+                    Text("Are you sure you want to delete this download? This action cannot be undone.")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { deleteFile = !deleteFile }
+                    ) {
+                        Checkbox(
+                            checked = deleteFile,
+                            onCheckedChange = { deleteFile = it }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Also delete file from storage")
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
                         val d = download
                         if (d != null) {
                             if (!d.gid.isNullOrBlank()) {
-                                viewModel.deleteDownload(d.gid)
+                                viewModel.deleteDownload(d.gid, deleteFile)
                             } else {
-                                viewModel.deleteDownloadById(d.id)
+                                viewModel.deleteDownloadById(d.id, deleteFile)
                             }
                             navController.popBackStack()
                         }
@@ -404,14 +422,21 @@ fun DownloadDetailsScreen(
                     ),
                     shape = RoundedCornerShape(28.dp)
                 ) {
+                    val isMedia = download?.engine == "yt-dlp" || download?.title?.lowercase()?.let { title ->
+                        title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
+                        title.endsWith(".avi") || title.endsWith(".mov") || title.endsWith(".mp3") || 
+                        title.endsWith(".m4a") || title.endsWith(".wav") || title.endsWith(".flac") ||
+                        title.endsWith(".ogg") || title.endsWith(".opus")
+                    } == true
+
                     val icon = when {
-                        isCompleted -> Icons.Default.PlayArrow
+                        isCompleted -> if (isMedia) Icons.Default.PlayArrow else Icons.Default.OpenInNew
                         isRunning -> Icons.Default.Pause
                         else -> Icons.Default.PlayArrow
                     }
                     
                     val text = when {
-                        isCompleted -> "Watch Now"
+                        isCompleted -> if (isMedia) "Watch Now" else "Open Now"
                         isError -> "Retry Download"
                         isRunning -> "Pause Download"
                         isPaused -> "Resume Download"
@@ -613,9 +638,13 @@ fun SelectableTorrentFileItem(
 ) {
     val name = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }
     val progress = try {
-        val total = ariaFile.length.toDoubleOrNull() ?: 0.0
-        val completed = ariaFile.completedLength.toDoubleOrNull() ?: 0.0
-        if (total > 0) (completed / total) else 0.0
+        if (parentStatus == "Completed") {
+            1.0
+        } else {
+            val total = ariaFile.length.toDoubleOrNull() ?: 0.0
+            val completed = ariaFile.completedLength.toDoubleOrNull() ?: 0.0
+            if (total > 0) (completed / total) else 0.0
+        }
     } catch(_: Exception) { 0.0 }
 
     val animatedProgress by animateFloatAsState(
