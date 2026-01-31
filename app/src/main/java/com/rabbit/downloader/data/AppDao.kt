@@ -34,8 +34,8 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDownload(download: Download): Long
 
-    @Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, eta = :eta, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
-    suspend fun updateStatus(gid: String, status: String, progress: Float, speed: String?, eta: String?, timestamp: Long = 0)
+    @Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, uploadSpeed = :uploadSpeed, eta = :eta, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
+    suspend fun updateStatus(gid: String, status: String, progress: Float, speed: String?, uploadSpeed: String?, eta: String?, timestamp: Long = 0)
 
     @Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
     suspend fun updateStatus(gid: String, status: String, timestamp: Long = 0)
@@ -58,6 +58,9 @@ interface AppDao {
     @Query("UPDATE downloads SET gid = :newGid WHERE gid = :oldGid")
     suspend fun updateGidByOldGid(oldGid: String, newGid: String)
     
+    @Query("UPDATE downloads SET lastManualAction = :timestamp WHERE gid = :gid")
+    suspend fun updateLastManualAction(gid: String, timestamp: Long)
+
     @Query("UPDATE downloads SET fileSize = :size WHERE gid = :gid")
     suspend fun updateFileSize(gid: String, size: String)
 
@@ -72,6 +75,9 @@ interface AppDao {
 
     @Query("UPDATE downloads SET isSequential = :isSequential WHERE gid = :gid")
     suspend fun updateSequential(gid: String, isSequential: Boolean)
+
+    @Query("UPDATE downloads SET torrentData = :base64Data WHERE gid = :gid")
+    suspend fun updateTorrentData(gid: String, base64Data: String)
 
     @Query("UPDATE downloads SET retryCount = retryCount + 1 WHERE gid = :gid")
     suspend fun incrementRetryCount(gid: String)

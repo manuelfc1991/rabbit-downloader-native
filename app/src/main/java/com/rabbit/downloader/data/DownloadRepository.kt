@@ -55,22 +55,38 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.insertDownload(download)
     }
 
-    suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, eta: String? = null, timestamp: Long = 0) {
+    suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0) {
         val current = appDao.getDownloadByGid(gid)
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
             // SPECIAL CASE: Allow reset to 0% if current is 100% (e.g. Magnet Metadata transition)
             val currentProgress = current?.progress ?: 0f
-            // Allow reset if we are transitioning (current is high, new is low) or significant drop (file selection change)
-            val isReset = (currentProgress >= 95f && progress < 10f)
-            val isSignificantDrop = (currentProgress - progress) > 5f
-            val shouldUpdateProgress = progress > currentProgress || progress >= 100f || isReset || isSignificantDrop
             
+            // Protect against drops if the user just performed a manual action (like 'Seed' or 'Resume')
+            // This prevents hashing/checking from displaying as 0% "redownloading".
+            val recentlyEdited = (System.currentTimeMillis() - (current?.lastManualAction ?: 0L)) < 30000L
+            
+            val rawSignificantDrop = (currentProgress - progress) > 1f
+            
+            // Allow reset (e.g. metadata pivot) only if NOT recently edited or if progress is actually 100% (already handled by shouldUpdateProgress)
+            val isReset = (currentProgress >= 95f && progress < 10f) && !recentlyEdited
+            
+            val statusChanged = status != current?.status
+            val shouldUpdateProgress = progress > currentProgress || progress >= 100f || isReset || statusChanged
+            
+            // PROTECTION: If there's a significant drop and it was recently edited, keep the current progress.
+            val finalProgress = if (shouldUpdateProgress) {
+                if (rawSignificantDrop && recentlyEdited) currentProgress else progress
+            } else {
+                currentProgress
+            }
+
             appDao.updateStatus(
                 gid, 
                 status, 
-                if (shouldUpdateProgress) progress else currentProgress, 
+                finalProgress, 
                 speed ?: current?.downloadSpeed, 
+                uploadSpeed ?: current?.uploadSpeed,
                 eta ?: current?.eta,
                 timestamp
             )
@@ -248,6 +264,62 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         }
     }
 
+    suspend fun updateTorrentData(gid: String, base64Data: String) {
+        appDao.updateTorrentData(gid, base64Data)
+    }
+
+    suspend fun getAria2Options(download: Download): MutableMap<String, String> {
+        val options = mutableMapOf<String, String>()
+        if (download.isSequential) options["sequential-download"] = "true"
+        options["allow-overwrite"] = "true"
+        options["continue"] = "true"
+        
+        // Seeding Logic
+        val seedRatio = getSetting("seed_ratio", "1.0") ?: "1.0"
+        options["seed-ratio"] = seedRatio
+        // If ratio is 0.0, it means seed forever. In aria2, seed-time=0 can also be used, 
+        // but seed-ratio=0 is often interpreted as "don't seed" or "seed forever" depending on version.
+        // For aria2, seed-ratio=0 means seed forever if it's set globally, but 
+        // here we just pass whatever the user set.
+
+        // Base download directory logic
+        val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val rabbitDir = java.io.File(baseDir, "Rabbit")
+        if (!rabbitDir.exists()) rabbitDir.mkdirs()
+
+        // Auto-Categorization Logic
+        val autoCat = getSetting("auto_category", "false")?.toBoolean() ?: false
+        val targetDir = if (autoCat) {
+            var category = "Other"
+            if (!download.torrentData.isNullOrBlank() || download.url.startsWith("magnet:")) {
+                category = "Torrent"
+            } else {
+                val lowerUrl = download.url.lowercase()
+                if (lowerUrl.endsWith(".zip") || lowerUrl.endsWith(".rar") || lowerUrl.endsWith(".7z") || lowerUrl.endsWith(".tar") || lowerUrl.endsWith(".gz") || lowerUrl.endsWith(".iso")) {
+                    category = "Compressed"
+                } else if (lowerUrl.endsWith(".exe") || lowerUrl.endsWith(".apk") || lowerUrl.endsWith(".msi") || lowerUrl.endsWith(".deb") || lowerUrl.endsWith(".rpm")) {
+                    category = "Software"
+                } else if (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg") || lowerUrl.endsWith(".png") || lowerUrl.endsWith(".gif") || lowerUrl.endsWith(".webp")) {
+                    category = "Images"
+                } else if (lowerUrl.endsWith(".pdf") || lowerUrl.endsWith(".doc") || lowerUrl.endsWith(".docx") || lowerUrl.endsWith(".xls") || lowerUrl.endsWith(".txt")) {
+                    category = "Documents"
+                } else if (lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov")) {
+                    category = "Video"
+                } else if (lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")) {
+                    category = "Music"
+                }
+            }
+            val catDir = java.io.File(rabbitDir, category)
+            if (!catDir.exists()) catDir.mkdirs()
+            catDir
+        } else {
+            rabbitDir
+        }
+
+        options["dir"] = targetDir.absolutePath
+        return options
+    }
+
     suspend fun restartCompletedTorrent(gid: String, selectionOption: String) {
         val download = appDao.getDownloadByGid(gid) ?: return
         if (download.engine != "aria2") return
@@ -255,59 +327,124 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         try {
             val token = "token:${getRpcToken()}"
             
-            // 0. Recover URI/InfoHash BEFORE removing the result
-            // 'download.url' might be "Discovered Task" which is invalid.
-            // We need to get the real Magnet/InfoHash from the engine if possible.
+            // 1. Recover URI/InfoHash BEFORE removing the result
             var validUri = download.url
-            if (validUri.isNullOrBlank() || (!validUri.startsWith("http") && !validUri.startsWith("magnet") && !validUri.startsWith("ftp"))) {
-                // Try to recover from engine
-                try {
-                    val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
-                    val statusResp = Aria2Client.service.tellStatus(statusReq)
-                    val task = statusResp.body()?.result
-                    
-                    if (task?.infoHash != null) {
-                        validUri = "magnet:?xt=urn:btih:${task.infoHash}"
-                        android.util.Log.i("DownloadRepository", "Recovered magnet URI from engine: $validUri")
-                    } else if (!task?.files.isNullOrEmpty()) {
-                         // Try to get URI from first file? usually empty for magnets
-                         validUri = task?.files?.firstOrNull()?.uris?.firstOrNull()?.uri ?: validUri
+            var b64Data = download.torrentData
+            var infoHashRecovered: String? = null
+            var recoveredDir: String? = null
+            var recoveredSelection: String? = null
+
+            try {
+                val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
+                val statusResp = Aria2Client.service.tellStatus(statusReq)
+                val task = statusResp.body()?.result
+
+                if (task != null) {
+                    infoHashRecovered = task.infoHash
+                    recoveredDir = task.dir
+                    if (selectionOption.isBlank()) {
+                        recoveredSelection = task.files?.filter { it.selected == "true" }?.joinToString(",") { it.index }
                     }
-                } catch(e: Exception) {
-                    android.util.Log.w("DownloadRepository", "Failed to recover InfoHash from engine before restart", e)
+
+                    if (validUri.isBlank() || (!validUri.startsWith("http") && !validUri.startsWith("magnet") && !validUri.startsWith("ftp"))) {
+                        if (!task.infoHash.isNullOrBlank()) {
+                            validUri = "magnet:?xt=urn:btih:${task.infoHash}"
+                        } else if (!task.files.isNullOrEmpty()) {
+                            validUri = task.files.firstOrNull()?.uris?.firstOrNull()?.uri ?: validUri
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("DownloadRepository", "Failed to probe task from engine before restart", e)
+            }
+
+            // Path Rescue/Robustness: If recoveredDir is null (task was removed from aria2 history),
+            // try to derive it from the saved filePath in DB.
+            if (recoveredDir.isNullOrBlank() && !download.filePath.isNullOrBlank()) {
+                val f = java.io.File(download.filePath)
+                // For torrents, aria2 "dir" is the parent of the folder/file.
+                recoveredDir = if (f.isDirectory) f.parent else f.parent
+                android.util.Log.i("DownloadRepository", "Recovered dir from DB filePath for restart: $recoveredDir")
+            }
+
+            // Disk-based Metadata Recovery if DB is empty
+            if (b64Data.isNullOrBlank()) {
+                val hashToSearch = infoHashRecovered ?: download.url.let { 
+                    if (it.startsWith("magnet:?xt=urn:btih:")) it.substringAfter("btih:").substringBefore("&").lowercase() else null 
+                }
+                
+                if (!hashToSearch.isNullOrBlank()) {
+                    val rabbitOptions = getAria2Options(download)
+                    val dirToSearch = recoveredDir ?: rabbitOptions["dir"]
+                    val dir = dirToSearch?.let { java.io.File(it) }
+                    if (dir != null) {
+                        // Check both lowercase and uppercase hex filenames
+                        val torrentFile = java.io.File(dir, "${hashToSearch.lowercase()}.torrent")
+                        val altFile = java.io.File(dir, "${hashToSearch.uppercase()}.torrent")
+                        val finalFile = if (torrentFile.exists()) torrentFile else if (altFile.exists()) altFile else null
+                        
+                        if (finalFile != null) {
+                            try {
+                                val bytes = finalFile.readBytes()
+                                b64Data = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                                android.util.Log.i("DownloadRepository", "Recovered metadata from disk for restart: ${finalFile.name}")
+                            } catch (e: Exception) {
+                                android.util.Log.w("DownloadRepository", "Failed to read recovered metadata file", e)
+                            }
+                        }
+                    }
                 }
             }
-            
-            // If still invalid, we can't restart
-            if (validUri.isNullOrBlank() || (!validUri.startsWith("http") && !validUri.startsWith("magnet") && !validUri.startsWith("ftp"))) {
-                 android.util.Log.e("DownloadRepository", "Cannot restart torrent: Invalid URI '$validUri'")
+
+            if (validUri.isBlank() && b64Data.isNullOrBlank()) {
+                 android.util.Log.e("DownloadRepository", "Cannot restart torrent: No URI and no metadata")
                  return
             }
 
-            // 1. Remove the old result (It's completed/stopped)
-            val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, gid))
-            Aria2Client.service.executeStringResult(removeResultReq)
+            // 2. Proactive Cleanup: Remove if ACTIVE (seeding) OR STOPPED (result)
+            try {
+                // Try stop first if active
+                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, gid))
+                Aria2Client.service.executeStringResult(removeReq)
+                android.util.Log.d("DownloadRepository", "Removed active task $gid before restart")
+            } catch (_: Exception) {}
+
+            try {
+                // Then remove result
+                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, gid))
+                Aria2Client.service.executeStringResult(removeResultReq)
+                android.util.Log.d("DownloadRepository", "Removed stopped result $gid before restart")
+            } catch (_: Exception) {}
             
-            // 2. Prepare Options
-            val options = mutableMapOf<String, String>()
-            if (selectionOption.isNotBlank()) {
-                options["select-file"] = selectionOption
+            // 3. Prepare Options
+            val options = getAria2Options(download)
+            if (recoveredDir != null) {
+                options["dir"] = recoveredDir
+                // IMPORTANT: Force aria2 to check existing files when reseeding, 
+                // especially since we just removed the .aria2 control file.
+                options["check-integrity"] = "true"
+            }
+            
+            val finalSelection = selectionOption.ifBlank { recoveredSelection }
+            if (!finalSelection.isNullOrBlank()) {
+                options["select-file"] = finalSelection
             }
             
             var newGid: String? = null
             
-            // 3. Re-add
-            if (!download.torrentData.isNullOrBlank()) {
-                // It was a .torrent file
+            // 4. Re-add
+            if (!b64Data.isNullOrBlank()) {
+                android.util.Log.i("DownloadRepository", "Restarting torrent using saved/recovered metadata (${b64Data.length} chars) in dir: ${options["dir"]}")
                 val addTorrentReq = JsonRpcRequest(
                     id = UUID.randomUUID().toString(),
                     method = "aria2.addTorrent",
-                    params = listOf(token, download.torrentData, emptyList<String>(), options)
+                    params = listOf(token, b64Data, emptyList<String>(), options)
                 )
                 val resp = Aria2Client.service.executeStringResult(addTorrentReq)
                 if (resp.isSuccessful) newGid = resp.body()?.result
+                else android.util.Log.e("DownloadRepository", "addTorrent failed: ${resp.code()} ${resp.errorBody()?.string()}")
             } else {
-                // Magnet or URL
+                android.util.Log.i("DownloadRepository", "Restarting torrent using URI: $validUri in dir: ${options["dir"]}")
                 val addUriReq = JsonRpcRequest(
                     id = UUID.randomUUID().toString(), 
                     method = "aria2.addUri", 
@@ -315,22 +452,18 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 )
                 val resp = Aria2Client.service.executeStringResult(addUriReq)
                 if (resp.isSuccessful) newGid = resp.body()?.result
+                else android.util.Log.e("DownloadRepository", "addUri failed: ${resp.code()} ${resp.errorBody()?.string()}")
             }
             
             // 4. Update DB
             if (newGid != null) {
                 android.util.Log.i("DownloadRepository", "Restarted completed torrent. Old GID: $gid -> New GID: $newGid")
-                // Update GID and Status
                 appDao.updateGid(download.id, newGid)
-                // Use repository's updateStatus to handle logic and types
-                updateStatus(newGid, "Starting", 0f) 
-                appDao.updateDownloadedSize(newGid, download.downloadedSize ?: "0 B") // Keep old size visual until update
-                
-                // Also update the URL in DB if we recovered a better one
-                if (validUri != download.url) {
-                     // We don't have a direct method for this exposed in Repo yet, let's skip for now or add one.
-                     // But at least the download is running now.
-                }
+                // Preserve the 100% progress and set lastManualAction to protect it from worker override during check
+                updateStatus(newGid, "Starting", 100f, timestamp = System.currentTimeMillis()) 
+                appDao.updateLastManualAction(newGid, System.currentTimeMillis())
+                appDao.updateDownloadedSize(newGid, download.downloadedSize ?: "0 B")
+                enqueueDownloadWork() // Trigger worker to handle the restarted task
             } else {
                 android.util.Log.e("DownloadRepository", "Failed to get new GID when restarting torrent")
             }

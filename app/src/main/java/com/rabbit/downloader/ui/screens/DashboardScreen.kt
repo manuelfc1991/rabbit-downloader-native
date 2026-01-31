@@ -6,6 +6,7 @@ import com.rabbit.downloader.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
@@ -56,8 +58,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
 import androidx.compose.ui.window.DialogProperties
 import com.rabbit.downloader.ui.viewmodels.DashboardViewModel
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.ExperimentalFoundationApi
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(navController: NavController) {
     val context = LocalContext.current
@@ -134,12 +142,30 @@ fun DashboardScreen(navController: NavController) {
     )
 
     val tabs = listOf("Active", "Finished")
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val coroutineScope = rememberCoroutineScope()
+
+    // Sync ViewModel -> Pager (one-time or on manual change if needed)
+    // However, usually we want Pager -> ViewModel or click -> Pager.
+    
+    // Sync Pager -> ViewModel
+    LaunchedEffect(pagerState.currentPage) {
+        viewModel.onTabSelected(pagerState.currentPage)
+    }
+
+    // Sync ViewModel -> Pager (when selectedTabIndex changes externally or via click)
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex != pagerState.currentPage) {
+            pagerState.animateScrollToPage(selectedTabIndex)
+        }
+    }
 
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(
                     title = { Text("Rabbit Downloader") },
+                    navigationIcon = {},
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
                         titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -340,7 +366,11 @@ fun DashboardScreen(navController: NavController) {
                     tabs.forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTabIndex == index,
-                            onClick = { viewModel.onTabSelected(index) },
+                            onClick = { 
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(index)
+                                }
+                            },
                             text = { 
                                 Text(
                                     title, 
@@ -389,151 +419,173 @@ fun DashboardScreen(navController: NavController) {
             }
         }
     ) { innerPadding ->
-        val currentList = remember(selectedTabIndex, activeDownloads, finishedDownloads) {
-            if (selectedTabIndex == 0) activeDownloads else finishedDownloads
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            verticalAlignment = Alignment.Top
+        ) { page ->
+            val list = if (page == 0) activeDownloads else finishedDownloads
+            DownloadListContent(
+                downloads = list,
+                pageIndex = page,
+                onPause = { viewModel.pauseDownload(it) },
+                onResume = { viewModel.resumeDownload(it) },
+                onDelete = { downloadToDelete = it },
+                onNavigateDetails = { id ->
+                    navController.navigate(Screen.DownloadDetails.createRoute(id))
+                }
+            )
         }
+    }
+}
 
-        if (currentList.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (selectedTabIndex == 0) "No active downloads" else "No finished downloads",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 80.dp) // Space for FAB
-            ) {
-                items(currentList, key = { it.id }) { download ->
-                    DownloadItemCard(
-                        download = download,
-                        onActionClick = { action ->
-                            when (action) {
-                                "Pause" -> viewModel.pauseDownload(download.gid ?: "")
-                                "Resume" -> viewModel.resumeDownload(download.gid ?: "")
-                                "Delete" -> {
-                                    downloadToDelete = download
-                                }
-                                "Open" -> {
-                                    android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
-                                    
-                                    // Path Rescue: If path is null but completed, try to find it
-                                    var currentPath = download.filePath
-                                    if (currentPath == null && download.status == "Completed") {
-                                        android.util.Log.d("RabbitOpen", "Path is null but completed, attempting rescue...")
-                                        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                        val rabbitDir = java.io.File(dir, "Rabbit")
-                                        val title = download.title ?: ""
-                                        val rescuedFile = rabbitDir.listFiles()?.find { 
-                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
-                                        }
-                                        if (rescuedFile != null) {
-                                            currentPath = rescuedFile.absolutePath
-                                            android.util.Log.d("RabbitOpen", "Rescued path: $currentPath")
-                                            // Optional: update DB here if possible, but let's just use it for now
-                                        }
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DownloadListContent(
+    downloads: List<Download>,
+    pageIndex: Int,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onDelete: (Download) -> Unit,
+    onNavigateDetails: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    
+    if (downloads.isEmpty()) {
+        val activeMessages = remember {
+            listOf(
+                "Your burrow is empty.\nHop to it and add a download!",
+                "Nothing's hopping here right now.\nLet's find a link!",
+                "Ready to fill the burrow?\nTap the '+' to get started.",
+                "Quiet in the meadow...\nA download would liven things up!"
+            )
+        }
+        val finishedMessages = remember {
+            listOf(
+                "Nothing here yet.\nYour harvest is waiting!",
+                "No carrots in this patch.\nFinish a download to see it here.",
+                "The garden is empty.\nStart a download to grow your collection!",
+                "Empty paws!\nComplete a download to fill this list."
+            )
+        }
+        val emptyMessage = remember(pageIndex) {
+            if (pageIndex == 0) activeMessages.random() else finishedMessages.random()
+        }
+        val emptyMessageColor = if (pageIndex == 0) Color(0xFF1E88E5) else MaterialTheme.colorScheme.primary
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = emptyMessage,
+                style = MaterialTheme.typography.bodyLarge,
+                color = emptyMessageColor,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp)
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 80.dp) // Space for FAB
+        ) {
+            items(downloads, key = { it.id }) { download ->
+                DownloadItemCard(
+                    download = download,
+                    onActionClick = { action ->
+                        when (action) {
+                            "Pause" -> onPause(download.gid ?: "")
+                            "Resume" -> onResume(download.gid ?: "")
+                            "Delete" -> onDelete(download)
+                            "Open" -> {
+                                android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
+                                
+                                // Path Rescue
+                                var currentPath = download.filePath
+                                if (currentPath == null && download.status == "Completed") {
+                                    val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                    val rabbitDir = java.io.File(dir, "Rabbit")
+                                    val title = download.title ?: ""
+                                    val rescuedFile = rabbitDir.listFiles()?.find { 
+                                        it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
                                     }
-
-                                    currentPath?.let { path ->
-                                        android.util.Log.d("RabbitOpen", "File path to open: $path")
-                                        val file = java.io.File(path)
-                                        if (file.exists()) {
-                                            android.util.Log.d("RabbitOpen", "File exists, creating URI...")
-                                            try {
-                                                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                                android.util.Log.d("RabbitOpen", "URI created: $uri")
-                                                val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())
-                                                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-                                                android.util.Log.d("RabbitOpen", "MIME type: $type")
-                                                
-                                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, type)
-                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                }
-                                                android.util.Log.d("RabbitOpen", "Launching viewer intent...")
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) { 
-                                                android.util.Log.e("RabbitOpen", "Error opening file", e)
-                                                android.widget.Toast.makeText(context, "Error opening file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-                                            }
-                                        } else {
-                                            android.util.Log.e("RabbitOpen", "File NOT FOUND at path: $path")
-                                            android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    } ?: run {
-                                        android.util.Log.e("RabbitOpen", "File path is NULL for this download")
-                                        android.widget.Toast.makeText(context, "Cannot open: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()
+                                    if (rescuedFile != null) {
+                                        currentPath = rescuedFile.absolutePath
                                     }
                                 }
-                                "Share" -> {
-                                    android.util.Log.d("RabbitShare", "Share clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
-                                    var currentPath = download.filePath
 
-                                    // Path Rescue
-                                    if (currentPath == null && download.status == "Completed") {
-                                        android.util.Log.d("RabbitShare", "Path is null but completed, attempting rescue...")
-                                        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                        val rabbitDir = java.io.File(dir, "Rabbit")
-                                        val title = download.title ?: ""
-                                        val rescuedFile = rabbitDir.listFiles()?.find { 
-                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
-                                        }
-                                        if (rescuedFile != null) {
-                                            currentPath = rescuedFile.absolutePath
-                                            android.util.Log.d("RabbitShare", "Rescued path: $currentPath")
-                                        }
-                                    }
-
-                                    currentPath?.let { path ->
-                                        android.util.Log.d("RabbitShare", "File path to share: $path")
-                                        val file = java.io.File(path)
-                                        if (file.exists()) {
-                                            android.util.Log.d("RabbitShare", "File exists, creating URI...")
-                                            try {
-                                                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                                android.util.Log.d("RabbitShare", "URI created: $uri")
-                                                
-                                                val ext = file.extension.lowercase()
-                                                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-                                                android.util.Log.d("RabbitShare", "MIME type: $type")
-
-                                                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                                    this.type = type
-                                                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                                    clipData = android.content.ClipData.newRawUri(null, uri)
-                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                }
-                                                android.util.Log.d("RabbitShare", "Launching chooser...")
-                                                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share via"))
-                                            } catch (e: Exception) { 
-                                                android.util.Log.e("RabbitShare", "Error during sharing", e)
-                                                android.widget.Toast.makeText(context, "Error sharing: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                currentPath?.let { path ->
+                                    val file = java.io.File(path)
+                                    if (file.exists()) {
+                                        try {
+                                            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                            val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())
+                                            val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                                            
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                setDataAndType(uri, type)
+                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
-                                        } else {
-                                            android.util.Log.e("RabbitShare", "File NOT FOUND at path: $path")
-                                            android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()
+                                            context.startActivity(intent)
+                                        } catch (e: Exception) { 
+                                            android.widget.Toast.makeText(context, "Error opening file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                                         }
-                                    } ?: run {
-                                        android.util.Log.e("RabbitShare", "File path is NULL in database for this download")
-                                        android.widget.Toast.makeText(context, "Cannot share: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()
                                     }
+                                } ?: run {
+                                    android.widget.Toast.makeText(context, "Cannot open: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        },
-                        onClick = {
-                            navController.navigate(Screen.DownloadDetails.createRoute(download.id))
+                            "Share" -> {
+                                android.util.Log.d("RabbitShare", "Share clicked for GID: ${download.gid}")
+                                var currentPath = download.filePath
+
+                                if (currentPath == null && download.status == "Completed") {
+                                    val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                    val rabbitDir = java.io.File(dir, "Rabbit")
+                                    val title = download.title ?: ""
+                                    val rescuedFile = rabbitDir.listFiles()?.find { 
+                                        it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                    }
+                                    if (rescuedFile != null) {
+                                        currentPath = rescuedFile.absolutePath
+                                    }
+                                }
+
+                                currentPath?.let { path ->
+                                    val file = java.io.File(path)
+                                    if (file.exists()) {
+                                        try {
+                                            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                            val ext = file.extension.lowercase()
+                                            val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+
+                                            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                this.type = type
+                                                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                                clipData = android.content.ClipData.newRawUri(null, uri)
+                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share via"))
+                                        } catch (e: Exception) { 
+                                            android.widget.Toast.makeText(context, "Error sharing: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                } ?: run {
+                                    android.widget.Toast.makeText(context, "Cannot share: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         }
-                    )
-                }
+                    },
+                    onClick = { onNavigateDetails(download.id) }
+                )
             }
         }
     }
@@ -556,7 +608,7 @@ fun DownloadItemCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
             Text(
                 text = download.title ?: "Fetching Metadata...",
                 style = MaterialTheme.typography.titleMedium,
@@ -564,8 +616,11 @@ fun DownloadItemCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            
+            Spacer(modifier = Modifier.height(6.dp))
             val statusColor = when (download.status) {
                 "Completed" -> MaterialTheme.colorScheme.primary
+                "Seeding" -> Color(0xFF4CAF50) // Green for Seeding
                 "Starting" -> MaterialTheme.colorScheme.primary
                 "Downloading" -> Color(0xFF1E88E5)
                 "Error" -> Color(0xFFE53935)
@@ -585,6 +640,33 @@ fun DownloadItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                
+                if (download.status != "Completed" && download.status != "Paused") {
+                    val dlSpeed = download.downloadSpeed ?: "0.00 B/s"
+                    val upSpeed = download.uploadSpeed ?: "0.00 B/s"
+                    
+                    if (download.status == "Seeding") {
+                        Text(
+                            text = " • ↑ $upSpeed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else if (dlSpeed != "0.00 B/s" && dlSpeed != "0.00 KB/s" && dlSpeed != "0.00 MB/s") {
+                        Text(
+                            text = " • ↓ $dlSpeed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF1E88E5)
+                        )
+                        // Show upload too if it's significant
+                        if (upSpeed != "0.00 B/s" && upSpeed != "0.00 KB/s" && upSpeed != "0.00 MB/s") {
+                            Text(
+                                text = " ↑ $upSpeed",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF4CAF50)
+                            )
+                        }
+                    }
+                }
                 
                 if (download.isSequential) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -622,7 +704,7 @@ fun DownloadItemCard(
                 strokeCap = StrokeCap.Round
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -635,11 +717,8 @@ fun DownloadItemCard(
                     val total = download.fileSize ?: "0.0 B"
                     append("$downloaded / $total")
                     
-                    if (download.status != "Completed") {
-                        append(" | ")
-                        append(download.downloadSpeed ?: "0.00 MB/s")
-                        append(" • ")
-                        append(download.eta ?: "--")
+                    if (download.status != "Completed" && !download.eta.isNullOrBlank() && download.eta != "--") {
+                        append(" • ${download.eta}")
                     }
                 }
                 

@@ -321,46 +321,7 @@ class DownloadWorker(
     private suspend fun addAria2Download(download: Download) {
         val token = "token:${repository.getRpcToken()}"
         try {
-            val options = mutableMapOf<String, String>()
-            if (download.isSequential) options["sequential-download"] = "true"
-            options["allow-overwrite"] = "true"
-            options["continue"] = "true"
-
-            // Base download directory logic
-            val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-            val rabbitDir = File(baseDir, "Rabbit")
-            if (!rabbitDir.exists()) rabbitDir.mkdirs()
-
-            // Auto-Categorization Logic
-            val autoCat = repository.getSetting("auto_category", "false")?.toBoolean() ?: false
-            val targetDir = if (autoCat) {
-                var category = "Other"
-                if (!download.torrentData.isNullOrBlank() || download.url.startsWith("magnet:")) {
-                    category = "Torrent"
-                } else {
-                    val lowerUrl = download.url.lowercase()
-                    if (lowerUrl.endsWith(".zip") || lowerUrl.endsWith(".rar") || lowerUrl.endsWith(".7z") || lowerUrl.endsWith(".tar") || lowerUrl.endsWith(".gz") || lowerUrl.endsWith(".iso")) {
-                        category = "Compressed"
-                    } else if (lowerUrl.endsWith(".exe") || lowerUrl.endsWith(".apk") || lowerUrl.endsWith(".msi") || lowerUrl.endsWith(".deb") || lowerUrl.endsWith(".rpm")) {
-                        category = "Software"
-                    } else if (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg") || lowerUrl.endsWith(".png") || lowerUrl.endsWith(".gif") || lowerUrl.endsWith(".webp")) {
-                        category = "Images"
-                    } else if (lowerUrl.endsWith(".pdf") || lowerUrl.endsWith(".doc") || lowerUrl.endsWith(".docx") || lowerUrl.endsWith(".xls") || lowerUrl.endsWith(".txt")) {
-                        category = "Documents"
-                    } else if (lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov")) {
-                        category = "Video"
-                    } else if (lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")) {
-                        category = "Music"
-                    }
-                }
-                val catDir = File(rabbitDir, category)
-                if (!catDir.exists()) catDir.mkdirs()
-                catDir
-            } else {
-                rabbitDir
-            }
-
-            options["dir"] = targetDir.absolutePath
+            val options = repository.getAria2Options(download)
 
             // UNIVERSAL Pre-check for existing files to avoid Code 15 (Permission Denied)
             val fileName = download.title
@@ -368,6 +329,7 @@ class DownloadWorker(
                 !listOf("Torrent File", "Fetching Metadata...", "Magnet Download", "File Download", "Magnet Download: Fetching Metadata...", "Magnet Metadata", "Magnet Download: Fetching Metadata...").contains(fileName)) {
                 
                 // On modern Android, if a file exists that we don't own, Aria2 will hit "Permission Denied".
+                val targetDir = options["dir"]?.let { File(it) } ?: File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit")
                 val checkFile = File(targetDir, fileName)
                 if (checkFile.exists() && checkFile.length() > 0) {
                      // Check if there is an .aria2 control file. If there is, we might be resuming.
@@ -712,7 +674,8 @@ class DownloadWorker(
             }
 
             val progress = calculateProgress(task)
-            val speed = formatSpeed(task.downloadSpeed.toLong())
+            val downloadSpeed = formatSpeed(task.downloadSpeed.toLong())
+            val uploadSpeed = formatSpeed(task.uploadSpeed.toLong())
             val eta = calculateEta(task)
             
             // Calculate sizes based on selected files for torrents
@@ -736,19 +699,43 @@ class DownloadWorker(
                 val isActuallyPaused = download.status == "Paused" && recentlyEdited
                 
                 if (!isActuallyPaused) {
-                    val status = if (progress > 0) "Downloading" else "Starting"
-                    repository.updateStatus(task.gid, status, progress, speed, eta)
+                    val isTorrent = task.bittorrent != null
+                    // A task is a metadata task if it has bittorrent but no files or only a [METADATA] file
+                    val isMetadataTask = isTorrent && (task.files.isNullOrEmpty() || task.files.any { it.path.contains("[METADATA]") })
+                    
+                    val status = when {
+                        isMetadataTask -> "Starting" // Or "Fetching Metadata"
+                        isTorrent && progress >= 100f -> "Seeding"
+                        progress >= 100f -> "Completed"
+                        progress > 0 -> "Downloading"
+                        else -> "Starting"
+                    }
+                    repository.updateStatus(task.gid, status, progress, downloadSpeed, uploadSpeed, eta)
                 } else {
-                    // Just update progress/speed/eta but keep "Paused" status
-                    repository.updateStatus(task.gid, "Paused", progress, speed, eta)
+                    // Just update progress/speeds/eta but keep "Paused" status
+                    repository.updateStatus(task.gid, "Paused", progress, downloadSpeed, uploadSpeed, eta)
                 }
             } else {
-                // Just update progress/speed/eta but not status
-                repository.updateStatus(task.gid, download.status ?: "Waiting", progress, speed, eta)
+                // Just update progress/speeds/eta but not status
+                repository.updateStatus(task.gid, download.status ?: "Waiting", progress, downloadSpeed, uploadSpeed, eta)
             }
             
             repository.updateFileSize(task.gid, formatSize(totalSize))
             repository.updateDownloadedSize(task.gid, formatSize(completedSize))
+            
+            // Sync filePath for better recovery and "Open" functionality
+            if (!task.dir.isNullOrBlank()) {
+                val isTorrent = task.bittorrent != null
+                val fileName = getAria2TaskName(task)
+                val absolutePath = if (isTorrent && !fileName.isNullOrBlank()) {
+                    java.io.File(task.dir, fileName).absolutePath
+                } else {
+                    task.files?.firstOrNull()?.path ?: task.dir
+                }
+                if (!absolutePath.isNullOrBlank()) {
+                    repository.updateFilePath(task.gid, absolutePath)
+                }
+            }
         }
 
         for (task in waitingTasks) {
@@ -856,7 +843,50 @@ class DownloadWorker(
                         val cleanName = getAria2TaskName(task)?.replace("[METADATA]", "")?.trim()
                         if (!cleanName.isNullOrBlank()) repository.updateTitle(newGid, cleanName)
                         
-                        repository.updateStatus(newGid, "Waiting", 0f)
+                        // Preserve high progress (reseed) during pivot if it was a manual action
+                        val recentlyEdited = (System.currentTimeMillis() - (download.lastManualAction)) < 30000L
+                        val initialProgress = if (recentlyEdited && download.progress >= 99f) 100f else 0f
+                        repository.updateStatus(newGid, "Waiting", initialProgress)
+
+                        // --- NEW: Save Torrent Metadata to DB ---
+                        try {
+                            val infoHash = task.infoHash
+                            if (!infoHash.isNullOrBlank()) {
+                                Log.d("DownloadWorker", "Attempting to save metadata for $newGid (Hash: $infoHash)")
+                                val dirPath = task.dir
+                                val searchDirs = mutableListOf<File>()
+                                if (!dirPath.isNullOrBlank()) searchDirs.add(File(dirPath))
+                                
+                                // Fallbacks for metadata search
+                                searchDirs.add(File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit"))
+                                context.getExternalFilesDir(null)?.let { searchDirs.add(it) }
+
+                                var found = false
+                                for (dir in searchDirs) {
+                                    val torrentFile = File(dir, "${infoHash.lowercase()}.torrent")
+                                    val altFile = File(dir, "${infoHash.uppercase()}.torrent")
+                                    val finalFile = if (torrentFile.exists()) torrentFile else if (altFile.exists()) altFile else null
+
+                                    if (finalFile != null) {
+                                        val bytes = finalFile.readBytes()
+                                        if (bytes.isNotEmpty()) {
+                                            val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                                            repository.updateTorrentData(newGid, base64)
+                                            Log.i("DownloadWorker", "Successfully saved torrent metadata to DB: ${finalFile.absolutePath} (${bytes.size} bytes)")
+                                            found = true
+                                            break
+                                        }
+                                    }
+                                }
+                                if (!found) {
+                                    Log.w("DownloadWorker", "Could not find .torrent file for $infoHash in searched dirs: ${searchDirs.joinToString { it.absolutePath }}")
+                                }
+                            } else {
+                                Log.w("DownloadWorker", "Metadata task $newGid has no infoHash - cannot save metadata")
+                            }
+                        } catch (e: Exception) {
+                            Log.e("DownloadWorker", "Metadata save failed", e)
+                        }
                     }
                     continue
                 }
@@ -1105,6 +1135,8 @@ class DownloadWorker(
     }
 
     private fun calculateProgress(task: com.rabbit.downloader.network.model.Aria2Task): Float {
+        if (task.status == "complete") return 100f
+        
         return try {
             // For torrents with file selection, we need to calculate based on SELECTED files only
             if (!task.files.isNullOrEmpty()) {

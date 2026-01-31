@@ -74,8 +74,8 @@ fun SettingsScreen(navController: NavController) {
             item {
                 SettingsCategory("Appearance") {
                     SettingSwitchItem(
-                        title = "Auto Theme (Day/Night)",
-                        description = "Automatically switch between light and dark modes based on system time.",
+                        title = "Auto Theme (System)",
+                        description = "Follow system light/dark mode settings.",
                         checked = uiState.autoTheme,
                         onCheckedChange = { viewModel.updateAutoTheme(it) }
                     )
@@ -253,6 +253,25 @@ fun SettingsScreen(navController: NavController) {
                             onValueChange = { if (it.all { char -> char.isDigit() }) viewModel.updateUploadLimit(it) },
                             label = { Text("Upload Limit (KB/s, 0=Unlimited)") },
                             supportingText = { Text("Global maximum upload speed. Affects seeding efficiency.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                            )
+                        )
+
+                        OutlinedTextField(
+                            value = uiState.seedRatio,
+                            onValueChange = { 
+                                if (it.isEmpty() || it.all { char -> char.isDigit() || char == '.' }) {
+                                    viewModel.updateSeedRatio(it)
+                                }
+                            },
+                            label = { Text("Seed Ratio (e.g. 1.0)") },
+                            supportingText = { Text("Stop seeding automatically after reaching this ratio (0.0 = Seed forever).") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(

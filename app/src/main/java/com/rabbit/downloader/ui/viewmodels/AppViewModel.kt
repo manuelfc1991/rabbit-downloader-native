@@ -133,8 +133,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (nightOwlEnabled) {
             // Night Owl Mode: Enforce Dark Mode at night, but respect manual setting during day
             _useSystemTheme.value = false
-            val start = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
-            val end = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
+            val start = repository.getSetting("night_owl_start", "22:00") ?: "22:00"
+            val end = repository.getSetting("night_owl_end", "06:00") ?: "06:00"
             val isNightTime = isWithinTimeRange(start, end)
             
             if (isNightTime) {

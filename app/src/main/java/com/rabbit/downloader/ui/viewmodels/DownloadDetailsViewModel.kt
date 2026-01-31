@@ -41,8 +41,9 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     private val _hideQualityPreview = MutableStateFlow(false)
     val hideQualityPreview: StateFlow<Boolean> = _hideQualityPreview.asStateFlow()
 
-    // Optimistic UI state for file selections: gid -> Map<index, isSelected>
-    private val pendingSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    // Staged UI state for file selections: gid_fileIndex -> isSelected
+    private val stagedSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val hasStagedChanges = stagedSelections.map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     init {
         val database = AppDatabase.getDatabase(application)
@@ -146,17 +147,19 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 if (response.isSuccessful) {
                 val task = response.body()?.result
                 
-                // Clear pending selections that have been confirmed by the engine
+                // Clear persistent staged selections that have been confirmed/synced by the engine
                 if (task?.files != null) {
-                    val currentPending = pendingSelections.value.toMutableMap()
+                    val currentStaged = stagedSelections.value.toMutableMap()
+                    var changed = false
                     task.files.forEach { file ->
                         val key = "${gid}_${file.index}"
-                        if (currentPending[key] == (file.selected == "true")) {
-                            currentPending.remove(key)
+                        if (currentStaged[key] == (file.selected == "true")) {
+                            currentStaged.remove(key)
+                            changed = true
                         }
                     }
-                    if (currentPending.size != pendingSelections.value.size) {
-                        pendingSelections.value = currentPending
+                    if (changed) {
+                        stagedSelections.value = currentStaged
                     }
                 }
                 
@@ -230,16 +233,16 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         return String.format(java.util.Locale.US, "%.2f %s", value, units[digitGroups])
     }
 
-    // Export a derived files list that accounts for pending selections
+    // Export a derived files list that accounts for staged selections
     val files: StateFlow<List<com.rabbit.downloader.network.model.Aria2File>> = 
-        combine(_aria2Task, pendingSelections) { task, pending ->
+        combine(_aria2Task, stagedSelections) { task, staged ->
             val actualFiles = task?.files ?: emptyList()
-            if (pending.isEmpty()) return@combine actualFiles
+            if (staged.isEmpty()) return@combine actualFiles
             
             actualFiles.map { file ->
-                val pendingState = pending["${task?.gid}_${file.index}"]
-                if (pendingState != null) {
-                    file.copy(selected = if (pendingState) "true" else "false")
+                val stagedState = staged["${task?.gid}_${file.index}"]
+                if (stagedState != null) {
+                    file.copy(selected = if (stagedState) "true" else "false")
                 } else {
                     file
                 }
@@ -278,6 +281,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             
             // If resuming, set to Pending so worker picks it up efficiently with rules
             // If pausing, set to Paused directly
+            // If seeding and user hits pause, it becomes Paused
             val newStatus = if (isPaused) "Pending" else "Paused" 
             
             repository.updateStatus(gid, newStatus, timestamp = System.currentTimeMillis())
@@ -290,30 +294,49 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
+    fun reseed(gid: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            repository.restartCompletedTorrent(gid, "")
+            _download.value = repository.getDownloadByGid(gid)
+            _isLoading.value = false
+        }
+    }
+
     fun toggleFileSelection(gid: String, fileIndex: String, isSelected: Boolean) {
         val currentTask = _aria2Task.value ?: return
-        val currentFiles = currentTask.files ?: return
-
-        // 1. Update Optimistic UI immediately
+        
+        // Update Staged UI locally - NO ENGINE ACTIONS UNTIL APPLY
         val key = "${gid}_${fileIndex}"
-        val newPending = pendingSelections.value.toMutableMap()
-        newPending[key] = isSelected
-        pendingSelections.value = newPending
+        val newStaged = stagedSelections.value.toMutableMap()
+        
+        // If the toggled state matches the current engine state, remove from staged
+        val engineSelected = currentTask.files?.find { it.index == fileIndex }?.selected == "true"
+        if (isSelected == engineSelected) {
+            newStaged.remove(key)
+        } else {
+            newStaged[key] = isSelected
+        }
+        
+        stagedSelections.value = newStaged
+    }
 
-        // 2. Calculate selection string for Aria2
+    fun applyChanges() {
+        val currentTask = _aria2Task.value ?: return
+        val gid = currentTask.gid
+        val currentFiles = currentTask.files ?: return
+        val staged = stagedSelections.value
+
+        if (staged.isEmpty()) return
+
+        // Calculate final selection string for Aria2
         val selectedIndices = currentFiles.map { file ->
-            val pendingValue = if (file.index == fileIndex) isSelected else {
-                // Check if other files have pending changes too
-                pendingSelections.value["${gid}_${file.index}"] ?: (file.selected == "true")
-            }
-            if (pendingValue) file.index else null
+            staged["${gid}_${file.index}"] ?: (file.selected == "true")
+        }.mapIndexed { index, isSelected ->
+            if (isSelected) currentFiles[index].index else null
         }.filterNotNull()
 
         if (selectedIndices.isEmpty()) {
-            // Aria2 needs at least one file. If user tries to unselect all, we revert.
-            val revertedPending = pendingSelections.value.toMutableMap()
-            revertedPending.remove(key)
-            pendingSelections.value = revertedPending
             android.widget.Toast.makeText(getApplication(), "At least one file must be selected", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
@@ -322,46 +345,37 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
         viewModelScope.launch {
             try {
-                // IF COMPLETED: Restart torrent immediately, don't try changeOption (it throws 400)
                 val currentStatus = _download.value?.status
                 if (currentStatus == "Completed") {
-                    Log.d("DetailsVM", "User modified completed torrent. Restarting...")
+                    Log.d("DetailsVM", "Applying changes to completed torrent. Restarting...")
                     repository.restartCompletedTorrent(gid, newSelectionString)
-                    
-                    // Clear pending since we are starting fresh
-                    val freshPending = pendingSelections.value.toMutableMap()
-                    freshPending.remove(key)
-                    pendingSelections.value = freshPending
-                    
-                    // Trigger a refresh/fetch to pick up new status quickly
-                    // Note: This might fail if GID changed, but repo updates GID mapping
-                    return@launch
-                }
-
-                val token = "token:${repository.getRpcToken()}"
-                val request = JsonRpcRequest(
-                    id = UUID.randomUUID().toString(),
-                    method = "aria2.changeOption",
-                    params = listOf(token, gid, mapOf("select-file" to newSelectionString))
-                )
-                val response = Aria2Client.service.changeOption(request)
-                if (response.isSuccessful) {
-                    fetchAria2Details(gid)
                 } else {
-                    // Revert on failure
-                    val failedPending = pendingSelections.value.toMutableMap()
-                    failedPending.remove(key)
-                    pendingSelections.value = failedPending
-                    Log.e("DetailsVM", "Aria2 changeOption failed: ${response.code()}")
+                    val token = "token:${repository.getRpcToken()}"
+                    val request = JsonRpcRequest(
+                        id = UUID.randomUUID().toString(),
+                        method = "aria2.changeOption",
+                        params = listOf(token, gid, mapOf("select-file" to newSelectionString))
+                    )
+                    val response = Aria2Client.service.changeOption(request)
+                    if (response.isSuccessful) {
+                        fetchAria2Details(gid)
+                    } else {
+                        Log.e("DetailsVM", "Aria2 changeOption failed: ${response.code()}")
+                        android.widget.Toast.makeText(getApplication(), "Failed to apply changes", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
+                
+                // Clear staged changes after apply (successful or not, as restart/tellingStatus will refresh)
+                stagedSelections.value = emptyMap()
             } catch (e: Exception) {
-                // Revert on connection error
-                val failedPending = pendingSelections.value.toMutableMap()
-                failedPending.remove(key)
-                pendingSelections.value = failedPending
-                Log.e("DetailsVM", "Error changing selection", e)
+                Log.e("DetailsVM", "Error applying selection", e)
+                android.widget.Toast.makeText(getApplication(), "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    fun discardChanges() {
+        stagedSelections.value = emptyMap()
     }
 
     fun toggleSequential(gid: String, enabled: Boolean) {

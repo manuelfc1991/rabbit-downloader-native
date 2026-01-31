@@ -31,10 +31,11 @@ data class SettingsUiState(
     val wifiOnly: Boolean = false,
     val batteryGuard: Boolean = true,
     val nightOwlEnabled: Boolean = false,
-    val nightOwlStart: String = "00:00",
-    val nightOwlEnd: String = "08:00",
+    val nightOwlStart: String = "22:00",
+    val nightOwlEnd: String = "06:00",
     val autoCategory: Boolean = false,
     val hideQualityPreview: Boolean = false,
+    val seedRatio: String = "1.0",
     val localIp: String = "Detecting...",
     val rpcToken: String = "Loading..."
 )
@@ -79,10 +80,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 wifiOnly = (settings["wifi_only"] ?: "false").toBoolean(),
                 batteryGuard = (settings["battery_guard"] ?: "true").toBoolean(),
                 nightOwlEnabled = (settings["night_owl_enabled"] ?: "false").toBoolean(),
-                nightOwlStart = settings["night_owl_start"] ?: "00:00",
-                nightOwlEnd = settings["night_owl_end"] ?: "08:00",
+                nightOwlStart = settings["night_owl_start"] ?: "22:00",
+                nightOwlEnd = settings["night_owl_end"] ?: "06:00",
                 autoCategory = (settings["auto_category"] ?: "false").toBoolean(),
                 hideQualityPreview = (settings["hide_quality_preview"] ?: "false").toBoolean(),
+                seedRatio = settings["seed_ratio"] ?: "1.0",
                 rpcToken = rpcToken
             )
             
@@ -126,14 +128,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun updateDarkMode(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(darkMode = enabled)
-        saveSetting("dark_mode", enabled.toString())
-        saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        viewModelScope.launch {
+            repository.setSetting("dark_mode", enabled.toString())
+            repository.setSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        }
     }
 
     fun updateAutoTheme(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(autoTheme = enabled)
-        saveSetting("auto_theme", enabled.toString())
-        saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        viewModelScope.launch {
+            repository.setSetting("auto_theme", enabled.toString())
+            repository.setSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+        }
     }
 
     fun updateWifiOnly(enabled: Boolean) {
@@ -150,23 +156,29 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun updateNightOwlEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(nightOwlEnabled = enabled)
-        saveSetting("night_owl_enabled", enabled.toString())
-        saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
-        viewModelScope.launch { repository.enqueueDownloadWork() }
+        viewModelScope.launch {
+            repository.setSetting("night_owl_enabled", enabled.toString())
+            repository.setSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+            repository.enqueueDownloadWork()
+        }
     }
 
     fun updateNightOwlStart(value: String) {
         _uiState.value = _uiState.value.copy(nightOwlStart = value)
-        saveSetting("night_owl_start", value)
-        saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
-        viewModelScope.launch { repository.enqueueDownloadWork() }
+        viewModelScope.launch {
+            repository.setSetting("night_owl_start", value)
+            repository.setSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+            repository.enqueueDownloadWork()
+        }
     }
 
     fun updateNightOwlEnd(value: String) {
         _uiState.value = _uiState.value.copy(nightOwlEnd = value)
-        saveSetting("night_owl_end", value)
-        saveSetting("theme_update_timestamp", System.currentTimeMillis().toString())
-        viewModelScope.launch { repository.enqueueDownloadWork() }
+        viewModelScope.launch {
+            repository.setSetting("night_owl_end", value)
+            repository.setSetting("theme_update_timestamp", System.currentTimeMillis().toString())
+            repository.enqueueDownloadWork()
+        }
     }
 
     fun updateAutoCategory(enabled: Boolean) {
@@ -177,6 +189,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateHideQualityPreview(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(hideQualityPreview = enabled)
         saveSetting("hide_quality_preview", enabled.toString())
+    }
+
+    fun updateSeedRatio(value: String) {
+        _uiState.value = _uiState.value.copy(seedRatio = value)
+        saveSetting("seed_ratio", value)
     }
 
     fun updateRpcToken(value: String) {

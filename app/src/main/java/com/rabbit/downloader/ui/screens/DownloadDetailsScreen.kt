@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -157,13 +159,25 @@ fun DownloadDetailsScreen(
                                 Toast.makeText(context, "Cannot share: file path unknown", Toast.LENGTH_SHORT).show()
                             }
                         }) {
-                            Icon(Icons.Default.Share, contentDescription = "Share", tint = Color.White)
+                            Icon(Icons.Default.Share, contentDescription = "Share")
                         }
+                    }
+                    IconButton(onClick = { 
+                        val dl = download ?: return@IconButton
+                        val shareUrl = if (!aria2Task?.infoHash.isNullOrBlank()) {
+                            "magnet:?xt=urn:btih:${aria2Task?.infoHash}"
+                        } else {
+                            dl.url
+                        }
+                        
+                        shareText(context, shareUrl)
+                    }) {
+                        Icon(Icons.Default.Link, contentDescription = "Share Link")
                     }
                     IconButton(onClick = { 
                         showDeleteConfirmation = true
                     }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.White)
+                        Icon(Icons.Default.Delete, contentDescription = "Delete")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -198,7 +212,7 @@ fun DownloadDetailsScreen(
 
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 88.dp)
+                        contentPadding = PaddingValues(bottom = 160.dp)
                     ) {
                         if (isVideo) {
                              // VIDEO LAYOUT
@@ -292,9 +306,9 @@ fun DownloadDetailsScreen(
                             
                             val isTorrent = aria2Task?.bittorrent != null
                             if (isTorrent) {
-                                item { TorrentStatsSection(aria2Task) }
+                                item { TorrentStatsSection(aria2Task, download) }
                             } else {
-                                item { FileStatsSection(aria2Task, download?.status) }
+                                item { FileStatsSection(aria2Task, download) }
                             }
 
                             // Sequential Toggle (for aria2)
@@ -366,95 +380,161 @@ fun DownloadDetailsScreen(
                 }
             }
             
-            // Bottom Action Button
-            val status = download?.status
-            val isCompleted = status == "Completed"
-            val isError = status == "Error" || status?.startsWith("Error") == true
-            val isRunning = status == "Downloading" || status == "Starting" || status?.startsWith("Waiting") == true
-            val isPaused = status == "Paused"
-            val isPendingYt = status == "Pending" && download?.engine == "yt-dlp"
+            val hasStagedChanges by viewModel.hasStagedChanges.collectAsState()
 
-            val showButton = isCompleted || isError || isRunning || isPaused || isPendingYt
+            // Bottom Action Bar (Apply/Discard OR Main Button)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(24.dp)
+                    .fillMaxWidth()
+            ) {
+                if (hasStagedChanges) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.discardChanges() },
+                            modifier = Modifier.weight(1f).height(56.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            shape = RoundedCornerShape(28.dp)
+                        ) {
+                            Text("Discard", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { viewModel.applyChanges() },
+                            modifier = Modifier.weight(1.5f).height(56.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = Color.Black
+                            ),
+                            shape = RoundedCornerShape(28.dp)
+                        ) {
+                            Text("Apply Changes", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
-            if (showButton) {
-                Button(
-                    onClick = { 
-                        val dl = download ?: return@Button
-                        if (isCompleted) {
-                            var currentPath = dl.filePath
-                            
-                            // Path Rescue
-                            if (currentPath == null) {
-                                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                                val rabbitDir = File(dir, "Rabbit")
-                                val title = dl.title ?: ""
-                                val rescuedFile = rabbitDir.listFiles()?.find { 
-                                    it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
-                                }
-                                if (rescuedFile != null) {
-                                    currentPath = rescuedFile.absolutePath
-                                }
-                            }
-                            
-                            currentPath?.let { path ->
-                                openFile(context, path)
-                            } ?: run {
-                                Toast.makeText(context, "Cannot open: file path unknown", Toast.LENGTH_SHORT).show()
-                            }
-                        } else if (isRunning || isPaused) {
-                            dl.gid?.let { gid ->
-                                viewModel.togglePauseResume(gid)
-                            }
-                        } else {
-                            // Error or Pending Start
-                            dl.gid?.let { gid ->
-                                viewModel.startDownload(gid)
+                val status = download?.status
+                val isCompleted = status == "Completed"
+                val isError = status == "Error" || status?.startsWith("Error") == true
+                val isRunning = status == "Downloading" || status == "Starting" || status == "Seeding" || status?.startsWith("Waiting") == true
+                val isPaused = status == "Paused"
+                val isPendingYt = status == "Pending" && download?.engine == "yt-dlp"
+
+                val showMainButton = isCompleted || isError || isRunning || isPaused || isPendingYt
+
+                if (showMainButton) {
+                    val isTorrent = download?.engine == "aria2" && (aria2Task?.bittorrent != null || !download?.url.isNullOrBlank() && (download?.url?.startsWith("magnet") == true || download?.url?.endsWith(".torrent") == true))
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isCompleted && isTorrent) {
+                            Button(
+                                onClick = { 
+                                    download?.gid?.let { gid ->
+                                        viewModel.reseed(gid)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).height(56.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
+                                shape = RoundedCornerShape(28.dp)
+                            ) {
+                                Icon(Icons.Default.Upload, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Seed", fontWeight = FontWeight.Bold)
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(24.dp)
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-                    ),
-                    shape = RoundedCornerShape(28.dp)
-                ) {
-                    val isMedia = download?.engine == "yt-dlp" || download?.title?.lowercase()?.let { title ->
-                        title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
-                        title.endsWith(".avi") || title.endsWith(".mov") || title.endsWith(".mp3") || 
-                        title.endsWith(".m4a") || title.endsWith(".wav") || title.endsWith(".flac") ||
-                        title.endsWith(".ogg") || title.endsWith(".opus")
-                    } == true
 
-                    val icon = when {
-                        isCompleted -> if (isMedia) Icons.Default.PlayArrow else Icons.Default.OpenInNew
-                        isRunning -> Icons.Default.Pause
-                        else -> Icons.Default.PlayArrow
-                    }
-                    
-                    val text = when {
-                        isCompleted -> if (isMedia) "Watch Now" else "Open Now"
-                        isError -> "Retry Download"
-                        isRunning -> "Pause Download"
-                        isPaused -> "Resume Download"
-                        else -> "Start Download"
-                    }
+                        Button(
+                            onClick = { 
+                                val dl = download ?: return@Button
+                                if (isCompleted) {
+                                    var currentPath = dl.filePath
+                                    
+                                    // Path Rescue
+                                    if (currentPath == null) {
+                                        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                                        val rabbitDir = File(dir, "Rabbit")
+                                        val title = dl.title ?: ""
+                                        val rescuedFile = rabbitDir.listFiles()?.find { 
+                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                        }
+                                        if (rescuedFile != null) {
+                                            currentPath = rescuedFile.absolutePath
+                                        }
+                                    }
+                                    
+                                    currentPath?.let { path ->
+                                        openFile(context, path)
+                                    } ?: run {
+                                        Toast.makeText(context, "Cannot open: file path unknown", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else if (isRunning || isPaused) {
+                                    dl.gid?.let { gid ->
+                                        viewModel.togglePauseResume(gid)
+                                    }
+                                } else {
+                                    // Error or Pending Start
+                                    dl.gid?.let { gid ->
+                                        viewModel.startDownload(gid)
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(if (isCompleted && isTorrent) 1.5f else 1f)
+                                .height(56.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                            ),
+                            shape = RoundedCornerShape(28.dp)
+                        ) {
+                            val isMedia = download?.engine == "yt-dlp" || download?.title?.lowercase()?.let { title ->
+                                title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
+                                title.endsWith(".avi") || title.endsWith(".mov") || title.endsWith(".mp3") || 
+                                title.endsWith(".m4a") || title.endsWith(".wav") || title.endsWith(".flac") ||
+                                title.endsWith(".ogg") || title.endsWith(".opus")
+                            } == true
 
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null, 
-                        tint = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = text, 
-                        color = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black, 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 16.sp
-                    )
+                            val icon = when {
+                                isCompleted -> if (isMedia) Icons.Default.PlayArrow else Icons.Default.OpenInNew
+                                isRunning -> Icons.Default.Pause
+                                else -> Icons.Default.PlayArrow
+                            }
+                            
+                            val text = when {
+                                isCompleted -> if (isMedia) "Watch Now" else "Open Now"
+                                isError -> "Retry Download"
+                                isRunning -> "Pause Download"
+                                isPaused -> "Resume Download"
+                                else -> "Start Download"
+                            }
+
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null, 
+                                tint = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = text, 
+                                color = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black, 
+                                fontWeight = FontWeight.Bold, 
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -556,15 +636,21 @@ fun TorrentHeader(title: String, hash: String?) {
 }
 
 @Composable
-@Suppress("unused")
-fun TorrentStatsSection(task: Aria2Task?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        InfoItem("Peers", task?.connections ?: "0")
-        InfoItem("Seeds", task?.numSeeders ?: "0")
-        InfoItem("Size", formatSize(task?.totalLength?.toLongOrNull() ?: 0L))
+fun TorrentStatsSection(task: Aria2Task?, download: Download?) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            InfoItem("Peers", task?.connections ?: "0")
+            InfoItem("Seeds", task?.numSeeders ?: "0")
+            InfoItem("Size", formatSize(task?.totalLength?.toLongOrNull() ?: 0L))
+            
+            val eta = download?.eta ?: "--"
+            if (download?.status != "Completed" && eta != "--") {
+                InfoItem("ETA", eta)
+            }
+        }
     }
     Spacer(modifier = Modifier.height(24.dp))
 }
@@ -617,14 +703,21 @@ fun InfoItem(label: String, value: String) {
 }
 
 @Composable
-fun FileStatsSection(task: Aria2Task?, status: String?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        val size = formatSize(task?.totalLength?.toLongOrNull() ?: 0L)
-        InfoItem("Total Size", size)
-        InfoItem("Status", status ?: "Unknown")
+fun FileStatsSection(task: Aria2Task?, download: Download?) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            val size = formatSize(task?.totalLength?.toLongOrNull() ?: 0L)
+            InfoItem("Size", size)
+            InfoItem("Status", download?.status ?: "Unknown")
+            
+            val eta = download?.eta ?: "--"
+            if (download?.status != "Completed" && eta != "--") {
+                InfoItem("ETA", eta)
+            }
+        }
     }
     Spacer(modifier = Modifier.height(24.dp))
 }
@@ -638,7 +731,7 @@ fun SelectableTorrentFileItem(
 ) {
     val name = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }
     val progress = try {
-        if (parentStatus == "Completed") {
+        if (parentStatus == "Completed" || parentStatus == "Seeding") {
             1.0
         } else {
             val total = ariaFile.length.toDoubleOrNull() ?: 0.0
@@ -744,6 +837,18 @@ private fun formatSize(bytes: Long): String {
     val units = arrayOf("B", "KB", "MB", "GB", "TB")
     val digitGroups = (kotlin.math.log10(bytes.toDouble()) / kotlin.math.log10(1024.0)).toInt()
     return String.format("%.2f %s", bytes / (1024.0.pow(digitGroups.toDouble())), units[digitGroups])
+}
+
+private fun shareText(context: Context, text: String) {
+    try {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            this.type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Link via"))
+    } catch (e: Exception) {
+        Toast.makeText(context, "Error sharing link: ${e.message}", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun shareFile(context: Context, path: String) {
@@ -880,6 +985,7 @@ fun MainProgressBar(download: Download?) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         val statusColor = when (download.status) {
             "Completed" -> MaterialTheme.colorScheme.primary
+            "Seeding" -> Color(0xFF4CAF50) // Green for Seeding
             "Starting" -> MaterialTheme.colorScheme.primary
             "Downloading" -> Color(0xFF1E88E5)
             "Error" -> Color(0xFFE53935)
@@ -901,6 +1007,33 @@ fun MainProgressBar(download: Download?) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (download.status != "Completed" && download.status != "Paused") {
+                val dlSpeed = download.downloadSpeed ?: "0.00 B/s"
+                val upSpeed = download.uploadSpeed ?: "0.00 B/s"
+                
+                if (download.status == "Seeding") {
+                    Text(
+                        text = " • ↑ $upSpeed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (dlSpeed != "0.00 B/s" && dlSpeed != "0.00 KB/s" && dlSpeed != "0.00 MB/s") {
+                    Text(
+                        text = " • ↓ $dlSpeed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF1E88E5)
+                    )
+                    // Show upload too if it's significant
+                    if (upSpeed != "0.00 B/s" && upSpeed != "0.00 KB/s" && upSpeed != "0.00 MB/s") {
+                        Text(
+                            text = " ↑ $upSpeed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF4CAF50)
+                        )
+                    }
+                }
+            }
         }
         Spacer(modifier = Modifier.height(8.dp))
         

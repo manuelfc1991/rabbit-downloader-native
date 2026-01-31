@@ -35,7 +35,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         repository = DownloadRepository(database.appDao(), application)
         
         activeDownloads = repository.getDownloadsByStatus(listOf(
-            "Pending", "Starting", "Downloading", "Waiting", "Paused", "Error",
+            "Pending", "Starting", "Downloading", "Seeding", "Waiting", "Paused", "Error",
             "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Schedule)"
         ))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
