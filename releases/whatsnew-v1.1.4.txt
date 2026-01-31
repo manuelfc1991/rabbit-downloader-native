@@ -1,12 +1,7 @@
 <en-IN>
-- Fixed torrent seeding redownload issue with integrity checks.
-- Improved progress display accuracy (no more 98/99% stuck files).
-- Optimized dashboard layout for better readability.
-- Added "Share Link" and "Seed" buttons for torrents.
-- Enhanced file progress calculation during seeding.
-- Fixed Remote Access connection and IP detection.
-- Added Pause/Resume controls in Download Details.
-- Improved engine stability and background sync.
-- Better error reporting and diagnostics.
-- UI polish and performance optimizations.
+- Fixed torrent seeding redownload issue.
+- Improved progress accuracy for torrents.
+- Added "Share Link" and "Seed" buttons.
+- Optimized dashboard layout.
+- Enhanced Remote Access stability.
 </en-IN>
