@@ -412,7 +412,7 @@ fun DownloadDetailsScreen(
                             modifier = Modifier.weight(1.5f).height(56.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.Black
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             shape = RoundedCornerShape(28.dp)
                         ) {
@@ -496,7 +496,8 @@ fun DownloadDetailsScreen(
                                 .weight(if (isCompleted && isTorrent) 1.5f else 1f)
                                 .height(56.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             shape = RoundedCornerShape(28.dp)
                         ) {
@@ -524,12 +525,12 @@ fun DownloadDetailsScreen(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null, 
-                                tint = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black
+                                tint = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = text, 
-                                color = if (isPaused) MaterialTheme.colorScheme.onTertiary else Color.Black, 
+                                color = MaterialTheme.colorScheme.onPrimary, 
                                 fontWeight = FontWeight.Bold, 
                                 fontSize = 16.sp
                             )
@@ -1022,14 +1023,14 @@ fun MainProgressBar(download: Download?) {
                     Text(
                         text = " • ↓ $dlSpeed",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF1E88E5)
+                        color = MaterialTheme.colorScheme.primary
                     )
                     // Show upload too if it's significant
                     if (upSpeed != "0.00 B/s" && upSpeed != "0.00 KB/s" && upSpeed != "0.00 MB/s") {
                         Text(
                             text = " ↑ $upSpeed",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF4CAF50)
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }

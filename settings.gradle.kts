@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TorrentApp"
+rootProject.name = "RabbitDownloader"
 include(":app")

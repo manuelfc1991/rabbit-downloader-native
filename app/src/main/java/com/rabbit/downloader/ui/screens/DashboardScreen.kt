@@ -395,8 +395,8 @@ fun DashboardScreen(navController: NavController) {
         bottomBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp),
-                tonalElevation = 2.dp
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), // Slightly transparent surface
+                tonalElevation = 0.dp
             ) {
                 Box(
                     modifier = Modifier
@@ -413,7 +413,7 @@ fun DashboardScreen(navController: NavController) {
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -473,7 +473,7 @@ fun DownloadListContent(
         val emptyMessage = remember(pageIndex) {
             if (pageIndex == 0) activeMessages.random() else finishedMessages.random()
         }
-        val emptyMessageColor = if (pageIndex == 0) Color(0xFF1E88E5) else MaterialTheme.colorScheme.primary
+        val emptyMessageColor = MaterialTheme.colorScheme.primary
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -606,7 +606,7 @@ fun DownloadItemCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
             Text(
@@ -655,14 +655,14 @@ fun DownloadItemCard(
                         Text(
                             text = " • ↓ $dlSpeed",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF1E88E5)
+                            color = MaterialTheme.colorScheme.primary
                         )
                         // Show upload too if it's significant
                         if (upSpeed != "0.00 B/s" && upSpeed != "0.00 KB/s" && upSpeed != "0.00 MB/s") {
                             Text(
                                 text = " ↑ $upSpeed",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF4CAF50)
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -731,6 +731,8 @@ fun DownloadItemCard(
 
                 // Actions
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    /*
+                    // Hidden as per request
                     IconButton(
                         onClick = { onActionClick("Delete") },
                         modifier = Modifier.size(32.dp)
@@ -738,12 +740,13 @@ fun DownloadItemCard(
                         Icon(
                             Icons.Default.Delete, 
                             contentDescription = "Delete", 
-                            tint = Color.Red,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     
                     Spacer(modifier = Modifier.width(16.dp))
+                    */
 
                     if (download.status == "Completed") {
                         IconButton(
@@ -772,16 +775,22 @@ fun DownloadItemCard(
                             )
                         }
                     } else {
-                        val isPaused = download.status == "Paused" || download.status == "Stopped"
-                        IconButton(
-                            onClick = { if (isPaused) onActionClick("Resume") else onActionClick("Pause") },
-                            modifier = Modifier.size(32.dp)
+                        val isPaused = download.status == "Paused" || download.status == "Stopped" || download.status == "Error"
+                        
+                        // Improved Start/Pause Button Design
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable { if (isPaused) onActionClick("Resume") else onActionClick("Pause") },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                                 contentDescription = if (isPaused) "Resume" else "Pause",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

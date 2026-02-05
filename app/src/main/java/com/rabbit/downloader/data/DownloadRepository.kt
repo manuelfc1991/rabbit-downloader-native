@@ -246,15 +246,52 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     private suspend fun removeAria2Download(gid: String) {
         try {
             val token = "token:${getRpcToken()}"
+            
+            // 0. INSPECT BEFORE DELETION (Crucial for Magnet/Metadata cleaning)
+            // We need to know if this GID has spawned children (followedBy) OR if it is a child of another task.
+            var children: List<String>? = null
+            
+            try {
+                val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
+                val statusResp = Aria2Client.service.tellStatus(statusReq)
+                val task = statusResp.body()?.result
+                
+                if (task != null) {
+                    children = task.followedBy
+                }
+            } catch (e: Exception) {
+                // Task might be gone or error, proceed to try removal anyway
+            }
+
             // 1. Try to remove from active/waiting/paused list
-            val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, gid))
-            Aria2Client.service.executeStringResult(removeReq)
+            try {
+                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, gid))
+                Aria2Client.service.executeStringResult(removeReq)
+            } catch (_: Exception) {}
             
             // 2. Also try to remove from stopped/completed list (ignore errors if it wasn't there)
-            val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, gid))
-            Aria2Client.service.executeStringResult(removeResultReq)
+            try {
+                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, gid))
+                Aria2Client.service.executeStringResult(removeResultReq)
+            } catch (_: Exception) {}
             
-            // 3. CLEANUP PARENT/METADATA TASK
+            // 3. REMOVE CHILDREN (If we just deleted a metadata/magnet task)
+            children?.forEach { childGid ->
+                android.util.Log.i("DownloadRepository", "Replacing deleted parent $gid: Removing child task $childGid")
+                // Recursively remove? Or just call remove on child. 
+                // Using removeAria2Download recursively is safe as long as no cycles.
+                // But simple removal is safer to avoid infinite loops if cycle exists.
+                try {
+                    val removeChildReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, childGid))
+                    Aria2Client.service.executeStringResult(removeChildReq)
+                    val removeChildResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, childGid))
+                    Aria2Client.service.executeStringResult(removeChildResultReq)
+                } catch (e: Exception) {
+                     android.util.Log.e("DownloadRepository", "Failed to remove child $childGid", e)
+                }
+            }
+
+            // 4. CLEANUP PARENT/METADATA TASK
             // If this download was spawned by a metadata task (magnet link), that metadata task might still be "Stopped" in history.
             // We search for any task that says it is "followedBy" THIS gid, and remove it.
             cleanupParentMetadata(gid, token)
@@ -476,7 +513,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         try {
             // Fetch recent stopped tasks (Metadata usually finishes and stays in stopped)
             // Fetching 50 should be enough for recent history.
-            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 50))
+            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 300))
             val response = Aria2Client.service.tellStopped(stoppedReq)
             
             if (response.isSuccessful) {

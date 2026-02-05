@@ -304,8 +304,8 @@ fun SettingsScreen(navController: NavController) {
                             onClick = { viewModel.showNukeDialog() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFD32F2F),
-                                contentColor = Color.White
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
                             ),
                             shape = RoundedCornerShape(8.dp)
                         ) {

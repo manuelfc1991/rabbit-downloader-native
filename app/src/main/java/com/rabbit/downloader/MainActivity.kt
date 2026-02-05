@@ -16,7 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.rabbit.downloader.ui.navigation.NavGraph
-import com.rabbit.downloader.ui.theme.TorrentAppTheme
+import com.rabbit.downloader.ui.theme.RabbitDownloaderTheme
 import com.rabbit.downloader.ui.viewmodels.AppViewModel
 import com.rabbit.downloader.ui.navigation.Screen
 
@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
             val isDarkMode by appViewModel.isDarkMode.collectAsState()
             val useSystemTheme by appViewModel.useSystemTheme.collectAsState()
             
-            TorrentAppTheme(
+            RabbitDownloaderTheme(
                 darkTheme = if (useSystemTheme) androidx.compose.foundation.isSystemInDarkTheme() else isDarkMode
             ) {
                 val navController = rememberNavController()

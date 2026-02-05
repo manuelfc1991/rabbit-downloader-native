@@ -16,13 +16,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryDark,
-    secondary = SecondaryDark,
-    tertiary = TertiaryDark,
-    background = BackgroundDark,
-    surface = SurfaceDark,
-    onBackground = androidx.compose.ui.graphics.Color.White,
-    onSurface = androidx.compose.ui.graphics.Color.White
+    primary = RabbitGazePrimary,
+    secondary = RabbitGazeSecondary,
+    tertiary = RabbitGazePrimary,
+    background = RabbitGazeBackground,
+    surface = RabbitGazeSurface,
+    onPrimary = RabbitGazeOnPrimary,
+    onSecondary = RabbitGazeOnPrimary,
+    onBackground = RabbitGazeOnBackground,
+    onSurface = RabbitGazeOnSurface,
+    surfaceVariant = RabbitGazeSurface, // Ensure value containers are also dark
+    onSurfaceVariant = RabbitGazeOnSurface
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -38,10 +42,10 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
-fun TorrentAppTheme(
+fun RabbitDownloaderTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Disable dynamic color for consistent branding
-    dynamicColor: Boolean = false,
+    // Enable dynamic color for adaptive theming
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {

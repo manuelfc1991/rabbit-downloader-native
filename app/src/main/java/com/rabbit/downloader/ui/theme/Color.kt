@@ -31,3 +31,12 @@ val SurfaceDark = RabbitSurface
 val PrimaryLight = Cyan40
 val SecondaryLight = Secondary40
 val TertiaryLight = Tertiary40
+
+// Rabbit Gaze Palette (User Requested Design)
+val RabbitGazeBackground = Color(0xFF000000) // Pitch black
+val RabbitGazeSurface = Color(0xFF141414) // Very dark grey for cards
+val RabbitGazePrimary = Color(0xFFD0BCFF) // Pastel Purple
+val RabbitGazeOnPrimary = Color(0xFF381E72) // Dark purple text on primary
+val RabbitGazeSecondary = Color(0xFFCCC2DC) // Muted purple
+val RabbitGazeOnSurface = Color(0xFFE6E1E5) // Light grey text
+val RabbitGazeOnBackground = Color(0xFFE6E1E5)
