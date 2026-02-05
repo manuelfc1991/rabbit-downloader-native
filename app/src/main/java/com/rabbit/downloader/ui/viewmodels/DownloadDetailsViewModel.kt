@@ -60,6 +60,10 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     fun loadDownload(id: Int) {
         viewModelScope.launch {
             _isLoading.value = true
+            
+            // Proactively ensure the engine is running whenever we view details
+            repository.enqueueDownloadWork()
+            
             val d = repository.getDownloadById(id)
             _download.value = d
             
@@ -218,16 +222,21 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             } else {
                 Log.e("DetailsVM", "Failed to fetch aria2 status: ${response.code()} for GID: $gid")
                 if (response.code() == 400) {
-                     _errorMessage.value = "Session lost. Please retry."
-                     repository.updateStatus(gid, "Error")
+                     // 400 often means GID is unknown to the current engine session (e.g. after update)
+                     _errorMessage.value = "Syncing with engine... This may take a moment."
+                     
+                     // Trigger worker to perform recovery (re-add download if missing)
+                     repository.enqueueDownloadWork()
                 } else {
-                    _errorMessage.value = "Failed to fetch torrent details"
+                    _errorMessage.value = "Engine error (${response.code()}). Please try again."
                 }
                 response.errorBody()?.close()
             }
         } catch (e: Exception) {
             Log.e("DetailsVM", "Error fetching aria2 status", e)
-            _errorMessage.value = "Connect error: ensure engine is running"
+            _errorMessage.value = "Connecting to download engine..."
+            // Auto-trigger engine start if we hit a connection error
+            repository.enqueueDownloadWork()
         }
     }
 
