@@ -445,8 +445,8 @@ fun DownloadDetailsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
-                        shape = RoundedCornerShape(32.dp),
+                            .padding(start = 24.dp, end = 24.dp, bottom = 32.dp, top = 16.dp),
+                        shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                         tonalElevation = 8.dp,
                         shadowElevation = 12.dp,
@@ -464,8 +464,8 @@ fun DownloadDetailsScreen(
                                 onClick = { viewModel.discardChanges() },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(56.dp),
-                                shape = RoundedCornerShape(24.dp),
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -473,7 +473,7 @@ fun DownloadDetailsScreen(
                             ) {
                                 Icon(Icons.Default.Close, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Discard", fontWeight = FontWeight.Bold)
+                                Text("Discard", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
 
                             // Apply Button - High Prominence
@@ -481,8 +481,8 @@ fun DownloadDetailsScreen(
                                 onClick = { viewModel.applyChanges() },
                                 modifier = Modifier
                                     .weight(1.5f)
-                                    .height(56.dp),
-                                shape = RoundedCornerShape(24.dp),
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
@@ -491,11 +491,12 @@ fun DownloadDetailsScreen(
                             ) {
                                 Icon(Icons.Default.Check, null, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Apply Changes", fontWeight = FontWeight.Bold)
+                                Text("Apply Changes", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
                     }
-                } else {
+                }
+ else {
                     // Normal Padding for the main buttons when no changes staged
                     Spacer(modifier = Modifier.height(24.dp))
                 }
@@ -513,7 +514,9 @@ fun DownloadDetailsScreen(
                     val isTorrent = download?.engine == "aria2" && (aria2Task?.bittorrent != null || !download?.url.isNullOrBlank() && (download?.url?.startsWith("magnet") == true || download?.url?.endsWith(".torrent") == true))
                     
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (isCompleted && isTorrent) {
@@ -523,16 +526,19 @@ fun DownloadDetailsScreen(
                                         viewModel.reseed(gid)
                                     }
                                 },
-                                modifier = Modifier.weight(1f).height(56.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 ),
-                                shape = RoundedCornerShape(28.dp)
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                             ) {
-                                Icon(Icons.Default.Upload, contentDescription = null)
+                                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Seed", fontWeight = FontWeight.Bold)
+                                Text("Seed", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
 
@@ -545,7 +551,7 @@ fun DownloadDetailsScreen(
                                     // Path Rescue
                                     if (currentPath == null) {
                                         val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                        val rabbitDir = File(dir, "Rabbit")
+                                        val rabbitDir = java.io.File(dir, "Rabbit")
                                         val title = dl.title ?: ""
                                         val rescuedFile = rabbitDir.listFiles()?.find { 
                                             it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
@@ -572,13 +578,14 @@ fun DownloadDetailsScreen(
                                 }
                             },
                             modifier = Modifier
-                                .weight(if (isCompleted && isTorrent) 1.5f else 1f)
-                                .height(56.dp),
+                                .weight(if (isCompleted && isTorrent) 1.4f else 1f)
+                                .height(48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            shape = RoundedCornerShape(28.dp)
+                            shape = RoundedCornerShape(24.dp),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                         ) {
                             val isMedia = download?.engine == "yt-dlp" || download?.title?.lowercase()?.let { title ->
                                 title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
@@ -604,14 +611,15 @@ fun DownloadDetailsScreen(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null, 
-                                tint = MaterialTheme.colorScheme.onPrimary
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = text, 
                                 color = MaterialTheme.colorScheme.onPrimary, 
                                 fontWeight = FontWeight.Bold, 
-                                fontSize = 16.sp
+                                fontSize = 14.sp
                             )
                         }
                     }

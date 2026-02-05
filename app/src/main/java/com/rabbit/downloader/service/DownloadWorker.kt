@@ -13,6 +13,11 @@ import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.util.PolicyValidator
+import com.rabbit.downloader.util.DownloadPolicyManager
+import com.rabbit.downloader.util.NetworkProvider
+import com.rabbit.downloader.util.BatteryProvider
+import com.rabbit.downloader.util.TimeProvider
+import com.rabbit.downloader.util.SettingsProvider
 import com.rabbit.downloader.data.Download
 import kotlinx.coroutines.*
 import java.io.File
@@ -34,7 +39,7 @@ class DownloadWorker(
 ) : CoroutineWorker(context, workerParams) {
 
     private val aria2Manager = Aria2ProcessManager(context)
-    private val repository: DownloadRepository
+    private val repository: DownloadRepository = DownloadRepository(AppDatabase.getDatabase(context).appDao(), context)
     private val notificationHelper = NotificationHelper(context)
     private val youtubeDLManager = YoutubeDLManager(context)
     
@@ -45,9 +50,28 @@ class DownloadWorker(
     private var lastNotificationIp: String? = null 
     private var lastNotificationProgressId: String? = null
 
-    init {
-        val db = AppDatabase.getDatabase(context)
-        repository = DownloadRepository(db.appDao(), context)
+    private val policyManager: DownloadPolicyManager by lazy {
+        DownloadPolicyManager(
+            networkProvider = object : NetworkProvider {
+                override fun isWifiConnected(): Boolean = this@DownloadWorker.isWifiConnected()
+            },
+            batteryProvider = object : BatteryProvider {
+                override fun isBatteryLow(): Boolean = this@DownloadWorker.isBatteryLow()
+            },
+            timeProvider = object : TimeProvider {
+                override fun getCurrentTime(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            },
+            settingsProvider = object : SettingsProvider {
+                override fun isWifiOnlyEnabled(): Boolean = runBlocking { repository.getSetting("wifi_only", "false")?.toBoolean() ?: false }
+                override fun isBatteryGuardEnabled(): Boolean = runBlocking { repository.getSetting("battery_guard", "true")?.toBoolean() ?: true }
+                override fun isNightOwlEnabled(): Boolean = runBlocking { repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false }
+                override fun getNightOwlRange(): Pair<String, String> = runBlocking {
+                    val start = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
+                    val end = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
+                    Pair(start, end)
+                }
+            }
+        )
     }
 
     override suspend fun doWork(): Result = coroutineScope {
@@ -85,7 +109,10 @@ class DownloadWorker(
                     delay(200) // Stability delay
                     firstIteration = false
                 }
-                val rulesSatisfied = checkBackgroundRules()
+                
+                // Use the Policy Manager for clean rule checking
+                val rulesSatisfied = policyManager.canDownload()
+                
                 Log.d("DownloadWorker", "Loop iteration: rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")
                 
                 if (rulesSatisfied) {
@@ -146,19 +173,7 @@ class DownloadWorker(
     }
 
     private suspend fun checkBackgroundRules(): Boolean {
-        val wifiOnly = repository.getSetting("wifi_only", "false")?.toBoolean() ?: false
-        if (wifiOnly && !isWifiConnected()) return false
-
-        val batteryGuard = repository.getSetting("battery_guard", "true")?.toBoolean() ?: true
-        if (batteryGuard && isBatteryLow()) return false
-
-        val nightOwl = repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false
-        if (nightOwl) {
-            val start = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
-            val end = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
-            if (!isWithinTimeRange(start, end)) return false
-        }
-        return true
+        return policyManager.canDownload()
     }
 
     private fun isWifiConnected(): Boolean {
@@ -175,22 +190,6 @@ class DownloadWorker(
         val scale: Int = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val batteryPct = level * 100 / scale.toFloat()
         return batteryPct < 15
-    }
-
-    private fun isWithinTimeRange(start: String, end: String): Boolean {
-        try {
-            val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val now = sdf.format(Date())
-            val currentTime = sdf.parse(now)
-            val startTime = sdf.parse(start)
-            val endTime = sdf.parse(end)
-            if (currentTime == null || startTime == null || endTime == null) return true
-            return if (startTime.before(endTime)) {
-                !currentTime.before(startTime) && !currentTime.after(endTime)
-            } else {
-                !currentTime.before(startTime) || !currentTime.after(endTime)
-            }
-        } catch (_: Exception) { return true }
     }
 
     private suspend fun syncActiveYoutubeDLJobs() {
