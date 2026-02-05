@@ -451,6 +451,13 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
+    fun updateScheduledStartTime(gid: String, startTime: Long?) {
+        viewModelScope.launch {
+            repository.updateScheduledStartTime(gid, startTime)
+            _download.value = repository.getDownloadByGid(gid)
+        }
+    }
+
     fun deleteDownload(gid: String, deleteFile: Boolean = false) {
         viewModelScope.launch {
             repository.deleteDownload(gid, deleteFile)

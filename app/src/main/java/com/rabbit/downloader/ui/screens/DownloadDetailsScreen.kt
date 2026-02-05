@@ -52,6 +52,10 @@ import android.content.Intent
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import android.content.ClipData
+import android.app.TimePickerDialog
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,6 +264,12 @@ fun DownloadDetailsScreen(
                             item {
                                 VideoInfoSection(download?.title ?: "Video Download", download?.url ?: "", download?.duration ?: metadata?.duration?.let { formatDuration(it) } ?: "--:--", download?.resolution ?: "Unknown", download?.fileSize ?: "---")
                             }
+
+                            item {
+                                ScheduleSection(download = download, onScheduleChange = { time ->
+                                    download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
+                                })
+                            }
                             
                             if (metadata?.formats?.isNotEmpty() == true) {
                                 val filteredFormats = metadata?.formats
@@ -344,6 +354,12 @@ fun DownloadDetailsScreen(
                                 item { TorrentStatsSection(aria2Task, download) }
                             } else {
                                 item { FileStatsSection(aria2Task, download) }
+                            }
+
+                            item {
+                                ScheduleSection(download = download, onScheduleChange = { time ->
+                                    download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
+                                })
                             }
 
                             // Sequential Toggle (for aria2)
@@ -1077,6 +1093,7 @@ fun MainProgressBar(download: Download?) {
             "Starting" -> MaterialTheme.colorScheme.primary
             "Downloading" -> Color(0xFF1E88E5)
             "Error" -> Color(0xFFE53935)
+            "Waiting (Scheduled)" -> Color(0xFFFB8C00) // Orange
             else -> Color.Gray
         }
 
@@ -1301,5 +1318,87 @@ private fun formatSpeedBytes(bytes: Long): String {
     val kb = bytes / 1024.0
     return if (kb < 1024) String.format(Locale.US, "%.0f KB/s", kb)
     else String.format(Locale.US, "%.1f MB/s", kb / 1024.0)
+}
+
+@Composable
+fun ScheduleSection(
+    download: Download?,
+    onScheduleChange: (Long?) -> Unit
+) {
+    if (download == null || download.status == "Completed") return
+    val context = LocalContext.current
+
+    val scheduledTimeFormatted = remember(download.scheduledStartTime) {
+        val time = download.scheduledStartTime
+        if (time != null && time > 0) {
+            SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()).format(Date(time))
+        } else {
+            "Not Scheduled"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Scheduled Start",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    scheduledTimeFormatted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            
+            Row {
+                if (download.scheduledStartTime != null) {
+                    IconButton(onClick = { onScheduleChange(null) }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear Schedule", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+                
+                Button(
+                    onClick = {
+                        val calendar = Calendar.getInstance()
+                        val picker = TimePickerDialog(
+                            context,
+                            { _, hour, minute ->
+                                val target = Calendar.getInstance()
+                                target.set(Calendar.HOUR_OF_DAY, hour)
+                                target.set(Calendar.MINUTE, minute)
+                                target.set(Calendar.SECOND, 0)
+                                target.set(Calendar.MILLISECOND, 0)
+                                
+                                // If time is in the past, assume they mean tomorrow
+                                if (target.before(Calendar.getInstance())) {
+                                    target.add(Calendar.DATE, 1)
+                                }
+                                onScheduleChange(target.timeInMillis)
+                            },
+                            calendar.get(Calendar.HOUR_OF_DAY),
+                            calendar.get(Calendar.MINUTE),
+                            true
+                        )
+                        picker.show()
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (download.scheduledStartTime == null) "Schedule" else "Edit")
+                }
+            }
+        }
+    }
 }
 

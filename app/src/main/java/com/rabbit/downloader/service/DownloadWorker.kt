@@ -138,7 +138,7 @@ class DownloadWorker(
 
                 val activeStatuses = listOf(
                     "Downloading", "Starting", "Waiting", "Pending", 
-                    "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Schedule)"
+                    "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
                 )
                 val activeCount = repository.getDownloadsByStatusSync(activeStatuses).size
                 val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
@@ -229,7 +229,7 @@ class DownloadWorker(
         val reason = when {
             !wifiOk -> "Waiting for Wi-Fi"
             !batteryOk -> "Waiting (Low Battery)"
-            nightOwl -> "Waiting (Schedule)"
+            nightOwl -> "Waiting (Scheduled)"
             else -> "Waiting"
         }
 
@@ -260,7 +260,15 @@ class DownloadWorker(
         }
 
         active.forEach { download ->
-            // Final safety check for Play Store compliance
+            // 1. Individual Schedule Check
+            if (!policyManager.canDownload(download.scheduledStartTime)) {
+                if (download.status != "Waiting (Scheduled)") {
+                    repository.updateStatus(download.gid ?: download.url, "Waiting (Scheduled)")
+                }
+                return@forEach
+            }
+
+            // 2. Final safety check for Play Store compliance
             if (PolicyValidator.isRestricted(download.url)) {
                 Log.w("DownloadWorker", "Blocking restricted download in worker: ${download.url}")
                 repository.updateStatus(download.gid ?: "", "Error")

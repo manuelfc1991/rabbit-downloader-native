@@ -33,18 +33,23 @@ class DownloadPolicyManager(
     private val settingsProvider: SettingsProvider
 ) {
 
-    fun canDownload(): Boolean {
-        // 1. Wi-Fi Check
+    fun canDownload(scheduledTime: Long? = null): Boolean {
+        // 1. Individual Schedule Check
+        if (scheduledTime != null && scheduledTime > System.currentTimeMillis()) {
+            return false
+        }
+
+        // 2. Wi-Fi Check
         if (settingsProvider.isWifiOnlyEnabled() && !networkProvider.isWifiConnected()) {
             return false
         }
 
-        // 2. Battery Check
+        // 3. Battery Check
         if (settingsProvider.isBatteryGuardEnabled() && batteryProvider.isBatteryLow()) {
             return false
         }
 
-        // 3. Night Owl schedule Check
+        // 4. Night Owl schedule Check
         if (settingsProvider.isNightOwlEnabled()) {
             val (start, end) = settingsProvider.getNightOwlRange()
             if (!isWithinTimeRange(start, end, timeProvider.getCurrentTime())) {

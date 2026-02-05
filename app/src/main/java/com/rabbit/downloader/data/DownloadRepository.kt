@@ -328,6 +328,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateTorrentData(gid, base64Data)
     }
 
+    suspend fun updateScheduledStartTime(gid: String, startTime: Long?) {
+        appDao.updateScheduledStartTime(gid, startTime)
+    }
+
     suspend fun getAria2Options(download: Download): MutableMap<String, String> {
         val options = mutableMapOf<String, String>()
         if (download.isSequential) options["sequential-download"] = "true"

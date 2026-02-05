@@ -36,6 +36,7 @@ data class Download(
     val maxDownloadSpeed: Long = 0, // 0 = unlimited
     val maxUploadSpeed: Long = 0, // 0 = unlimited
     val retryCount: Int = 0,
-    val lastManualAction: Long = 0, // NEW: Timestamp to track local UI actions
+    val lastManualAction: Long = 0, 
+    val scheduledStartTime: Long? = null, // NEW: Support for individual scheduled starts
     val timestamp: Long = System.currentTimeMillis()
 )

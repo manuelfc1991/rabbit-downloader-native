@@ -82,6 +82,9 @@ interface AppDao {
     @Query("UPDATE downloads SET torrentData = :base64Data WHERE gid = :gid")
     suspend fun updateTorrentData(gid: String, base64Data: String)
 
+    @Query("UPDATE downloads SET scheduledStartTime = :startTime WHERE gid = :gid")
+    suspend fun updateScheduledStartTime(gid: String, startTime: Long?)
+
     @Query("UPDATE downloads SET retryCount = retryCount + 1 WHERE gid = :gid")
     suspend fun incrementRetryCount(gid: String)
 
