@@ -33,6 +33,8 @@ data class Download(
     val fileSize: String? = null,
     val downloadedSize: String? = null,
     val isSequential: Boolean = false,
+    val maxDownloadSpeed: Long = 0, // 0 = unlimited
+    val maxUploadSpeed: Long = 0, // 0 = unlimited
     val retryCount: Int = 0,
     val lastManualAction: Long = 0, // NEW: Timestamp to track local UI actions
     val timestamp: Long = System.currentTimeMillis()

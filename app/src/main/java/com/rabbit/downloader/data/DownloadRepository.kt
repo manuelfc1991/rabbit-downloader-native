@@ -145,6 +145,29 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateSequential(gid, isSequential)
     }
 
+    suspend fun updateSpeedLimits(gid: String, down: Long, up: Long) {
+        appDao.updateSpeedLimits(gid, down, up)
+        applyOptionsToAria2(gid, down, up)
+    }
+
+    private suspend fun applyOptionsToAria2(gid: String, down: Long, up: Long) {
+        try {
+            val token = "token:${getRpcToken()}"
+            val options = mutableMapOf<String, String>()
+            options["max-download-limit"] = if (down > 0) down.toString() else "0"
+            options["max-upload-limit"] = if (up > 0) up.toString() else "0"
+            
+            val request = JsonRpcRequest(
+                id = UUID.randomUUID().toString(),
+                method = "aria2.changeOption",
+                params = listOf(token, gid, options)
+            )
+            Aria2Client.service.changeOption(request)
+        } catch (e: Exception) {
+            android.util.Log.e("DownloadRepository", "Failed to apply speed options to $gid", e)
+        }
+    }
+
     @Suppress("unused")
     suspend fun incrementRetryCount(gid: String) {
         appDao.incrementRetryCount(gid)
@@ -310,6 +333,13 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         if (download.isSequential) options["sequential-download"] = "true"
         options["allow-overwrite"] = "true"
         options["continue"] = "true"
+        
+        if (download.maxDownloadSpeed > 0) {
+            options["max-download-limit"] = download.maxDownloadSpeed.toString()
+        }
+        if (download.maxUploadSpeed > 0) {
+            options["max-upload-limit"] = download.maxUploadSpeed.toString()
+        }
         
         // Seeding Logic
         val seedRatio = getSetting("seed_ratio", "1.0") ?: "1.0"

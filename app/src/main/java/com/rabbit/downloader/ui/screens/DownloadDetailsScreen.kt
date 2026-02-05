@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import kotlin.math.pow
+import kotlin.math.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -70,6 +72,9 @@ fun DownloadDetailsScreen(
     LaunchedEffect(id) {
         viewModel.loadDownload(id)
     }
+
+    val stagedDL by viewModel.stagedDownloadSpeed.collectAsState()
+    val stagedUL by viewModel.stagedUploadSpeed.collectAsState()
 
     val context = LocalContext.current
 
@@ -130,54 +135,84 @@ fun DownloadDetailsScreen(
                     Text(title, fontWeight = FontWeight.Bold) 
                 },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    Box(modifier = Modifier.padding(start = 8.dp)) {
+                        IconButton(
+                            onClick = { navController.popBackStack() },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        ) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
-                    if (download?.status == "Completed") {
-                        IconButton(onClick = { 
-                            val dl = download ?: return@IconButton
-                            var currentPath = dl.filePath
-                            
-                            // Path Rescue
-                            if (currentPath == null) {
-                                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                                val rabbitDir = File(dir, "Rabbit")
-                                val title = dl.title ?: ""
-                                val rescuedFile = rabbitDir.listFiles()?.find { 
-                                    it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
-                                }
-                                if (rescuedFile != null) {
-                                    currentPath = rescuedFile.absolutePath
-                                }
+                    Row(
+                        modifier = Modifier.padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (download?.status == "Completed") {
+                            IconButton(
+                                onClick = { 
+                                    val dl = download ?: return@IconButton
+                                    var currentPath = dl.filePath
+                                    
+                                    // Path Rescue
+                                    if (currentPath == null) {
+                                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                                        val rabbitDir = File(dir, "Rabbit")
+                                        val title = dl.title ?: ""
+                                        val rescuedFile = rabbitDir.listFiles()?.find { 
+                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
+                                        }
+                                        if (rescuedFile != null) {
+                                            currentPath = rescuedFile.absolutePath
+                                        }
+                                    }
+                                    
+                                    currentPath?.let { path ->
+                                        shareFile(context, path)
+                                    } ?: run {
+                                        Toast.makeText(context, "Cannot share: file path unknown", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.primary)
                             }
-                            
-                            currentPath?.let { path ->
-                                shareFile(context, path)
-                            } ?: run {
-                                Toast.makeText(context, "Cannot share: file path unknown", Toast.LENGTH_SHORT).show()
-                            }
-                        }) {
-                            Icon(Icons.Default.Share, contentDescription = "Share")
-                        }
-                    }
-                    IconButton(onClick = { 
-                        val dl = download ?: return@IconButton
-                        val shareUrl = if (!aria2Task?.infoHash.isNullOrBlank()) {
-                            "magnet:?xt=urn:btih:${aria2Task?.infoHash}"
-                        } else {
-                            dl.url
                         }
                         
-                        shareText(context, shareUrl)
-                    }) {
-                        Icon(Icons.Default.Link, contentDescription = "Share Link")
-                    }
-                    IconButton(onClick = { 
-                        showDeleteConfirmation = true
-                    }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete")
+                        IconButton(
+                            onClick = { 
+                                val dl = download ?: return@IconButton
+                                val shareUrl = if (!aria2Task?.infoHash.isNullOrBlank()) {
+                                    "magnet:?xt=urn:btih:${aria2Task?.infoHash}"
+                                } else {
+                                    dl.url
+                                }
+                                
+                                shareText(context, shareUrl)
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        ) {
+                            Icon(Icons.Default.Link, contentDescription = "Share Link", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        
+                        IconButton(
+                            onClick = { 
+                                showDeleteConfirmation = true
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -349,6 +384,23 @@ fun DownloadDetailsScreen(
                                 }
                             }
                             
+                            // Speed Limits
+                            item {
+                                download?.let { dl ->
+                                    SpeedLimitSection(
+                                        title = "Download Speed Limit",
+                                        currentValue = stagedDL ?: dl.maxDownloadSpeed,
+                                        onValueChange = { viewModel.setStagedDownloadSpeed(it) }
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    SpeedLimitSection(
+                                        title = "Upload Speed Limit",
+                                        currentValue = stagedUL ?: dl.maxUploadSpeed,
+                                        onValueChange = { viewModel.setStagedUploadSpeed(it) }
+                                    )
+                                }
+                            }
+                            
                              // Show content section
                              if (download?.engine == "aria2") {
                                   if (files.isNotEmpty()) {
@@ -376,6 +428,7 @@ fun DownloadDetailsScreen(
                                 }
                             }
                         }
+                        item { Spacer(modifier = Modifier.height(140.dp)) }
                     }
                 }
             }
@@ -386,39 +439,65 @@ fun DownloadDetailsScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(24.dp)
                     .fillMaxWidth()
             ) {
                 if (hasStagedChanges) {
-                    Row(
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                        shape = RoundedCornerShape(32.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                        tonalElevation = 8.dp,
+                        shadowElevation = 12.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                     ) {
-                        Button(
-                            onClick = { viewModel.discardChanges() },
-                            modifier = Modifier.weight(1f).height(56.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            shape = RoundedCornerShape(28.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Discard", fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = { viewModel.applyChanges() },
-                            modifier = Modifier.weight(1.5f).height(56.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            shape = RoundedCornerShape(28.dp)
-                        ) {
-                            Text("Apply Changes", fontWeight = FontWeight.Bold)
+                            // Discard Button - More subtle
+                            FilledTonalButton(
+                                onClick = { viewModel.discardChanges() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(56.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            ) {
+                                Icon(Icons.Default.Close, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Discard", fontWeight = FontWeight.Bold)
+                            }
+
+                            // Apply Button - High Prominence
+                            Button(
+                                onClick = { viewModel.applyChanges() },
+                                modifier = Modifier
+                                    .weight(1.5f)
+                                    .height(56.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            ) {
+                                Icon(Icons.Default.Check, null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Apply Changes", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
+                } else {
+                    // Normal Padding for the main buttons when no changes staged
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
 
                 val status = download?.status
@@ -1058,3 +1137,161 @@ fun MainProgressBar(download: Download?) {
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpeedLimitSection(
+    title: String,
+    currentValue: Long,
+    onValueChange: (Long) -> Unit
+) {
+    val isDownload = title.contains("Download", ignoreCase = true)
+    val icon = if (isDownload) "↓" else "↑"
+    val accentColor = if (isDownload) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            .padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(accentColor.copy(alpha = 0.1f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = icon,
+                        color = accentColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            
+            Text(
+                text = if (currentValue <= 0) "Unlimited" else formatSpeedBytes(currentValue),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (currentValue <= 0) accentColor else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        val sliderValue = remember(currentValue) {
+            if (currentValue <= 0) 0f
+            else {
+                val min = 10 * 1024.0
+                val max = 100 * 1024 * 1024.0
+                val logMin = ln(min)
+                val logMax = ln(max)
+                val logVal = ln(currentValue.toDouble().coerceIn(min, max))
+                (1f + 99f * (logVal - logMin) / (logMax - logMin)).toFloat()
+            }
+        }
+
+        Slider(
+            value = sliderValue,
+            onValueChange = { v ->
+                if (v < 0.5f) {
+                    onValueChange(0)
+                } else {
+                    val min = 10 * 1024.0
+                    val max = 100 * 1024 * 1024.0
+                    val logMin = ln(min)
+                    val logMax = ln(max)
+                    val logVal = logMin + (logMax - logMin) * (v - 1f) / 99f
+                    onValueChange(exp(logVal).toLong())
+                }
+            },
+            valueRange = 0f..100f,
+            thumb = {
+                // Vertical bar thumb as seen in modern M3 sliders
+                Box(
+                    modifier = Modifier
+                        .size(width = 4.dp, height = 32.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accentColor)
+                )
+            },
+            track = { _ ->
+                val fraction = (sliderValue - 0f) / (100f - 0f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp) // Thick track
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(accentColor.copy(alpha = 0.2f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .background(accentColor)
+                    )
+                }
+            },
+            colors = SliderDefaults.colors(
+                activeTrackColor = Color.Transparent,
+                inactiveTrackColor = Color.Transparent
+            )
+        )
+
+        // Presets
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val presets = listOf(
+                Pair("Unlimited", 0L),
+                Pair("500 KB", 500L * 1024),
+                Pair("2 MB", 2L * 1024 * 1024),
+                Pair("5 MB", 5L * 1024 * 1024)
+            )
+            
+            presets.forEach { (label, value) ->
+                val isSelected = (value == 0L && currentValue <= 0L) || (value > 0L && abs(currentValue - value) < (value * 0.1).toLong())
+                
+                Surface(
+                    modifier = Modifier.clickable { onValueChange(value) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) accentColor else Color.Transparent,
+                    border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                ) {
+                    Text(
+                        text = label,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatSpeedBytes(bytes: Long): String {
+    if (bytes <= 0) return "Unlimited"
+    val kb = bytes / 1024.0
+    return if (kb < 1024) String.format(Locale.US, "%.0f KB/s", kb)
+    else String.format(Locale.US, "%.1f MB/s", kb / 1024.0)
+}
+

@@ -43,7 +43,13 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
     // Staged UI state for file selections: gid_fileIndex -> isSelected
     private val stagedSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    val hasStagedChanges = stagedSelections.map { it.isNotEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    
+    private val _stagedDownloadSpeed = MutableStateFlow<Long?>(null)
+    private val _stagedUploadSpeed = MutableStateFlow<Long?>(null)
+
+    val hasStagedChanges = combine(stagedSelections, _stagedDownloadSpeed, _stagedUploadSpeed) { staged, dl, ul ->
+        staged.isNotEmpty() || dl != null || ul != null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     init {
         val database = AppDatabase.getDatabase(application)
@@ -249,6 +255,19 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val stagedDownloadSpeed: StateFlow<Long?> = _stagedDownloadSpeed.asStateFlow()
+    val stagedUploadSpeed: StateFlow<Long?> = _stagedUploadSpeed.asStateFlow()
+
+    fun setStagedDownloadSpeed(speed: Long) {
+        val current = _download.value?.maxDownloadSpeed ?: 0L
+        _stagedDownloadSpeed.value = if (speed == current) null else speed
+    }
+
+    fun setStagedUploadSpeed(speed: Long) {
+        val current = _download.value?.maxUploadSpeed ?: 0L
+        _stagedUploadSpeed.value = if (speed == current) null else speed
+    }
+
     fun updateFormatSelection(gid: String, formatId: String, quality: String) {
         viewModelScope.launch {
             repository.updateFormatSelection(gid, formatId, quality)
@@ -322,53 +341,67 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun applyChanges() {
-        val currentTask = _aria2Task.value ?: return
-        val gid = currentTask.gid
-        val currentFiles = currentTask.files ?: return
+        val download = _download.value ?: return
+        val gid = download.gid ?: return
         val staged = stagedSelections.value
-
-        if (staged.isEmpty()) return
-
-        // Calculate final selection string for Aria2
-        val selectedIndices = currentFiles.map { file ->
-            staged["${gid}_${file.index}"] ?: (file.selected == "true")
-        }.mapIndexed { index, isSelected ->
-            if (isSelected) currentFiles[index].index else null
-        }.filterNotNull()
-
-        if (selectedIndices.isEmpty()) {
-            android.widget.Toast.makeText(getApplication(), "At least one file must be selected", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val newSelectionString = selectedIndices.joinToString(",")
 
         viewModelScope.launch {
             try {
-                val currentStatus = _download.value?.status
-                if (currentStatus == "Completed") {
-                    Log.d("DetailsVM", "Applying changes to completed torrent. Restarting...")
-                    repository.restartCompletedTorrent(gid, newSelectionString)
-                } else {
-                    val token = "token:${repository.getRpcToken()}"
-                    val request = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.changeOption",
-                        params = listOf(token, gid, mapOf("select-file" to newSelectionString))
-                    )
-                    val response = Aria2Client.service.changeOption(request)
-                    if (response.isSuccessful) {
-                        fetchAria2Details(gid)
-                    } else {
-                        Log.e("DetailsVM", "Aria2 changeOption failed: ${response.code()}")
-                        android.widget.Toast.makeText(getApplication(), "Failed to apply changes", android.widget.Toast.LENGTH_SHORT).show()
+                // 1. Handle File Selections (Aria2 only)
+                if (staged.isNotEmpty()) {
+                    val currentTask = _aria2Task.value
+                    if (currentTask != null) {
+                        val currentFiles = currentTask.files ?: emptyList()
+                        val selectedIndices = currentFiles.map { file ->
+                            staged["${gid}_${file.index}"] ?: (file.selected == "true")
+                        }.mapIndexed { index, isSelected ->
+                            if (isSelected) currentFiles[index].index else null
+                        }.filterNotNull()
+
+                        if (selectedIndices.isEmpty()) {
+                            android.widget.Toast.makeText(getApplication(), "At least one file must be selected", android.widget.Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+
+                        val newSelectionString = selectedIndices.joinToString(",")
+                        val currentStatus = download.status
+                        if (currentStatus == "Completed") {
+                            Log.d("DetailsVM", "Applying changes to completed torrent. Restarting...")
+                            repository.restartCompletedTorrent(gid, newSelectionString)
+                        } else {
+                            val token = "token:${repository.getRpcToken()}"
+                            val request = JsonRpcRequest(
+                                id = UUID.randomUUID().toString(),
+                                method = "aria2.changeOption",
+                                params = listOf(token, gid, mapOf("select-file" to newSelectionString))
+                            )
+                            val response = Aria2Client.service.changeOption(request)
+                            if (response.isSuccessful) {
+                                fetchAria2Details(gid)
+                            } else {
+                                Log.e("DetailsVM", "Aria2 changeOption failed: ${response.code()}")
+                                android.widget.Toast.makeText(getApplication(), "Failed to apply changes", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 }
                 
-                // Clear staged changes after apply (successful or not, as restart/tellingStatus will refresh)
+                // 2. Handle Speed Limits (Both engines)
+                if (_stagedDownloadSpeed.value != null || _stagedUploadSpeed.value != null) {
+                    val finalDl = _stagedDownloadSpeed.value ?: download.maxDownloadSpeed
+                    val finalUl = _stagedUploadSpeed.value ?: download.maxUploadSpeed
+                    repository.updateSpeedLimits(gid, finalDl, finalUl)
+                }
+
+                // 3. Cleanup and Refresh
                 stagedSelections.value = emptyMap()
+                _stagedDownloadSpeed.value = null
+                _stagedUploadSpeed.value = null
+                
+                // Refresh local download state to reflect DB updates
+                _download.value = repository.getDownloadByGid(gid)
             } catch (e: Exception) {
-                Log.e("DetailsVM", "Error applying selection", e)
+                Log.e("DetailsVM", "Error applying changes", e)
                 android.widget.Toast.makeText(getApplication(), "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -376,6 +409,8 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
     fun discardChanges() {
         stagedSelections.value = emptyMap()
+        _stagedDownloadSpeed.value = null
+        _stagedUploadSpeed.value = null
     }
 
     fun toggleSequential(gid: String, enabled: Boolean) {

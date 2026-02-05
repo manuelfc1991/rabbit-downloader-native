@@ -444,7 +444,7 @@ class DownloadWorker(
                     extractAudio = download.format == "bestaudio",
                     audioQuality = download.quality ?: "192k",
                     processId = gid,
-                    speedLimit = repository.getSetting("download_limit", "0") ?: "0"
+                    speedLimit = if (download.maxDownloadSpeed > 0) download.maxDownloadSpeed.toString() else repository.getSetting("download_limit", "0") ?: "0"
                 ) { progress, eta, speed, totalSize, downloadedSize ->
                     launch progressJob@ {
                         // Fix for race condition: Check if user paused the download

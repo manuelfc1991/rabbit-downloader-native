@@ -138,8 +138,13 @@ class YoutubeDLManager(private val context: Context) {
                     request.addOption("--audio-quality", audioQuality)
                 }
                 
-                if (speedLimit != "0") {
-                    request.addOption("-r", "${speedLimit}K")
+                if (speedLimit != "0" && speedLimit.isNotBlank()) {
+                    val limit = if (speedLimit.all { it.isDigit() } && speedLimit.toLong() < 100000) {
+                        "${speedLimit}K"
+                    } else {
+                        speedLimit
+                    }
+                    request.addOption("-r", limit)
                 }
 
                 request.addOption("-o", File(dir, filename ?: "%(title).80s.%(ext)s").absolutePath)
