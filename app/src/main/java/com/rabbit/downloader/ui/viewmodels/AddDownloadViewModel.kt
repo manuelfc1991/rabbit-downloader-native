@@ -37,6 +37,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     private val _selectedFormatType = MutableStateFlow("Video") // "Video" or "Audio"
     val selectedFormatType: StateFlow<String> = _selectedFormatType.asStateFlow()
 
+    private val _startImmediately = MutableStateFlow(true)
+    val startImmediately: StateFlow<Boolean> = _startImmediately.asStateFlow()
+
     init {
         val database = AppDatabase.getDatabase(application)
         repository = DownloadRepository(database.appDao(), application)
@@ -49,6 +52,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     fun updateFormatType(type: String) {
         _selectedFormatType.value = type
+    }
+
+    fun updateStartImmediately(enabled: Boolean) {
+        _startImmediately.value = enabled
     }
 
     private val _extractedName = MutableStateFlow<String?>(null)
@@ -123,8 +130,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedQuality: String? = null, isSequential: Boolean = false) {
-        android.util.Log.d("AddDownloadVM", "addDownload() called for $url (isVideo=$isVideo)")
+    fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedQuality: String? = null, isSequential: Boolean = false, startImmediately: Boolean = true) {
+        android.util.Log.d("AddDownloadVM", "addDownload() called for $url (isVideo=$isVideo, startImmediately=$startImmediately)")
         viewModelScope.launch {
             if (PolicyValidator.isRestricted(url)) {
                 _error.value = PolicyValidator.getRestrictedMessage()
@@ -161,7 +168,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                     Download(
                                         url = url,
                                         title = "Torrent File",
-                                        status = "Pending",
+                                        status = if (startImmediately) "Pending" else "Paused",
                                         engine = "aria2",
                                         torrentData = base64,
                                         isSequential = isSequential
@@ -210,7 +217,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             Download(
                                 url = url,
                                 title = meta?.title ?: "Video Download",
-                                status = "Pending",
+                                status = if (startImmediately) "Pending" else "Paused",
                                 gid = "youtubedl_${System.currentTimeMillis()}",
                                 engine = "yt-dlp",
                                 filePath = null,
@@ -290,7 +297,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             Download(
                                 url = url,
                                 title = finalTitle,
-                                status = "Pending",
+                                status = if (startImmediately) "Pending" else "Paused",
                                 gid = if (isLikelyVideo && !forceAria) "youtubedl_${System.currentTimeMillis()}" else null,
                                 engine = if (isLikelyVideo && !forceAria) "yt-dlp" else "aria2",
                                 format = if (isLikelyVideo && !forceAria) (selectedFormat ?: if (_selectedFormatType.value == "Audio") "bestaudio" else "best") else "best",

@@ -358,6 +358,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         if (download.isSequential) options["sequential-download"] = "true"
         options["allow-overwrite"] = "true"
         options["continue"] = "true"
+        if (download.status == "Paused") options["pause"] = "true"
         
         if (download.maxDownloadSpeed > 0) {
             options["max-download-limit"] = download.maxDownloadSpeed.toString()

@@ -334,7 +334,7 @@ class DownloadWorker(
                             val errorMsg = error?.message ?: ""
                             if (errorMsg.contains("not found", ignoreCase = true)) {
                                 Log.w("DownloadWorker", "Aria2 task $gid not found in engine, attempting recovery re-add")
-                                if (download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading") {
+                                if (download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading" || download.status == "Paused") {
                                     addAria2Download(download)
                                 }
                             }
@@ -342,7 +342,7 @@ class DownloadWorker(
                     } catch (e: Exception) {
                         Log.e("DownloadWorker", "Error syncing aria2 task $gid", e)
                     }
-                } else if ((download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading") && !download.status.startsWith("Error")) {
+                } else if ((download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading" || download.status == "Paused") && !download.status.startsWith("Error")) {
                     // Safety: Only re-add if it's not explicitly in an Error state
                     addAria2Download(download)
                 }

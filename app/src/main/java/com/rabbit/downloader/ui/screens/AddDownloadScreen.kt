@@ -6,7 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,8 +20,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.rabbit.downloader.ui.viewmodels.AddDownloadViewModel
-import com.rabbit.downloader.R
 import com.rabbit.downloader.util.PolicyValidator
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -37,429 +44,322 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val metadata by viewModel.metadata.collectAsState()
     val extractedName by viewModel.extractedName.collectAsState()
     val isSequential by viewModel.isSequential.collectAsState()
+    val startImmediately by viewModel.startImmediately.collectAsState()
     val selectedFormatType by viewModel.selectedFormatType.collectAsState()
     
     var selectedQuality by remember { mutableStateOf("Best") }
-    var showAdvancedFormats by remember { mutableStateOf(false) }
     val error by viewModel.error.collectAsState()
 
-    // Auto-detect video sites to trigger metadata fetch
+    val premiumGradient = Brush.verticalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            MaterialTheme.colorScheme.background
+        )
+    )
+
     LaunchedEffect(text) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return@LaunchedEffect
-        
         viewModel.onUrlChanged(trimmed)
-
-        // Block restricted domains first
-        if (PolicyValidator.isRestricted(trimmed)) {
-            // Error is handled inside ViewModel's fetchMetadata/onUrlChanged if needed, 
-            // but let's make it consistent.
-            return@LaunchedEffect
-        }
         
+        if (PolicyValidator.isRestricted(trimmed)) return@LaunchedEffect
+
         val isPotentialVideo = trimmed.startsWith("http") && 
             !trimmed.contains(".torrent", ignoreCase = true) && 
-            !trimmed.contains(".magnet", ignoreCase = true) && 
-            !trimmed.startsWith("magnet:") &&
-            !trimmed.endsWith(".zip", ignoreCase = true) &&
-            !trimmed.endsWith(".rar", ignoreCase = true) &&
-            !trimmed.endsWith(".7z", ignoreCase = true) &&
-            !trimmed.endsWith(".iso", ignoreCase = true) &&
-            !trimmed.endsWith(".apk", ignoreCase = true) &&
-            !trimmed.endsWith(".exe", ignoreCase = true)
+            !trimmed.startsWith("magnet:")
             
         if (isPotentialVideo) {
             viewModel.fetchMetadata(trimmed)
         }
     }
 
-    // Default selection when metadata arrives
-    LaunchedEffect(metadata) {
-        metadata?.let {
-            selectedQuality = "Best"
-        }
-    }
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { 
+                    Text(
+                        "Add Download", 
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp
+                        )
+                    ) 
+                },
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = Color.Transparent
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp)
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
+                .fillMaxSize()
+                .padding(padding)
+                .background(premiumGradient)
         ) {
             Column(
                 modifier = Modifier
-                    .padding(18.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.Start
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "New Download",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+                // Link Input Section
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(8.dp, RoundedCornerShape(24.dp)),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            "Resource URL",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                        )
+                        
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { 
+                                text = it 
+                                viewModel.onUrlChanged(it)
+                            },
+                            placeholder = { Text("Paste link here...", color = MaterialTheme.colorScheme.outline) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.primaryClip?.getItemAt(0)?.text?.let { 
+                                            text = it.toString()
+                                            viewModel.onUrlChanged(it.toString())
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)
+                                }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            )
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Paste Field Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                // Metadata Preview (Animated)
+                AnimatedVisibility(
+                    visible = metadata != null || extractedName != null || isFetching,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
                 ) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { 
-                            text = it 
-                            viewModel.onUrlChanged(it)
-                        },
-                        placeholder = { Text("Paste Link Here", color = MaterialTheme.colorScheme.outline) },
-                        modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        singleLine = true
+                    PreviewSection(
+                        isFetching = isFetching,
+                        metadata = metadata,
+                        extractedName = extractedName,
+                        error = error
                     )
-                    
-                    Spacer(modifier = Modifier.width(12.dp))
-                    
-
-                    IconButton(
-                        onClick = {
-                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clipboard.primaryClip?.getItemAt(0)?.text?.let { 
-                                text = it.toString()
-                                viewModel.onUrlChanged(it.toString())
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentPaste,
-                            contentDescription = "Paste",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Sequential Checkbox
-                if (!PolicyValidator.isRestricted(text.trim())) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { viewModel.updateSequential(!isSequential) }
-                    ) {
-                        Checkbox(
-                            checked = isSequential,
-                            onCheckedChange = { viewModel.updateSequential(it) },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = MaterialTheme.colorScheme.primary,
-                                uncheckedColor = MaterialTheme.colorScheme.outline
-                            )
-                        )
-                        Text(
-                            text = "Sequential Download",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-
-                // Video Metadata / Options
-                if (isFetching) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                if (error != null && !isFetching) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = error!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                }
-
-                if ((metadata != null || (extractedName != null && !isFetching)) && !PolicyValidator.isRestricted(text.trim())) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    // Thumbnail and Title Preview
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
-                            .padding(12.dp)
-                    ) {
-                        metadata?.thumbnail?.let { url ->
-                            AsyncImage(
-                                model = url,
-                                contentDescription = "Thumbnail",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                        }
-                        
-                        Text(
-                            text = metadata?.title ?: extractedName ?: "Unknown Title",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    // Format & Quality Selection (Only for media)
-                    val isMedia = metadata?.duration != null || 
-                                 metadata?.formats?.any { it.resolution != null || it.abr != null } == true
-                    
-                    if (isMedia) {
-                        Text("Media Type", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Video", "Audio").forEach { type ->
-                                FilterChip(
-                                    selected = selectedFormatType == type,
-                                    onClick = { viewModel.updateFormatType(type) },
-                                    label = { Text(type) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        borderColor = MaterialTheme.colorScheme.outline,
-                                        selectedBorderColor = MaterialTheme.colorScheme.primary
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Quality Selection
-                        Text("Preferred Quality", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        val qualities = if (selectedFormatType == "Video") {
-                            listOf("Best", "1080p", "720p", "480p", "360p")
-                        } else {
-                            listOf("Best", "320k", "256k", "192k", "128k")
-                        }
-                        
-                        FlowRow(
-                            mainAxisSpacing = 8.dp,
-                            crossAxisSpacing = 4.dp
-                        ) {
-                            qualities.forEach { quality ->
-                                FilterChip(
-                                    selected = selectedQuality == quality,
-                                    onClick = { selectedQuality = quality },
-                                    label = { Text(quality) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        borderColor = MaterialTheme.colorScheme.outline,
-                                        selectedBorderColor = MaterialTheme.colorScheme.primary
-                                    )
-                                )
-                            }
-                        }
-                        
-                        
-                        // Filter formats based on selected type
-                        val formats = metadata?.formats ?: emptyList()
-                        val filteredFormats = if (selectedFormatType == "Video") {
-                            formats.filter { it.resolution != null && it.abr == null }
-                                .distinctBy { it.resolution }
-                                .sortedByDescending { 
-                                    it.resolution?.substringBefore("x")?.toIntOrNull() ?: 0 
-                                }
-                        } else {
-                            formats.filter { it.abr != null }
-                                .distinctBy { it.abr }
-                                .sortedByDescending { it.abr ?: 0f }
-                        }
-
-                        if (filteredFormats.isNotEmpty()) {
-                            // Advanced Formats Toggle
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showAdvancedFormats = !showAdvancedFormats }
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = if (showAdvancedFormats) "Hide specific formats" else "Show specific formats (Advanced)",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
-
-                        // Available Formats Section
-                        if (showAdvancedFormats && filteredFormats.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            
-                            Text(
-                                "Available Formats",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                                
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                                    .padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                filteredFormats.take(10).forEach { format ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(6.dp))
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = if (selectedFormatType == "Video") {
-                                                    format.resolution ?: "Unknown"
-                                                } else {
-                                                    "${format.abr?.toInt() ?: 0}kbps"
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            
-                                            val sizeText = format.filesize?.let { size ->
-                                                when {
-                                                    size > 1_000_000_000 -> "%.2f GB".format(java.util.Locale.US, size / 1_000_000_000.0)
-                                                    size > 1_000_000 -> "%.2f MB".format(java.util.Locale.US, size / 1_000_000.0)
-                                                    else -> "%.2f KB".format(java.util.Locale.US, size / 1_000.0)
-                                                }
-                                            } ?: "Size unknown"
-                                            
-                                            Text(
-                                                text = "${format.ext.uppercase()} • $sizeText",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        
-                                        Button(
-                                            onClick = {
-                                                viewModel.addDownload(
-                                                    url = text.trim(),
-                                                    isVideo = true,
-                                                    selectedFormat = format.formatId,
-                                                    selectedQuality = null,
-                                                    isSequential = isSequential
-                                                )
-                                                navController.popBackStack()
-                                            },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            ),
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                                        ) {
-                                            Text("Download", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
-                                }
-                                
-                                if (filteredFormats.size > 10) {
-                                    Text(
-                                        text = "+ ${filteredFormats.size - 10} more formats",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // Action Buttons
+                // Strategy Section
+                Text(
+                    "Download Settings",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.align(Alignment.Start).padding(start = 4.dp, bottom = 12.dp)
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    TextButton(onClick = { navController.popBackStack() }) {
-                        Text("CANCEL", color = MaterialTheme.colorScheme.primary)
+                    OptionCard(
+                        modifier = Modifier.weight(1f),
+                        title = "Execution",
+                        subtitle = if (startImmediately) "Instant magic" else "On hold",
+                        icon = if (startImmediately) Icons.Default.Bolt else Icons.Default.Timer,
+                        isSelected = startImmediately,
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        onClick = { viewModel.updateStartImmediately(!startImmediately) }
+                    )
+
+                    OptionCard(
+                        modifier = Modifier.weight(1f),
+                        title = "Order",
+                        subtitle = if (isSequential) "Smart sequence" else "Parallel burst",
+                        icon = Icons.Default.Layers,
+                        isSelected = isSequential,
+                        activeColor = MaterialTheme.colorScheme.secondary,
+                        onClick = { viewModel.updateSequential(!isSequential) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(40.dp))
+
+                // Footer Actions
+                Button(
+                    onClick = {
+                        val trimmed = text.trim()
+                        if (trimmed.isNotBlank()) {
+                            val isVideo = metadata != null
+                            viewModel.addDownload(
+                                url = trimmed,
+                                isVideo = isVideo,
+                                selectedFormat = if (selectedFormatType == "Audio") "bestaudio" else null,
+                                selectedQuality = selectedQuality,
+                                isSequential = isSequential,
+                                startImmediately = startImmediately
+                            )
+                            navController.popBackStack()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .shadow(12.dp, RoundedCornerShape(32.dp)),
+                    shape = RoundedCornerShape(32.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        if (startImmediately) "START DOWNLOAD" else "ADD TO QUEUE",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.2.sp
+                        )
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun PreviewSection(
+    isFetching: Boolean,
+    metadata: com.rabbit.downloader.VideoMetadata?,
+    extractedName: String?,
+    error: String?
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (isFetching) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text("Fetching resource details...", style = MaterialTheme.typography.bodyMedium)
+                }
+            } else if (error != null) {
+                Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Column {
+                    metadata?.thumbnail?.let { url ->
+                        AsyncImage(
+                            model = url,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(16.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
                     
-                    Spacer(modifier = Modifier.width(16.dp))
-                    
-                    Button(
-                        onClick = {
-                            val trimmed = text.trim()
-                            if (trimmed.isNotBlank()) {
-                                if (PolicyValidator.isRestricted(trimmed)) {
-                                    // Let validation happen in VM to show error
-                                    viewModel.addDownload(trimmed)
-                                    return@Button
-                                }
-                                val isVideo = metadata != null
-                                viewModel.addDownload(
-                                    url = trimmed,
-                                    isVideo = isVideo,
-                                    selectedFormat = if (selectedFormatType == "Audio") "bestaudio" else null,
-                                    selectedQuality = selectedQuality,
-                                    isSequential = isSequential
-                                )
-                                navController.popBackStack()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.height(48.dp).width(100.dp)
-                    ) {
-                        Text("START", style = MaterialTheme.typography.labelLarge)
+                    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text(
+                            metadata?.title ?: extractedName ?: "Unknown Resource",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            metadata?.duration?.let { 
+                                val mins = it / 60
+                                val secs = it % 60
+                                "Duration: ${mins}m ${secs}s"
+                            } ?: "Generic Resource",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun OptionCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isSelected: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit
+) {
+    val scale by animateFloatAsState(if (isSelected) 1.05f else 1f)
+    
+    Surface(
+        modifier = modifier
+            .graphicsLayer(scaleX = scale, scaleY = scale)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = if (isSelected) activeColor.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp, 
+            if (isSelected) activeColor.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                title, 
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                subtitle, 
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
