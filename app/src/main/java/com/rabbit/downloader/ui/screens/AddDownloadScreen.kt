@@ -112,53 +112,44 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Link Input Section
-                Surface(
+                // Link Input Section
+                Text(
+                    "Resource URL",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.align(Alignment.Start).padding(start = 4.dp, bottom = 12.dp)
+                )
+
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { 
+                        text = it 
+                        viewModel.onUrlChanged(it)
+                    },
+                    placeholder = { Text("Paste link here...", color = MaterialTheme.colorScheme.outline) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(8.dp, RoundedCornerShape(24.dp)),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            "Resource URL",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-                        )
-                        
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { 
-                                text = it 
-                                viewModel.onUrlChanged(it)
-                            },
-                            placeholder = { Text("Paste link here...", color = MaterialTheme.colorScheme.outline) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = {
-                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.primaryClip?.getItemAt(0)?.text?.let { 
-                                            text = it.toString()
-                                            viewModel.onUrlChanged(it.toString())
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)
+                        .shadow(4.dp, RoundedCornerShape(16.dp)),
+                    shape = RoundedCornerShape(16.dp),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.primaryClip?.getItemAt(0)?.text?.let { 
+                                    text = it.toString()
+                                    viewModel.onUrlChanged(it.toString())
                                 }
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                            )
-                        )
-                    }
-                }
+                            }
+                        ) {
+                            Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 
