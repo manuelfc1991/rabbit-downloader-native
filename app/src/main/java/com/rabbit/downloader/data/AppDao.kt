@@ -40,6 +40,9 @@ interface AppDao {
     @Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
     suspend fun updateStatus(gid: String, status: String, timestamp: Long = 0)
 
+    @Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")
+    suspend fun updateStatusByUrl(url: String, status: String, timestamp: Long = 0)
+
     @Query("UPDATE downloads SET status = :newStatus, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE status IN (:currentStatuses)")
     suspend fun updateStatusForStatuses(currentStatuses: List<String>, newStatus: String, timestamp: Long = 0)
 
@@ -84,6 +87,9 @@ interface AppDao {
 
     @Query("UPDATE downloads SET scheduledStartTime = :startTime WHERE gid = :gid")
     suspend fun updateScheduledStartTime(gid: String, startTime: Long?)
+
+    @Query("UPDATE downloads SET scheduledStartTime = :startTime WHERE url = :url")
+    suspend fun updateScheduledStartTimeByUrl(url: String, startTime: Long?)
 
     @Query("UPDATE downloads SET retryCount = retryCount + 1 WHERE gid = :gid")
     suspend fun incrementRetryCount(gid: String)

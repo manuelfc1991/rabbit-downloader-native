@@ -451,10 +451,10 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun updateScheduledStartTime(gid: String, startTime: Long?) {
+    fun updateScheduledStartTime(gidOrUrl: String, startTime: Long?) {
         viewModelScope.launch {
-            repository.updateScheduledStartTime(gid, startTime)
-            _download.value = repository.getDownloadByGid(gid)
+            repository.updateScheduledStartTime(gidOrUrl, startTime)
+            _download.value = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
         }
     }
 

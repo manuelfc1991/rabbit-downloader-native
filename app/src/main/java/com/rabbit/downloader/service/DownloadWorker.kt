@@ -265,6 +265,31 @@ class DownloadWorker(
                 if (download.status != "Waiting (Scheduled)") {
                     repository.updateStatus(download.gid ?: download.url, "Waiting (Scheduled)")
                 }
+                
+                // CRITICAL: Stop the engine if it's currently running but shouldn't be
+                val gid = download.gid
+                if (gid != null) {
+                    if (download.engine == "yt-dlp" && activeYoutubeDLJobs.containsKey(gid)) {
+                        Log.i("DownloadWorker", "Stopping yt-dlp job $gid due to schedule")
+                        youtubeDLManager.stopDownload(gid)
+                        activeYoutubeDLJobs[gid]?.cancel()
+                        activeYoutubeDLJobs.remove(gid)
+                    } else if (download.engine == "aria2") {
+                        // Check if it's actually running in aria2
+                        try {
+                            // Use the token defined in resumeActiveDownloads
+                            val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
+                            val taskStatus = Aria2Client.service.tellStatus(statusReq).body()?.result?.status
+                            if (taskStatus == "active" || taskStatus == "waiting") {
+                                Log.i("DownloadWorker", "Pausing aria2 task $gid due to schedule")
+                                val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, gid))
+                                Aria2Client.service.executeStringResult(pauseReq)
+                            }
+                        } catch (e: Exception) {
+                            Log.e("DownloadWorker", "Failed to pause aria2 task $gid", e)
+                        }
+                    }
+                }
                 return@forEach
             }
 
@@ -654,9 +679,19 @@ class DownloadWorker(
                         } catch (_: Exception) {}
                     }
                 } else if (download.status?.startsWith("Waiting") == true) {
-                     // If it was waiting (e.g. for WiFi) and is now running, we assume it's valid to resume
-                    Log.i("DownloadWorker", "Auto-resume detected for ${task.gid}. Updating DB to Downloading.")
-                    repository.updateStatus(task.gid, "Downloading")
+                    // CRITICAL: Check individual schedule before auto-resuming from engine state
+                    if (policyManager.canDownload(download.scheduledStartTime)) {
+                         // If it was waiting (e.g. for WiFi) and is now running, we assume it's valid to resume
+                        Log.i("DownloadWorker", "Auto-resume detected for ${task.gid}. Updating DB to Downloading.")
+                        repository.updateStatus(task.gid, "Downloading")
+                    } else {
+                        // Engine is active but it's not time yet. Enforce pause and keep Waiting status.
+                        Log.d("DownloadWorker", "Enforcing schedule pause on active engine task ${task.gid}")
+                        try {
+                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
+                            Aria2Client.service.executeStringResult(pauseReq)
+                        } catch (_: Exception) {}
+                    }
                 }
             } else {
                 // Rules NOT satisfied: Force the engine back to pause if it's active

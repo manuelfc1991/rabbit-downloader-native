@@ -1,5 +1,7 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.rabbit.downloader.ui.screens
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +11,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,7 +37,6 @@ import android.content.ClipboardManager
 import android.content.ClipData
 import android.widget.Toast
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("UNUSED_VALUE")
 fun SettingsScreen(navController: NavController) {
@@ -124,8 +128,10 @@ fun SettingsScreen(navController: NavController) {
                             val state = rememberTimePickerState(
                                 initialHour = initial[0].toIntOrNull() ?: 0,
                                 initialMinute = initial[1].toIntOrNull() ?: 0,
-                                is24Hour = true
+                                is24Hour = false
                             )
+                            var isInputMode by remember { mutableStateOf(false) }
+
                             TimePickerDialog(
                                 onDismissRequest = { showStartPicker = false },
                                 confirmButton = {
@@ -138,7 +144,25 @@ fun SettingsScreen(navController: NavController) {
                                     TextButton(onClick = { showStartPicker = false }) { Text("Cancel") }
                                 }
                             ) {
-                                TimePicker(state = state)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isInputMode) {
+                                        TimeInput(state = state)
+                                    } else {
+                                        TimePicker(state = state)
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    IconButton(
+                                        onClick = { isInputMode = !isInputMode },
+                                        modifier = Modifier.align(Alignment.Start)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isInputMode) Icons.Default.AccessTime else Icons.Default.Keyboard,
+                                            contentDescription = "Switch Input Mode"
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -147,8 +171,10 @@ fun SettingsScreen(navController: NavController) {
                             val state = rememberTimePickerState(
                                 initialHour = initial[0].toIntOrNull() ?: 8,
                                 initialMinute = initial[1].toIntOrNull() ?: 0,
-                                is24Hour = true
+                                is24Hour = false
                             )
+                            var isInputMode by remember { mutableStateOf(false) }
+
                             TimePickerDialog(
                                 onDismissRequest = { showEndPicker = false },
                                 confirmButton = {
@@ -161,7 +187,25 @@ fun SettingsScreen(navController: NavController) {
                                     TextButton(onClick = { showEndPicker = false }) { Text("Cancel") }
                                 }
                             ) {
-                                TimePicker(state = state)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (isInputMode) {
+                                        TimeInput(state = state)
+                                    } else {
+                                        TimePicker(state = state)
+                                    }
+                                    
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    
+                                    IconButton(
+                                        onClick = { isInputMode = !isInputMode },
+                                        modifier = Modifier.align(Alignment.Start)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isInputMode) Icons.Default.AccessTime else Icons.Default.Keyboard,
+                                            contentDescription = "Switch Input Mode"
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -170,7 +214,7 @@ fun SettingsScreen(navController: NavController) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
-                                value = uiState.nightOwlStart,
+                                value = formatTimeDisplay(uiState.nightOwlStart),
                                 onValueChange = { _ -> },
                                 label = { Text("Start Time") },
                                 modifier = Modifier.weight(1f).clickable { showStartPicker = true },
@@ -182,7 +226,7 @@ fun SettingsScreen(navController: NavController) {
                                 )
                             )
                             OutlinedTextField(
-                                value = uiState.nightOwlEnd,
+                                value = formatTimeDisplay(uiState.nightOwlEnd),
                                 onValueChange = { _ -> },
                                 label = { Text("End Time") },
                                 modifier = Modifier.weight(1f).clickable { showEndPicker = true },
@@ -534,7 +578,6 @@ fun SettingsCategory(title: String, content: @Composable ColumnScope.() -> Unit)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickerDialog(
     onDismissRequest: () -> Unit,
@@ -548,4 +591,15 @@ fun TimePickerDialog(
         dismissButton = dismissButton,
         text = { content() }
     )
+}
+
+private fun formatTimeDisplay(time: String): String {
+    return try {
+        val sdf24 = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+        val sdf12 = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.US)
+        val date = sdf24.parse(time)
+        if (date != null) sdf12.format(date) else time
+    } catch (e: Exception) {
+        time
+    }
 }

@@ -38,10 +38,23 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
                 
-                // Simplified but robust headers - Restored to your "old code" style
-                request.addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                request.addOption("--retries", 5)
+                // Advanced bypass headers - Using Chrome Mobile User Agent
+                request.addOption("--user-agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36")
+                request.addOption("--add-header", "Accept:text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
+                request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
+                request.addOption("--add-header", "DNT:1")
+                request.addOption("--add-header", "Connection:keep-alive")
+                request.addOption("--add-header", "Upgrade-Insecure-Requests:1")
+                request.addOption("--add-header", "Sec-Fetch-Dest:document")
+                request.addOption("--add-header", "Sec-Fetch-Mode:navigate")
+                request.addOption("--add-header", "Sec-Fetch-Site:none")
+                request.addOption("--add-header", "Sec-Fetch-User:?1")
+                request.addOption("--referer", url)
+
+                request.addOption("--retries", 10)
                 request.addOption("--geo-bypass")
+                request.addOption("--geo-bypass-country", "US")
+                request.addOption("--extractor-retries", 5)
                 
                 val response = try {
                     YoutubeDL.getInstance().execute(request)
@@ -152,8 +165,8 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
                 
-                // Advanced bypass options (Restored to stable version)
-                request.addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                // Advanced bypass options - Using Chrome Mobile User Agent
+                request.addOption("--user-agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36")
                 request.addOption("--add-header", "Accept:text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
                 request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
                 request.addOption("--add-header", "DNT:1")

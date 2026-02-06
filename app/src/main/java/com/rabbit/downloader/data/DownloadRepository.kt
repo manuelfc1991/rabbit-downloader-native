@@ -55,43 +55,49 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.insertDownload(download)
     }
 
-    suspend fun updateStatus(gid: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0) {
-        val current = appDao.getDownloadByGid(gid)
+    suspend fun updateStatus(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0) {
+        var current = appDao.getDownloadByGid(gidOrUrl)
+        val isGid = current != null
+        if (current == null) {
+            current = appDao.getDownloadByUrl(gidOrUrl)
+        }
+        
+        if (current == null) {
+            // If neither GID nor URL found, nothing to update
+            return
+        }
+
+        val targetGid = current.gid
+        val targetUrl = current.url
+
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
-            // SPECIAL CASE: Allow reset to 0% if current is 100% (e.g. Magnet Metadata transition)
-            val currentProgress = current?.progress ?: 0f
-            
-            // Protect against drops if the user just performed a manual action (like 'Seed' or 'Resume')
-            // This prevents hashing/checking from displaying as 0% "redownloading".
-            val recentlyEdited = (System.currentTimeMillis() - (current?.lastManualAction ?: 0L)) < 30000L
-            
+            val currentProgress = current.progress
+            val recentlyEdited = (System.currentTimeMillis() - current.lastManualAction) < 30000L
             val rawSignificantDrop = (currentProgress - progress) > 1f
-            
-            // Allow reset (e.g. metadata pivot) only if NOT recently edited or if progress is actually 100% (already handled by shouldUpdateProgress)
             val isReset = (currentProgress >= 95f && progress < 10f) && !recentlyEdited
-            
-            val statusChanged = status != current?.status
+            val statusChanged = status != current.status
             val shouldUpdateProgress = progress > currentProgress || progress >= 100f || isReset || statusChanged
             
-            // PROTECTION: If there's a significant drop and it was recently edited, keep the current progress.
             val finalProgress = if (shouldUpdateProgress) {
                 if (rawSignificantDrop && recentlyEdited) currentProgress else progress
             } else {
                 currentProgress
             }
 
-            appDao.updateStatus(
-                gid, 
-                status, 
-                finalProgress, 
-                speed ?: current?.downloadSpeed, 
-                uploadSpeed ?: current?.uploadSpeed,
-                eta ?: current?.eta,
-                timestamp
-            )
+            if (isGid && targetGid != null) {
+                appDao.updateStatus(targetGid, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)
+            } else {
+                // We don't have a progress update by URL, but we can at least update status/ETA/speed if needed
+                // Actually, just update status for now if it's a URL match
+                appDao.updateStatusByUrl(targetUrl, status, timestamp)
+            }
         } else {
-            appDao.updateStatus(gid, status, timestamp)
+            if (isGid && targetGid != null) {
+                appDao.updateStatus(targetGid, status, timestamp)
+            } else {
+                appDao.updateStatusByUrl(targetUrl, status, timestamp)
+            }
         }
     }
 
@@ -328,8 +334,23 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateTorrentData(gid, base64Data)
     }
 
-    suspend fun updateScheduledStartTime(gid: String, startTime: Long?) {
-        appDao.updateScheduledStartTime(gid, startTime)
+    suspend fun updateScheduledStartTime(gidOrUrl: String, startTime: Long?) {
+        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
+        if (current != null) {
+            if (!current.gid.isNullOrBlank()) {
+                appDao.updateScheduledStartTime(current.gid, startTime)
+            } else {
+                appDao.updateScheduledStartTimeByUrl(current.url, startTime)
+            }
+            
+            // If setting a future schedule, update status to Waiting (Scheduled) immediately
+            if (startTime != null && startTime > System.currentTimeMillis()) {
+                updateStatus(current.gid ?: current.url, "Waiting (Scheduled)")
+            } else if (startTime == null && current.status == "Waiting (Scheduled)") {
+                // If cleared, move back to Pending to let worker resume it
+                updateStatus(current.gid ?: current.url, "Pending")
+            }
+        }
     }
 
     suspend fun getAria2Options(download: Download): MutableMap<String, String> {

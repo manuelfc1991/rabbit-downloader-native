@@ -1,5 +1,7 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.rabbit.downloader.ui.screens
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +22,11 @@ import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
@@ -52,7 +58,6 @@ import android.content.Intent
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import android.content.ClipData
-import android.app.TimePickerDialog
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -1326,79 +1331,205 @@ fun ScheduleSection(
     onScheduleChange: (Long?) -> Unit
 ) {
     if (download == null || download.status == "Completed") return
-    val context = LocalContext.current
 
     val scheduledTimeFormatted = remember(download.scheduledStartTime) {
         val time = download.scheduledStartTime
         if (time != null && time > 0) {
-            SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()).format(Date(time))
+            SimpleDateFormat("MMM dd, hh:mm a", Locale.getDefault()).format(Date(time))
         } else {
-            "Not Scheduled"
+            null
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Scheduled Start",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    scheduledTimeFormatted,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    var showPicker by remember { mutableStateOf(false) }
+    
+    if (showPicker) {
+        val calendar = Calendar.getInstance()
+        val timeState = rememberTimePickerState(
+            initialHour = calendar.get(Calendar.HOUR_OF_DAY),
+            initialMinute = calendar.get(Calendar.MINUTE),
+            is24Hour = false
+        )
+        
+        var isInputMode by remember { mutableStateOf(false) }
+
+        M3TimePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = Calendar.getInstance()
+                    target.set(Calendar.HOUR_OF_DAY, timeState.hour)
+                    target.set(Calendar.MINUTE, timeState.minute)
+                    target.set(Calendar.SECOND, 0)
+                    target.set(Calendar.MILLISECOND, 0)
+                    if (target.before(Calendar.getInstance())) target.add(Calendar.DATE, 1)
+                    onScheduleChange(target.timeInMillis)
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
             }
-            
-            Row {
-                if (download.scheduledStartTime != null) {
-                    IconButton(onClick = { onScheduleChange(null) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear Schedule", tint = MaterialTheme.colorScheme.error)
-                    }
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isInputMode) {
+                    TimeInput(state = timeState)
+                } else {
+                    TimePicker(state = timeState)
                 }
                 
-                Button(
-                    onClick = {
-                        val calendar = Calendar.getInstance()
-                        val picker = TimePickerDialog(
-                            context,
-                            { _, hour, minute ->
-                                val target = Calendar.getInstance()
-                                target.set(Calendar.HOUR_OF_DAY, hour)
-                                target.set(Calendar.MINUTE, minute)
-                                target.set(Calendar.SECOND, 0)
-                                target.set(Calendar.MILLISECOND, 0)
-                                
-                                // If time is in the past, assume they mean tomorrow
-                                if (target.before(Calendar.getInstance())) {
-                                    target.add(Calendar.DATE, 1)
-                                }
-                                onScheduleChange(target.timeInMillis)
-                            },
-                            calendar.get(Calendar.HOUR_OF_DAY),
-                            calendar.get(Calendar.MINUTE),
-                            true
-                        )
-                        picker.show()
-                    },
-                    shape = RoundedCornerShape(12.dp)
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                IconButton(
+                    onClick = { isInputMode = !isInputMode },
+                    modifier = Modifier.align(Alignment.Start)
                 ) {
-                    Text(if (download.scheduledStartTime == null) "Schedule" else "Edit")
+                    Icon(
+                        imageVector = if (isInputMode) Icons.Default.AccessTime else Icons.Default.Keyboard,
+                        contentDescription = "Switch Input Mode"
+                    )
                 }
             }
         }
     }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        shape = RoundedCornerShape(20.dp),
+        border = if (download.scheduledStartTime != null) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Delayed Start",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        scheduledTimeFormatted ?: "Start download at a specific time",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (scheduledTimeFormatted != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                
+                if (download.scheduledStartTime != null) {
+                    IconButton(
+                        onClick = { onScheduleChange(null) },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Quick Presets
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val presets = listOf(
+                    Triple("+1 Hour", { 
+                        Calendar.getInstance().apply { add(Calendar.HOUR_OF_DAY, 1) }.timeInMillis 
+                    }, Icons.Default.Schedule),
+                    Triple("Tonight", { 
+                        Calendar.getInstance().apply { 
+                            if (get(Calendar.HOUR_OF_DAY) >= 2) add(Calendar.DATE, 1)
+                            set(Calendar.HOUR_OF_DAY, 2); set(Calendar.MINUTE, 0) 
+                        }.timeInMillis 
+                    }, Icons.Default.Event),
+                    Triple("Morning", { 
+                        Calendar.getInstance().apply { 
+                            if (get(Calendar.HOUR_OF_DAY) >= 9) add(Calendar.DATE, 1)
+                            set(Calendar.HOUR_OF_DAY, 9); set(Calendar.MINUTE, 0) 
+                        }.timeInMillis 
+                    }, Icons.Default.Event)
+                )
+
+                presets.forEach { (label, timeCalc, icon) ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onScheduleChange(timeCalc()) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Custom Button
+            Button(
+                onClick = { showPicker = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Icon(Icons.Default.Event, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Pick Custom Time", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun M3TimePickerDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+        text = { content() }
+    )
 }
 
