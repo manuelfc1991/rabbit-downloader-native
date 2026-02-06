@@ -251,7 +251,7 @@ class DownloadWorker(
 
         val activeStatuses = listOf(
             "Pending", "Starting", "Downloading", "Waiting",
-            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Schedule)"
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
         )
         val active = repository.getDownloadsByStatusSync(activeStatuses)
         
@@ -734,9 +734,9 @@ class DownloadWorker(
                 Pair(task.totalLength.toLong(), task.completedLength.toLong())
             }
             
-            // IF rules are satisfied, we can update status to Downloading/Starting
+            // IF rules are satisfied (including individual schedule), we can update status to Downloading/Starting
             // BUT we skip this if there was a recent manual pause to avoid UI flickering
-            if (rulesSatisfied) {
+            if (rulesSatisfied && policyManager.canDownload(download.scheduledStartTime)) {
                 val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
                 val isActuallyPaused = download.status == "Paused" && recentlyEdited
                 
@@ -810,8 +810,13 @@ class DownloadWorker(
                 } else if (task.status != "paused" && download.status == "Paused") {
                     if (!recentlyEdited) {
                         // Task is resumed in engine (waiting) but DB says Paused -> Remote Resume
-                        Log.i("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB to Waiting.")
-                        repository.updateStatus(task.gid, "Waiting")
+                        // Check schedule before setting to "Waiting"
+                        if (policyManager.canDownload(download.scheduledStartTime)) {
+                            Log.i("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB to Waiting.")
+                            repository.updateStatus(task.gid, "Waiting")
+                        } else {
+                            Log.d("DownloadWorker", "Remote resume ignored for ${task.gid} due to schedule.")
+                        }
                     } else {
                         // User just paused locally, but engine is still active/waiting. Pause it.
                         Log.d("DownloadWorker", "Enforcing local pause on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
@@ -841,7 +846,7 @@ class DownloadWorker(
                 repository.updateTitle(task.gid, newTitle)
             }
 
-            if (rulesSatisfied) {
+            if (rulesSatisfied && policyManager.canDownload(download.scheduledStartTime)) {
                 val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
                 val isActuallyPaused = download.status == "Paused" && recentlyEdited
                 
