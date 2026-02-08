@@ -33,9 +33,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
 import java.util.Locale
 import android.content.Context
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.widget.Toast
+import com.rabbit.downloader.util.UserAgentPresets
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.ui.window.Dialog
 
 @Composable
 @Suppress("UNUSED_VALUE")
@@ -49,6 +57,7 @@ fun SettingsScreen(navController: NavController) {
     val uiState by viewModel.uiState.collectAsState()
     val showClearPartialsDialog by viewModel.showClearPartialsDialog.collectAsState()
     val showNukeDialog by viewModel.showNukeDialog.collectAsState()
+    val showUserAgentDialog = remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -256,12 +265,26 @@ fun SettingsScreen(navController: NavController) {
                         checked = uiState.batteryGuard,
                         onCheckedChange = { viewModel.updateBatteryGuard(it) }
                     )
+                    SettingClickableItem(
+                        title = "User Agent",
+                        description = UserAgentPresets.PRESETS.entries.find { it.value == uiState.userAgent }?.key ?: "Custom",
+                        onClick = { showUserAgentDialog.value = true }
+                    )
                 }
             }
 
             item {
                 SettingsCategory("Performance") {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        SettingSwitchItem(
+                            title = "Enable Seeding",
+                            description = "Keep torrents active after download to share with others.",
+                            checked = uiState.seedingEnabled,
+                            onCheckedChange = { viewModel.updateSeedingEnabled(it) }
+                        )
+                        
+                        // Existing fields wrapped in Column with padding
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         OutlinedTextField(
                             value = uiState.maxConcurrentDownloads,
                             onValueChange = { if (it.all { char -> char.isDigit() }) viewModel.updateMaxConcurrent(it) },
@@ -328,32 +351,103 @@ fun SettingsScreen(navController: NavController) {
                     }
                 }
             }
+        }
 
             item {
                 SettingsCategory("Maintenance") {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = { viewModel.showClearPartialsDialog() },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Clear Partial Downloads")
-                        }
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        SettingSwitchItem(
+                            title = "Continuous Engine Updates",
+                            description = "Keep the download engine updated with the latest site fixes. Disable if you experience stability issues with certain websites.",
+                            checked = uiState.ytdlpAutoUpdate,
+                            onCheckedChange = { viewModel.updateYtdlpAutoUpdate(it) }
+                        )
                         
-                        Button(
-                            onClick = { viewModel.showNukeDialog() },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("NUKE (Delete Everything)")
+                        // Engine Versions Info
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("yt-dlp version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(uiState.ytdlpVersion, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (uiState.ytdlpLatestVersion != null && uiState.ytdlpLatestVersion != uiState.ytdlpVersion) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Update Available:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    Text(uiState.ytdlpLatestVersion ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            } else if (uiState.isCheckingUpdates) {
+                                Text("Checking for updates...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if (uiState.ytdlpLatestVersion == uiState.ytdlpVersion) {
+                                Text("Engine is up to date", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4CAF50))
+                            }
+                            
+                            Spacer(modifier = Modifier.height(4.dp))
+                            
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("aria2 version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(uiState.aria2Version, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+
+                        // Manual Update Button
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Button(
+                                onClick = { viewModel.forceUpdateEngine() },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !uiState.isUpdatingEngine,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                if (uiState.isUpdatingEngine) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text("Updating Engine...")
+                                } else {
+                                    Text(if (uiState.ytdlpLatestVersion != null && uiState.ytdlpLatestVersion != uiState.ytdlpVersion) "Update Engine Now" else "Check for Engine Updates")
+                                }
+                            }
+                            Text(
+                                text = "Use this if you encounter 403 errors or site-specific failures.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Divider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(
+                                onClick = { viewModel.showClearPartialsDialog() },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("Clear Partial Downloads")
+                            }
+                            
+                            Button(
+                                onClick = { viewModel.showNukeDialog() },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("NUKE (Delete Everything)")
+                            }
                         }
                     }
                 }
@@ -511,6 +605,14 @@ fun SettingsScreen(navController: NavController) {
             }
         )
     }
+
+    if (showUserAgentDialog.value) {
+        UserAgentSelectionDialog(
+            initialValue = uiState.userAgent,
+            onConfirm = { viewModel.updateUserAgent(it) },
+            onDismiss = { showUserAgentDialog.value = false }
+        )
+    }
 }
 
 @Composable
@@ -602,4 +704,146 @@ private fun formatTimeDisplay(time: String): String {
     } catch (e: Exception) {
         time
     }
+}
+
+@Composable
+fun SettingClickableItem(
+    title: String,
+    description: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (description != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Default.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun UserAgentSelectionDialog(
+    initialValue: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedValue by remember { mutableStateOf(initialValue) }
+    // If initial value is not in presets, assume it's custom
+    var isCustom by remember { mutableStateOf(!UserAgentPresets.PRESETS.containsValue(initialValue)) }
+    var customValue by remember { mutableStateOf(if (isCustom) initialValue else "") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select User-Agent") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 400.dp)
+            ) {
+                items(UserAgentPresets.ORDERED_KEYS) { key ->
+                    val value = UserAgentPresets.PRESETS[key]!!
+                    val isSelected = !isCustom && selectedValue == value
+                    
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedValue = value
+                                isCustom = false
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = {
+                                selectedValue = value
+                                isCustom = false
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = key, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                
+                // Custom Option
+                item {
+                    val isCustomSelected = isCustom
+                    
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { isCustom = true }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = isCustomSelected,
+                                onClick = { isCustom = true }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = "Custom...", style = MaterialTheme.typography.bodyLarge)
+                        }
+                        
+                        if (isCustomSelected) {
+                            OutlinedTextField(
+                                value = customValue,
+                                onValueChange = { 
+                                    customValue = it
+                                    selectedValue = it
+                                },
+                                label = { Text("User-Agent String") },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, bottom = 8.dp),
+                                maxLines = 3
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { 
+                    val finalValue = if (isCustom) customValue else selectedValue
+                    if (finalValue.isNotBlank()) {
+                        onConfirm(finalValue)
+                        onDismiss()
+                    }
+                }
+            ) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }

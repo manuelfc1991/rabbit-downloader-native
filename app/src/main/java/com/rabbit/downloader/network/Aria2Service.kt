@@ -3,6 +3,7 @@ package com.rabbit.downloader.network
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import com.rabbit.downloader.network.model.JsonRpcResponse
+import com.rabbit.downloader.network.model.Aria2Version
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST
@@ -45,6 +46,9 @@ interface Aria2Service {
 
     @POST("jsonrpc")
     suspend fun changeGlobalOption(@Body request: JsonRpcRequest): Response<JsonRpcResponse<String>>
+
+    @POST("jsonrpc")
+    suspend fun getVersion(@Body request: JsonRpcRequest): Response<JsonRpcResponse<Aria2Version>>
 
     @Suppress("unused")
     @POST("jsonrpc")

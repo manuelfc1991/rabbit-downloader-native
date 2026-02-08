@@ -499,7 +499,7 @@ fun DownloadListContent(
                     onActionClick = { action ->
                         when (action) {
                             "Pause" -> onPause(download.gid ?: "")
-                            "Resume" -> onResume(download.gid ?: "")
+                            "Resume" -> onResume(download.url) // Use URL instead of GID for better compatibility
                             "Delete" -> onDelete(download)
                             "Open" -> {
                                 android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")
@@ -683,6 +683,24 @@ fun DownloadItemCard(
                             fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
                         )
                     }
+                }
+
+                // Source Tag
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = if (download.source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = (download.source ?: "App").uppercase(),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 8.sp,
+                        color = if (download.source == "Remote") MaterialTheme.colorScheme.onTertiaryContainer 
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                    )
                 }
             }
 

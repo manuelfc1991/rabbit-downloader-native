@@ -19,7 +19,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository: DownloadRepository
 
-    private val _isDarkMode = MutableStateFlow(true)
+    private val _isDarkMode = MutableStateFlow(false)
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
     private val _useSystemTheme = MutableStateFlow(false)
@@ -98,7 +98,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadThemeSettings() {
         viewModelScope.launch {
-            val darkMode = (repository.getSetting("dark_mode", "true") ?: "true").toBoolean()
+            val darkMode = (repository.getSetting("dark_mode", "false") ?: "false").toBoolean()
             _isDarkMode.value = darkMode
         }
     }
@@ -142,7 +142,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_isDarkMode.value) _isDarkMode.value = true
             } else {
                 // During day, revert to manual setting
-                val manualDarkMode = (repository.getSetting("dark_mode", "true") ?: "true").toBoolean()
+                val manualDarkMode = (repository.getSetting("dark_mode", "false") ?: "false").toBoolean()
                 if (_isDarkMode.value != manualDarkMode) {
                     _isDarkMode.value = manualDarkMode
                 }
@@ -153,7 +153,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             // Manual Theme: Use user's dark mode preference
             _useSystemTheme.value = false
-            val darkMode = (repository.getSetting("dark_mode", "true") ?: "true").toBoolean()
+            val darkMode = (repository.getSetting("dark_mode", "false") ?: "false").toBoolean()
             // Only update if different to avoid unnecessary recomposition
             if (_isDarkMode.value != darkMode) {
                 _isDarkMode.value = darkMode

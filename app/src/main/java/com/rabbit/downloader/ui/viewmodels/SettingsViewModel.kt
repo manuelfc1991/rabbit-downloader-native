@@ -26,7 +26,7 @@ data class SettingsUiState(
     val downloadLimit: String = "0",
     val uploadLimit: String = "0",
     val remoteEnabled: Boolean = false,
-    val darkMode: Boolean = true,
+    val darkMode: Boolean = false,
     val autoTheme: Boolean = false,
     val wifiOnly: Boolean = false,
     val batteryGuard: Boolean = true,
@@ -37,7 +37,15 @@ data class SettingsUiState(
     val hideQualityPreview: Boolean = false,
     val seedRatio: String = "1.0",
     val localIp: String = "Detecting...",
-    val rpcToken: String = "Loading..."
+    val rpcToken: String = "Loading...",
+    val ytdlpAutoUpdate: Boolean = false,
+    val isUpdatingEngine: Boolean = false,
+    val ytdlpVersion: String = "Loading...",
+    val ytdlpLatestVersion: String? = null,
+    val aria2Version: String = "Loading...",
+    val isCheckingUpdates: Boolean = false,
+    val userAgent: String = "Rabbit/1.0",
+    val seedingEnabled: Boolean = true
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,6 +69,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     init {
         loadSettings()
+        fetchEngineVersions()
     }
     private fun loadSettings() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -75,7 +84,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 downloadLimit = settings["download_limit"] ?: "0",
                 uploadLimit = settings["upload_limit"] ?: "0",
                 remoteEnabled = (settings["remote_enabled"] ?: "false").toBoolean(),
-                darkMode = (settings["dark_mode"] ?: "true").toBoolean(),
+                darkMode = (settings["dark_mode"] ?: "false").toBoolean(),
                 autoTheme = (settings["auto_theme"] ?: "false").toBoolean(),
                 wifiOnly = (settings["wifi_only"] ?: "false").toBoolean(),
                 batteryGuard = (settings["battery_guard"] ?: "true").toBoolean(),
@@ -85,7 +94,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 autoCategory = (settings["auto_category"] ?: "false").toBoolean(),
                 hideQualityPreview = (settings["hide_quality_preview"] ?: "false").toBoolean(),
                 seedRatio = settings["seed_ratio"] ?: "1.0",
-                rpcToken = rpcToken
+                rpcToken = rpcToken,
+                ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "false").toBoolean(),
+                userAgent = settings["user_agent"] ?: "Rabbit/1.0",
+                seedingEnabled = (settings["seeding_enabled"] ?: "true").toBoolean()
             )
             
             withContext(Dispatchers.Main) {
@@ -199,8 +211,136 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateRpcToken(value: String) {
         _uiState.value = _uiState.value.copy(rpcToken = value)
         saveSetting("rpc_token", value)
-        // Restarting engine if remote access is on is handled by worker when settings change (if implemented)
-        // For now, simple save.
+    }
+
+    fun updateUserAgent(value: String) {
+        _uiState.value = _uiState.value.copy(userAgent = value)
+        saveSetting("user_agent", value)
+        Toast.makeText(getApplication(), "User-Agent updated. Restart app to apply to Aria2.", Toast.LENGTH_SHORT).show()
+    }
+
+    fun updateSeedingEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(seedingEnabled = enabled)
+        saveSetting("seeding_enabled", enabled.toString())
+    }
+
+    fun updateYtdlpAutoUpdate(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(ytdlpAutoUpdate = enabled)
+        saveSetting("ytdlp_auto_update", enabled.toString())
+        
+        if (!enabled) {
+            // If disabled, we offer to "roll back" by deleting the updated binary
+            // so the next run uses the bundled version.
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val ytdlpDir = File(getApplication<Application>().filesDir, "youtubedl-android")
+                    if (ytdlpDir.exists()) {
+                        ytdlpDir.deleteRecursively()
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(getApplication(), "Engine rolled back to the stable bundled version.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("SettingsVM", "Failed to clear ytdlp updates", e)
+                }
+            }
+        }
+    }
+
+    fun forceUpdateEngine() {
+        if (_uiState.value.isUpdatingEngine) return
+        
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isUpdatingEngine = true)
+            val success = withContext(Dispatchers.IO) {
+                try {
+                    Log.d("SettingsVM", "Starting manual engine update...")
+                    com.yausername.youtubedl_android.YoutubeDL.getInstance().updateYoutubeDL(getApplication())
+                    true
+                } catch (e: Exception) {
+                    Log.e("SettingsVM", "Manual update failed", e)
+                    false
+                }
+            }
+            
+            _uiState.value = _uiState.value.copy(isUpdatingEngine = false)
+            if (success) {
+                Toast.makeText(getApplication(), "Engine updated to latest version!", Toast.LENGTH_SHORT).show()
+                val prefs = getApplication<Application>().getSharedPreferences("app_prefs", Application.MODE_PRIVATE)
+                prefs.edit().putLong("youtube_dl_last_update", System.currentTimeMillis()).apply()
+                // Refresh versions after update
+                fetchEngineVersions()
+            } else {
+                Toast.makeText(getApplication(), "Failed to update engine. Check connection.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun fetchEngineVersions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            // 1. Fetch yt-dlp version
+            val ytdlpVer = try {
+                com.yausername.youtubedl_android.YoutubeDL.getInstance().version(getApplication()) ?: "Unknown"
+            } catch (e: Exception) { "Error" }
+
+            // 2. Fetch aria2 version
+            val aria2Ver = try {
+                val token = "token:${repository.getRpcToken()}"
+                val req = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.getVersion", params = listOf(token))
+                val resp = Aria2Client.service.getVersion(req)
+                if (resp.isSuccessful) {
+                    resp.body()?.result?.version ?: "1.36.0" // Fallback if binary is running but RPC call fails
+                } else "1.36.0"
+            } catch (e: Exception) { "1.36.0" }
+
+            withContext(Dispatchers.Main) {
+                _uiState.value = _uiState.value.copy(
+                    ytdlpVersion = ytdlpVer,
+                    aria2Version = aria2Ver
+                )
+            }
+
+            // 3. Check for yt-dlp updates from GitHub
+            checkForYtdlpUpdates()
+        }
+    }
+
+    private suspend fun checkForYtdlpUpdates() {
+        withContext(Dispatchers.IO) {
+            try {
+                _uiState.value = _uiState.value.copy(isCheckingUpdates = true)
+                
+                val url = java.net.URL("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")
+                val connection = url.openConnection() as java.net.HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/vnd.github.v3+json")
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+
+                if (connection.responseCode == 200) {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    // Simple regex to extract tag_name since we don't have a JSON parser here easily accessible
+                    val match = "\"tag_name\"\\s*:\\s*\"([^\"]+)\"".toRegex().find(response)
+                    val latestVer = match?.groupValues?.get(1) ?: ""
+                    
+                    withContext(Dispatchers.Main) {
+                        _uiState.value = _uiState.value.copy(
+                            ytdlpLatestVersion = latestVer,
+                            isCheckingUpdates = false
+                        )
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        _uiState.value = _uiState.value.copy(isCheckingUpdates = false)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("SettingsVM", "Failed to check for updates", e)
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(isCheckingUpdates = false)
+                }
+            }
+        }
     }
 
     private fun getRabbitDir(): File {

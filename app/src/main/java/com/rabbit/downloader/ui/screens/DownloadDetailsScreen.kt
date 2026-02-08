@@ -267,7 +267,14 @@ fun DownloadDetailsScreen(
                                 MainProgressBar(download)
                             }
                             item {
-                                VideoInfoSection(download?.title ?: "Video Download", download?.url ?: "", download?.duration ?: metadata?.duration?.let { formatDuration(it) } ?: "--:--", download?.resolution ?: "Unknown", download?.fileSize ?: "---")
+                                VideoInfoSection(
+                                    title = download?.title ?: "Video Download", 
+                                    url = download?.url ?: "", 
+                                    duration = download?.duration ?: metadata?.duration?.let { formatDuration(it) } ?: "--:--", 
+                                    res = download?.resolution ?: "Unknown", 
+                                    size = download?.fileSize ?: "---",
+                                    source = download?.source
+                                )
                             }
 
                             item {
@@ -346,7 +353,8 @@ fun DownloadDetailsScreen(
                             item {
                                 FileHeader(
                                     title = download?.title ?: "File Download", 
-                                    url = if (aria2Task?.infoHash != null) "Info Hash: ${aria2Task?.infoHash}" else download?.url
+                                    url = if (aria2Task?.infoHash != null) "Info Hash: ${aria2Task?.infoHash}" else download?.url,
+                                    source = download?.source
                                 )
                             }
                             
@@ -692,14 +700,35 @@ fun VideoThumbnailHeader(thumbnail: String?) {
 
 
 @Composable
-fun VideoInfoSection(title: String, url: String, duration: String, res: String, size: String) {
+fun VideoInfoSection(title: String, url: String, duration: String, res: String, size: String, source: String? = "App") {
     Column(modifier = Modifier.padding(16.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            
+            Spacer(modifier = Modifier.width(8.dp))
+            
+            Surface(
+                color = if (source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Text(
+                    text = (source ?: "App").uppercase(),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = if (source == "Remote") MaterialTheme.colorScheme.onTertiaryContainer 
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = url,
@@ -765,7 +794,7 @@ fun TorrentStatsSection(task: Aria2Task?, download: Download?) {
 }
 
 @Composable
-fun FileHeader(title: String, url: String?) {
+fun FileHeader(title: String, url: String?, source: String? = "App") {
     Column(modifier = Modifier.padding(16.dp)) {
         Box(
             modifier = Modifier
@@ -783,12 +812,33 @@ fun FileHeader(title: String, url: String?) {
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            
+            Spacer(modifier = Modifier.width(8.dp))
+            
+            Surface(
+                color = if (source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Text(
+                    text = (source ?: "App").uppercase(),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = if (source == "Remote") MaterialTheme.colorScheme.onTertiaryContainer 
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         url?.let {
             Text(

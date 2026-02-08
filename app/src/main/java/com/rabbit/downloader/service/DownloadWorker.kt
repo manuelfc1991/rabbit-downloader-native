@@ -650,7 +650,7 @@ class DownloadWorker(
             
             // New Task Discovery
             if (download == null) {
-                download = discoverNewTask(task)
+                download = handleOrphanedTask(task)
             }
             
             if (download == null) continue // Should not happen after discovery
@@ -765,6 +765,11 @@ class DownloadWorker(
             repository.updateFileSize(task.gid, formatSize(totalSize))
             repository.updateDownloadedSize(task.gid, formatSize(completedSize))
             
+            // Save infoHash for torrents (needed for .torrent file deletion)
+            if (!task.infoHash.isNullOrBlank() && download.infoHash.isNullOrBlank()) {
+                repository.updateInfoHash(task.gid, task.infoHash)
+            }
+            
             // Sync filePath for better recovery and "Open" functionality
             if (!task.dir.isNullOrBlank()) {
                 val isTorrent = task.bittorrent != null
@@ -785,7 +790,7 @@ class DownloadWorker(
             
             // New Task Discovery
             if (download == null) {
-                download = discoverNewTask(task)
+                download = handleOrphanedTask(task)
             }
             
             if (download == null) continue
@@ -957,7 +962,7 @@ class DownloadWorker(
                         continue
                     }
 
-                    existingDownload = discoverNewTask(task)
+                    existingDownload = handleOrphanedTask(task)
                 }
 
                 if (existingDownload == null) continue
@@ -1093,24 +1098,68 @@ class DownloadWorker(
         }
     }
 
-    private suspend fun discoverNewTask(task: Aria2Task): Download? {
-        Log.d("DownloadWorker", "DISCOVERY: Detected unknown task ${task.gid}. Importing...")
+    private suspend fun handleOrphanedTask(task: Aria2Task): Download? {
+        val rpcToken = repository.getRpcToken()
+        val token = "token:$rpcToken"
+
+        // Check if this task was recently deleted manually in the App
+        if (DownloadRepository.isRecentlyDeleted(task.gid)) {
+            Log.w("DownloadWorker", "COOLDOWN: Task ${task.gid} was recently deleted. Forcing removal from engine.")
+            try {
+                // Force Remove & Clear Result
+                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, task.gid))
+                Aria2Client.service.executeStringResult(removeReq)
+                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, task.gid))
+                Aria2Client.service.executeStringResult(removeResultReq)
+            } catch (_: Exception) {}
+            return null
+        }
+
+        // If Remote Access is enabled, assume unknown tasks are new additions from the Web UI
+        val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+        if (remoteEnabled) {
+            Log.d("DownloadWorker", "DISCOVERY: Detected new remote task ${task.gid}. Importing...")
+            val url = task.files?.firstOrNull()?.uris?.firstOrNull()?.uri 
+                      ?: task.bittorrent?.info?.name 
+                      ?: "Remote Download"
+            
+            val newDownload = Download(
+                gid = task.gid,
+                url = url,
+                title = getAria2TaskName(task) ?: "Remote Download",
+                engine = "aria2",
+                status = "Waiting",
+                source = "Remote",
+                timestamp = System.currentTimeMillis()
+            )
+            
+            repository.insertDownload(newDownload)
+            return repository.getDownloadByGid(task.gid)
+        }
+
+        // If Remote Access is OFF, then an unknown task is likely a "zombie" from a deleted download
+        // BUT: Check if it's a discovery task from the Add Download screen
+        val isMetadataDiscovery = task.bittorrent != null && task.bittorrent.info == null
+        if (isMetadataDiscovery) {
+             Log.d("DownloadWorker", "Ignoring orphaned task ${task.gid} as it appears to be a metadata discovery task.")
+             return null
+        }
+
+        Log.w("DownloadWorker", "ORPHAN DETECTED: Task ${task.gid} is not in DB and Remote Access is OFF. Removing...")
         
-        val url = task.files?.firstOrNull()?.uris?.firstOrNull()?.uri 
-                  ?: task.bittorrent?.info?.name 
-                  ?: "Discovered Task"
+        try {
+            // 1. Force Remove/Stop
+            val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, task.gid))
+            Aria2Client.service.executeStringResult(removeReq)
+            
+            // 2. Clear Result from memory
+            val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, task.gid))
+            Aria2Client.service.executeStringResult(removeResultReq)
+        } catch (e: Exception) {
+            Log.e("DownloadWorker", "Failed to remove orphaned task ${task.gid}", e)
+        }
         
-        val newDownload = Download(
-            gid = task.gid,
-            url = url,
-            title = getAria2TaskName(task) ?: "Discovered Task",
-            engine = "aria2",
-            status = "Waiting", // Default till loop updates it
-            timestamp = System.currentTimeMillis()
-        )
-        
-        repository.insertDownload(newDownload)
-        return repository.getDownloadByGid(task.gid)
+        return null
     }
 
     private fun getLocalIpAddress(): String {

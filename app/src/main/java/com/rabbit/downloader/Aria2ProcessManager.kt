@@ -74,6 +74,23 @@ class Aria2ProcessManager(private val context: Context) {
             sessionFile.createNewFile()
         }
 
+        // Setup aria2.conf in app's files directory
+        val configFile = File(context.filesDir, "aria2.conf")
+        if (!configFile.exists()) {
+            try {
+                // Try to copy from assets if it exists
+                context.assets.open("aria2.conf").use { input ->
+                    configFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                Log.i("Aria2", "Copied aria2.conf from assets to ${configFile.absolutePath}")
+            } catch (e: Exception) {
+                // If no config in assets, create a minimal one
+                Log.d("Aria2", "No aria2.conf in assets, will use command-line args only")
+            }
+        }
+
         val maxConcurrent = kotlinx.coroutines.runBlocking {
             repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3
         }
@@ -82,6 +99,15 @@ class Aria2ProcessManager(private val context: Context) {
         }
         val uploadLimit = kotlinx.coroutines.runBlocking {
             repository.getSetting("upload_limit", "0")?.toIntOrNull() ?: 0
+        }
+        val userAgent = kotlinx.coroutines.runBlocking {
+            repository.getSetting("user_agent", "Rabbit/1.0") ?: "Rabbit/1.0"
+        }
+        val seedRatio = kotlinx.coroutines.runBlocking {
+            repository.getSetting("seed_ratio", "1.0") ?: "1.0"
+        }
+        val seedingEnabled = kotlinx.coroutines.runBlocking {
+            repository.getSetting("seeding_enabled", "true")?.toBoolean() ?: true
         }
 
         val rpcToken = kotlinx.coroutines.runBlocking {
@@ -97,7 +123,16 @@ class Aria2ProcessManager(private val context: Context) {
             val dnsServers = listOfNotNull(dns1.takeIf { it.isNotEmpty() }, dns2.takeIf { it.isNotEmpty() }).joinToString(",")
 
             val cmd = mutableListOf(
-                binToUse,
+                binToUse
+            )
+            
+            // Add config file if it exists (command-line args will override config file settings)
+            if (configFile.exists()) {
+                cmd.add("--conf-path=${configFile.absolutePath}")
+                Log.d("Aria2", "Using config file: ${configFile.absolutePath}")
+            }
+            
+            cmd.addAll(listOf(
                 "--enable-rpc",
                 "--rpc-listen-all=$remoteEnabled",
                 "--rpc-allow-origin-all=true",
@@ -135,13 +170,14 @@ class Aria2ProcessManager(private val context: Context) {
                 "--bt-tracker-timeout=20",
                 "--bt-max-peers=50",
                 "--bt-request-peer-speed-limit=100K",
-                "--user-agent=Rabbit/1.0",
+                "--user-agent=$userAgent",
                 "--peer-agent=Rabbit/1.0",
                 "--peer-id-prefix=-RD1000-",
-                "--seed-time=0",
+                "--seed-ratio=$seedRatio",
+                "--seed-time=${if (seedingEnabled) "525600" else "0"}",
                 "--rpc-listen-port=6800",
                 "--max-concurrent-downloads=$maxConcurrent"
-            )
+            ))
 
             // Add DNS servers if found, with fallbacks
             val systemDns = dnsServers

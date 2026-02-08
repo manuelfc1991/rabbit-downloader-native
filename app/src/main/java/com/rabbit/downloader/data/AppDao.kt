@@ -78,6 +78,9 @@ interface AppDao {
 
     @Query("UPDATE downloads SET isSequential = :isSequential WHERE gid = :gid")
     suspend fun updateSequential(gid: String, isSequential: Boolean)
+
+    @Query("UPDATE downloads SET infoHash = :infoHash WHERE gid = :gid")
+    suspend fun updateInfoHash(gid: String, infoHash: String)
     
     @Query("UPDATE downloads SET maxDownloadSpeed = :down, maxUploadSpeed = :up WHERE gid = :gid")
     suspend fun updateSpeedLimits(gid: String, down: Long, up: Long)

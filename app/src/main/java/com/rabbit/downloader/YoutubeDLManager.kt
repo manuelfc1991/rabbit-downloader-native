@@ -22,14 +22,17 @@ data class VideoFormat(
     val resolution: String?,
     val filesize: Long?,
     val note: String?,
-    val abr: Float? = null // Audio Bitrate (kbps)
+    val abr: Float? = null, // Audio Bitrate (kbps)
+    val url: String? = null,
+    val acodec: String? = null,
+    val vcodec: String? = null
 )
 
 class YoutubeDLManager(private val context: Context) {
 
     private val gson = Gson()
 
-    suspend fun getMetadata(url: String): VideoMetadata? {
+    suspend fun getMetadata(url: String, userAgent: String? = null): VideoMetadata? {
         return withContext(Dispatchers.IO) {
             try {
                 android.util.Log.d("YoutubeDLManager", "Fetching metadata for: $url")
@@ -37,24 +40,17 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--dump-json")
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
+                request.addOption("--no-cache-dir")
+                request.addOption("--force-ipv4")
+                if (!userAgent.isNullOrBlank()) {
+                    request.addOption("--user-agent", userAgent)
+                }
                 
-                // Advanced bypass headers - Using Chrome Mobile User Agent
-                request.addOption("--user-agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36")
-                request.addOption("--add-header", "Accept:text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
-                request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-                request.addOption("--add-header", "DNT:1")
-                request.addOption("--add-header", "Connection:keep-alive")
-                request.addOption("--add-header", "Upgrade-Insecure-Requests:1")
-                request.addOption("--add-header", "Sec-Fetch-Dest:document")
-                request.addOption("--add-header", "Sec-Fetch-Mode:navigate")
-                request.addOption("--add-header", "Sec-Fetch-Site:none")
-                request.addOption("--add-header", "Sec-Fetch-User:?1")
-                request.addOption("--referer", url)
-
+                // Optimized clients for metadata extraction (iOS and Android are most stable)
+                request.addOption("--extractor-args", "youtube:player-client=ios,android,web_safari")
+                
                 request.addOption("--retries", 10)
                 request.addOption("--geo-bypass")
-                request.addOption("--geo-bypass-country", "US")
-                request.addOption("--extractor-retries", 5)
                 
                 val response = try {
                     YoutubeDL.getInstance().execute(request)
@@ -117,8 +113,14 @@ class YoutubeDLManager(private val context: Context) {
                     resolution = res,
                     filesize = (f["filesize"] as? Double)?.toLong() ?: (f["filesize_approx"] as? Double)?.toLong(),
                     note = f["format_note"] as? String ?: f["format"] as? String,
-                    abr = (f["abr"] as? Double)?.toFloat() ?: (f["tbr"] as? Double)?.toFloat() // Use tbr as fallback for total bitrate
+                    abr = (f["abr"] as? Double)?.toFloat() ?: (f["tbr"] as? Double)?.toFloat(), // Use tbr as fallback for total bitrate
+                    url = f["url"] as? String,
+                    acodec = f["acodec"] as? String,
+                    vcodec = f["vcodec"] as? String
                 )
+            }?.filter { 
+                it.ext != "mhtml" && 
+                !(it.note?.contains("storyboard", ignoreCase = true) ?: false)
             } ?: emptyList()
             
             android.util.Log.d("YoutubeDLManager", "Parsed ${formats.size} formats. First few resolutions: ${formats.take(3).map { it.resolution }}")
@@ -144,39 +146,38 @@ class YoutubeDLManager(private val context: Context) {
         return withContext(Dispatchers.IO) {
             try     {
                 val request = YoutubeDLRequest(url)
-                request.addOption("-f", format)
+                
+                // If it's a specific format ID, we usually want to pair it with bestaudio so yt-dlp 
+                // merges it using FFmpeg. Most YT resolutions are DASH (separate video/audio).
+                val formatToUse = when {
+                    format == "best" -> "b"
+                    format == "bestaudio" -> "ba"
+                    // If it's a numeric format ID or a specific resolution code, add bestaudio fallback
+                    format.any { it.isDigit() } && !format.contains("+") -> "$format+ba/b"
+                    else -> format
+                }
+                
+                request.addOption("-f", formatToUse)
                 if (extractAudio) {
                     request.addOption("--extract-audio")
                     request.addOption("--audio-format", "mp3")
                     request.addOption("--audio-quality", audioQuality)
                 }
                 
-                if (speedLimit != "0" && speedLimit.isNotBlank()) {
-                    val limit = if (speedLimit.all { it.isDigit() } && speedLimit.toLong() < 100000) {
-                        "${speedLimit}K"
-                    } else {
-                        speedLimit
-                    }
-                    request.addOption("-r", limit)
+                if (speedLimit != "0") {
+                    request.addOption("-r", "${speedLimit}K")
                 }
 
                 request.addOption("-o", File(dir, filename ?: "%(title).80s.%(ext)s").absolutePath)
                 request.addOption("--no-mtime")
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
+                request.addOption("--no-cache-dir")
+                request.addOption("--force-ipv4")
                 
-                // Advanced bypass options - Using Chrome Mobile User Agent
-                request.addOption("--user-agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36")
-                request.addOption("--add-header", "Accept:text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
-                request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
-                request.addOption("--add-header", "DNT:1")
-                request.addOption("--add-header", "Connection:keep-alive")
-                request.addOption("--add-header", "Upgrade-Insecure-Requests:1")
-                request.addOption("--add-header", "Sec-Fetch-Dest:document")
-                request.addOption("--add-header", "Sec-Fetch-Mode:navigate")
-                request.addOption("--add-header", "Sec-Fetch-Site:none")
-                request.addOption("--add-header", "Sec-Fetch-User:?1")
-                request.addOption("--referer", url)
+                // Optimized clients for downloading (iOS, Android and Safari spoofing)
+                // We remove manual user-agent/referer to let yt-dlp use the correct ones for each client
+                request.addOption("--extractor-args", "youtube:player-client=ios,android,web_safari")
                 
                 // Retry and bypass options
                 request.addOption("--retries", 10)

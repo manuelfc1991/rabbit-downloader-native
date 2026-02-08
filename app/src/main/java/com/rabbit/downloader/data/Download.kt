@@ -37,6 +37,8 @@ data class Download(
     val maxUploadSpeed: Long = 0, // 0 = unlimited
     val retryCount: Int = 0,
     val lastManualAction: Long = 0, 
-    val scheduledStartTime: Long? = null, // NEW: Support for individual scheduled starts
+    val scheduledStartTime: Long? = null,
+    val source: String? = "App", // 'App' or 'Remote'
+    val infoHash: String? = null, // Torrent info hash (used for .torrent file name)
     val timestamp: Long = System.currentTimeMillis()
 )

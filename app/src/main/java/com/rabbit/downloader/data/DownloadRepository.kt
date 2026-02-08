@@ -9,6 +9,27 @@ import java.util.UUID
 
 class DownloadRepository(private val appDao: AppDao, private val context: android.content.Context) {
 
+    companion object {
+        // Cooldown for GIDs that were manually deleted to prevent them from being "discovered" as new remote tasks
+        private val deletionCooldown = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        fun markAsDeleted(gid: String?) {
+            if (gid == null) return
+            deletionCooldown[gid] = System.currentTimeMillis()
+        }
+
+        fun isRecentlyDeleted(gid: String?): Boolean {
+            if (gid == null) return false
+            val timestamp = deletionCooldown[gid] ?: return false
+            // 2 minute cooldown
+            if (System.currentTimeMillis() - timestamp > 120000L) {
+                deletionCooldown.remove(gid)
+                return false
+            }
+            return true
+        }
+    }
+
     fun enqueueDownloadWork() {
         android.util.Log.d("DownloadRepository", "enqueueDownloadWork() called")
         val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
@@ -147,6 +168,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateFormatSelection(gid, format, quality)
     }
 
+    suspend fun updateInfoHash(gid: String, infoHash: String) {
+        appDao.updateInfoHash(gid, infoHash)
+    }
+
     suspend fun updateSequential(gid: String, isSequential: Boolean) {
         appDao.updateSequential(gid, isSequential)
     }
@@ -207,6 +232,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             if (deleteFile) {
                 performFileDeletion(download)
             }
+            markAsDeleted(gid)
         }
         appDao.deleteDownload(gid)
     }
@@ -220,6 +246,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             if (deleteFile) {
                 performFileDeletion(download)
             }
+            markAsDeleted(download.gid)
         }
         appDao.deleteDownloadById(id)
     }
@@ -265,6 +292,16 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                              if (af.exists()) af.delete()
                         }
                     }
+               }
+               
+               // 3. Delete .torrent metadata files (for torrent downloads)
+               if (download.engine == "aria2" && !download.infoHash.isNullOrBlank()) {
+                   // Aria2 saves .torrent files using the info hash as filename
+                   val torrentFile = java.io.File(targetDir, "${download.infoHash}.torrent")
+                   if (torrentFile.exists()) {
+                       android.util.Log.d("DownloadRepository", "Deleting .torrent file: ${torrentFile.name}")
+                       torrentFile.delete()
+                   }
                }
             }
         } catch (e: Exception) {
