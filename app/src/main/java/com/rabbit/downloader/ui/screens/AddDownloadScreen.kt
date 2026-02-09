@@ -4,6 +4,7 @@ package com.rabbit.downloader.ui.screens
 import android.app.Application
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -97,6 +98,17 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                    trimmed.startsWith("file://")) {
             viewModel.fetchMetadata(trimmed)
         }
+    }
+
+    val mediaExtensions = listOf("mp4", "mkv", "avi", "webm", "mov", "mp3", "m4a", "wav", "flac", "ogg", "opus")
+    val isMediaDetected = remember(metadata, extractedName) {
+        (metadata?.formats?.any { 
+            (it.vcodec != "none" && it.vcodec != null) || 
+            (it.acodec != "none" && it.acodec != null) 
+        } == true) || (extractedName?.let { name ->
+            val lowerName = name.lowercase()
+            mediaExtensions.any { lowerName.endsWith(".$it") || lowerName.contains(".$it?") }
+        } == true)
     }
 
     Scaffold(
@@ -205,7 +217,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                             )
                         }
 
-                        if (metadata != null && !isFetching && !hideQualityPreview) {
+                        if (metadata != null && !isFetching && !hideQualityPreview && isMediaDetected) {
                             Spacer(modifier = Modifier.height(24.dp))
                             
                             Text(
@@ -357,7 +369,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (metadata != null) {
+                    if (isMediaDetected) {
                         Button(
                             onClick = { viewModel.streamVideo() },
                             modifier = Modifier
@@ -392,7 +404,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                         startImmediately = startImmediately
                                     )
                                 } else {
-                                    val isVideo = metadata != null
+                                    val isVideo = isMediaDetected
                                     viewModel.addDownload(
                                         url = trimmed,
                                         isVideo = isVideo,
@@ -650,30 +662,33 @@ fun MediaTypeChip(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val backgroundColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+    val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    
     Surface(
         modifier = Modifier
             .clickable(onClick = onClick)
-            .height(48.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            .height(56.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = backgroundColor,
+        border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                modifier = Modifier.size(20.dp),
+                tint = contentColor.copy(alpha = if (isSelected) 1f else 0.7f)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                color = contentColor,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -689,11 +704,12 @@ fun FormatItem(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
-        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(16.dp),
+            .clickable { onClick() }
+            .animateContentSize(),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
         border = BorderStroke(
-            1.dp,
+            if (isSelected) 2.dp else 1.dp,
             if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
         )
     ) {
@@ -701,38 +717,75 @@ fun FormatItem(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // Extension Badge
+            Surface(
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(8.dp)
+            ) {
                 Text(
-                    text = "${format.ext.uppercase()} - ${format.note ?: "Quality Option"}",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                val isAudio = format.resolution == null || format.resolution.contains("audio only", ignoreCase = true)
-                val subText = if (isAudio) {
-                    val bitrate = format.abr?.let { " • ${it.toInt()}kbps" } ?: ""
-                    "Audio Quality$bitrate"
-                } else {
-                    "Resolution: ${format.resolution ?: "N/A"}"
-                }
-                
-                val sizeText = format.filesize?.let { size ->
-                    if (size > 0) " • ${formatBytes(size)}" else ""
-                } ?: ""
-
-                Text(
-                    text = "$subText$sizeText",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    text = format.ext.uppercase(),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                val isAudio = format.resolution == null || format.resolution.contains("audio only", ignoreCase = true)
+                val mainText = if (isAudio) {
+                    format.abr?.let { "${it.toInt()}kbps" } ?: format.note ?: "Audio"
+                } else {
+                    format.resolution ?: format.note ?: "Video"
+                }
+
+                Text(
+                    text = mainText,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val noteText = format.note?.takeIf { it.isNotBlank() && it != mainText } ?: ""
+                    val sizeText = format.filesize?.let { size ->
+                        if (size > 0) formatBytes(size) else null
+                    }
+                    
+                    Text(
+                        text = buildString {
+                            if (noteText.isNotEmpty()) append(noteText)
+                            if (sizeText != null) {
+                                if (isNotEmpty()) append(" • ")
+                                append(sizeText)
+                            }
+                            if (isEmpty()) append(if (isAudio) "High Quality Audio" else "Standard Stream")
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            
             if (isSelected) {
-                Icon(
-                    Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = CircleShape,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(4.dp)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
                 )
             }
         }

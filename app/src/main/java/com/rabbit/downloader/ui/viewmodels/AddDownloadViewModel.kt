@@ -10,6 +10,7 @@ import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.data.DownloadRepository
 import com.rabbit.downloader.YoutubeDLManager
 import com.rabbit.downloader.VideoMetadata
+import com.rabbit.downloader.VideoFormat
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,7 +101,11 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     private val _extractedName = MutableStateFlow<String?>(null)
     val extractedName: StateFlow<String?> = _extractedName.asStateFlow()
 
+    private val _currentUrl = MutableStateFlow("")
+    val currentUrl: StateFlow<String> = _currentUrl.asStateFlow()
+
     fun onUrlChanged(url: String) {
+        _currentUrl.value = url
         // Clear any previous error/metadata state when user starts typing something new
         _error.value = null
         _metadata.value = null
@@ -178,6 +183,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 android.util.Log.e("AddDownloadVM", "Error fetching metadata for $url", e)
                 _error.value = "Metadata fetch failed: ${e.message}"
             } finally {
@@ -190,40 +196,158 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         val formats = _metadata.value?.formats
         val selectedId = _selectedFormatId.value
         
-        var streamUrl: String? = null
+        var selectedFormat: VideoFormat? = null
         if (formats != null && selectedId != null) {
-            streamUrl = formats.find { it.formatId == selectedId }?.url
+            selectedFormat = formats.find { it.formatId == selectedId }
         }
         
-        if (streamUrl.isNullOrBlank() && !formats.isNullOrEmpty()) {
-             streamUrl = formats.firstOrNull { !it.url.isNullOrBlank() }?.url
+        if (selectedFormat == null && !formats.isNullOrEmpty()) {
+             val isAudioOnlySelected = _selectedFormatType.value == "Audio"
+             selectedFormat = if (isAudioOnlySelected) {
+                 // Try to find the best audio-only stream
+                 formats.filter { (it.vcodec == "none" || it.vcodec == null) && !it.url.isNullOrBlank() }
+                        .sortedByDescending { it.abr ?: 0f }
+                        .firstOrNull()
+             } else {
+                 // For YouTube/Video, we MUST prioritize combined streams (video + audio).
+                 // We prefer progressive MP4s (protocol == 'https' and ext == 'mp4') over HLS manifests
+                 // because they are much more stable in external players and don't require segment auth.
+                 val combined = formats.filter { 
+                     it.vcodec != "none" && it.vcodec != null && 
+                     it.acodec != "none" && it.acodec != null && 
+                     !it.url.isNullOrBlank()
+                 }
+                 
+                 // Progressive streams usually have protocol 'https' or 'http' in yt-dlp, 
+                 // while manifests are 'm3u8_native', 'm3u8', 'dash', etc.
+                 val progressive = combined.filter { 
+                     val p = it.protocol?.lowercase() ?: ""
+                     p == "https" || p == "http"
+                 }.sortedByDescending { it.resolution?.filter { c -> c.isDigit() }?.toIntOrNull() ?: 0 }
+                 
+                 // If we have a progressive MP4 (like itag 22 or 18), use it even if it's lower res than HLS
+                 // because it's much more likely to work in VLC.
+                 val bestProgressive = progressive.firstOrNull()
+                 
+                 // If the user manually selected something that is HLS/DASH, we might want to warn or override
+                 // but for now, if NOT selected, we pick the best progressive.
+                 bestProgressive ?: combined.sortedByDescending { 
+                     it.resolution?.filter { c -> c.isDigit() }?.toIntOrNull() ?: 0 
+                 }.firstOrNull() ?: formats.firstOrNull { it.vcodec != "none" && !it.url.isNullOrBlank() }
+             } ?: formats.firstOrNull { !it.url.isNullOrBlank() }
+        }
+        
+        // Final sanity check for YouTube: if the selected format is clearly HLS manifest (itab 301, etc.)
+        // and a progressive one is available, we override it for STREAMING to ensure it works.
+        if (selectedFormat != null && _currentUrl.value.contains("youtube.com|youtu.be".toRegex())) {
+            val p = selectedFormat.protocol?.lowercase() ?: ""
+            if (p.contains("m3u8") || p.contains("dash")) {
+                val alternative = formats?.filter { 
+                    it.vcodec != "none" && it.acodec != "none" && 
+                    (it.protocol == "https" || it.protocol == "http") 
+                }?.sortedByDescending { it.resolution?.filter { c -> c.isDigit() }?.toIntOrNull() ?: 0 }
+                ?.firstOrNull()
+                
+                if (alternative != null) {
+                    Log.d("AddDownloadVM", "Overriding HLS format ${selectedFormat.formatId} with stable progressive ${alternative.formatId} for streaming")
+                    selectedFormat = alternative
+                }
+            }
+        }
+
+        var streamUrl = selectedFormat?.url
+        val extractedHeaders = selectedFormat?.httpHeaders
+
+        // Fallback for direct links if metadata failed or it's a direct resource
+        if (streamUrl.isNullOrBlank()) {
+            val url = _currentUrl.value.trim()
+            val mediaExtensions = listOf("mp4", "mkv", "avi", "webm", "mov", "mp3", "m4a", "wav", "flac", "ogg", "opus")
+            val isMedia = mediaExtensions.any { url.lowercase().endsWith(".$it") } || 
+                          mediaExtensions.any { url.lowercase().contains(".$it?") }
+            
+            if (isMedia) {
+                streamUrl = url
+            }
         }
 
         if (!streamUrl.isNullOrBlank()) {
              try {
                 viewModelScope.launch {
-                    val userAgent = repository.getSetting("user_agent", "Rabbit/1.0") ?: "Rabbit/1.0"
+                    val fallbackUserAgent = repository.getSetting("user_agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36") ?: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36"
+                    
+                    Log.d("AddDownloadVM", "Streaming URL: $streamUrl")
+                    Log.d("AddDownloadVM", "Selected Format: ${selectedFormat?.formatId} (${selectedFormat?.resolution})")
                     
                     val intent = Intent(Intent.ACTION_VIEW)
-                    intent.setDataAndType(Uri.parse(streamUrl), "video/*")
+                    val mimeType = if (selectedFormat?.vcodec == "none" || _selectedFormatType.value == "Audio") "audio/*" else "video/*"
+                    intent.setDataAndType(Uri.parse(streamUrl), mimeType)
                     
-                    // Pass headers for players that support them (VLC, MX Player)
-                    intent.putExtra("http-user-agent", userAgent)
-                    // Some players use headers map
-                    val headers = android.os.Bundle()
-                    headers.putString("User-Agent", userAgent)
-                    intent.putExtra("headers", headers)
+                    // Bundle headers for VLC/MX Player
+                    val headersBundle = android.os.Bundle()
+                    
+                    // 1. Apply headers from yt-dlp (highest priority)
+                    var cookies: String? = null
+                    extractedHeaders?.let { headers ->
+                        Log.d("AddDownloadVM", "Applying extracted headers: ${headers.keys}")
+                        for ((key, value) in headers) {
+                            headersBundle.putString(key, value)
+                            
+                            val lowerKey = key.lowercase()
+                            if (lowerKey == "user-agent") {
+                                intent.putExtra("http-user-agent", value)
+                            } else if (lowerKey == "referer") {
+                                intent.putExtra("Referer", value)
+                                intent.putExtra("http-referrer", value)
+                            } else if (lowerKey == "cookie") {
+                                cookies = value
+                                intent.putExtra("cookies", value)
+                                intent.putExtra("http-cookie", value) // VLC specific fallback
+                            }
+                        }
+                    }
+                    
+                    // 2. Fallbacks if specific headers are missing
+                    if (!headersBundle.containsKey("User-Agent")) {
+                        headersBundle.putString("User-Agent", fallbackUserAgent)
+                        intent.putExtra("http-user-agent", fallbackUserAgent)
+                    }
+                    
+                    if (streamUrl.contains("googlevideo.com")) {
+                        Log.d("AddDownloadVM", "Applying YouTube specific fixes")
+                        if (!headersBundle.containsKey("Referer")) {
+                            headersBundle.putString("Referer", "https://www.youtube.com/")
+                            intent.putExtra("Referer", "https://www.youtube.com/")
+                            intent.putExtra("http-referrer", "https://www.youtube.com/")
+                        }
+                        // Ensure we have a cookie extra if found in headers
+                        if (cookies != null) {
+                            intent.putExtra("cookies", cookies)
+                            intent.putExtra("http-cookie", cookies)
+                        }
+                    }
+
+                    // Standard Android extra for headers
+                    intent.putExtra("headers", headersBundle)
+                    intent.putExtra("android.media.intent.extra.HTTP_HEADERS", headersBundle)
                     
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    
+                    val qualityInfo = selectedFormat?.resolution ?: selectedFormat?.note ?: "best"
+                    Toast.makeText(getApplication(), "Streaming YouTube ($qualityInfo)...", Toast.LENGTH_SHORT).show()
+                    
+                    Log.d("AddDownloadVM", "Launching intent for MIME: $mimeType")
                     getApplication<Application>().startActivity(intent)
                 }
              } catch (e: Exception) {
-                 Toast.makeText(getApplication(), "No video player found", Toast.LENGTH_SHORT).show()
+                 Log.e("AddDownloadVM", "Streaming launch failed", e)
+                 Toast.makeText(getApplication(), "No compatible video player found", Toast.LENGTH_SHORT).show()
              }
         } else {
              Toast.makeText(getApplication(), "Stream URL not available", Toast.LENGTH_SHORT).show()
         }
     }
+
+    private fun String.equalsIgnoreCase(other: String): Boolean = this.equals(other, ignoreCase = true)
 
     private suspend fun fetchTorrentMetadata(url: String) {
         withContext(Dispatchers.IO) {

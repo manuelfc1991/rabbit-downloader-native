@@ -25,7 +25,9 @@ data class VideoFormat(
     val abr: Float? = null, // Audio Bitrate (kbps)
     val url: String? = null,
     val acodec: String? = null,
-    val vcodec: String? = null
+    val vcodec: String? = null,
+    val httpHeaders: Map<String, String>? = null,
+    val protocol: String? = null
 )
 
 class YoutubeDLManager(private val context: Context) {
@@ -107,6 +109,18 @@ class YoutubeDLManager(private val context: Context) {
                     else f["format_note"] as? String
                     ?: f["format"] as? String
                 
+                val rawHeaders = (f["http_headers"] ?: map["http_headers"]) as? Map<*, *>
+                val headersMap = mutableMapOf<String, String>()
+                rawHeaders?.forEach { (k, v) -> headersMap[k.toString()] = v.toString() }
+                
+                // YouTube often puts cookies in a root-level 'cookies' or 'cookie' field if not in http_headers
+                if (!headersMap.containsKey("Cookie") && !headersMap.containsKey("cookie")) {
+                    val rootCookies = (map["cookies"] ?: map["cookie"]) as? String
+                    if (!rootCookies.isNullOrBlank()) {
+                        headersMap["Cookie"] = rootCookies
+                    }
+                }
+
                 VideoFormat(
                     formatId = f["format_id"] as? String ?: "",
                     ext = f["ext"] as? String ?: "",
@@ -116,14 +130,16 @@ class YoutubeDLManager(private val context: Context) {
                     abr = (f["abr"] as? Double)?.toFloat() ?: (f["tbr"] as? Double)?.toFloat(), // Use tbr as fallback for total bitrate
                     url = f["url"] as? String,
                     acodec = f["acodec"] as? String,
-                    vcodec = f["vcodec"] as? String
+                    vcodec = f["vcodec"] as? String,
+                    httpHeaders = headersMap,
+                    protocol = f["protocol"] as? String
                 )
             }?.filter { 
                 it.ext != "mhtml" && 
                 !(it.note?.contains("storyboard", ignoreCase = true) ?: false)
             } ?: emptyList()
             
-            android.util.Log.d("YoutubeDLManager", "Parsed ${formats.size} formats. First few resolutions: ${formats.take(3).map { it.resolution }}")
+            android.util.Log.d("YoutubeDLManager", "Parsed ${formats.size} formats. First few: ${formats.take(3).map { "${it.resolution} (${it.protocol})" }}")
 
             VideoMetadata(title, thumbnail, duration, formats)
         } catch (e: Exception) {

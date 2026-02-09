@@ -44,7 +44,7 @@ data class SettingsUiState(
     val ytdlpLatestVersion: String? = null,
     val aria2Version: String = "Loading...",
     val isCheckingUpdates: Boolean = false,
-    val userAgent: String = "Rabbit/1.0",
+    val userAgent: String = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36",
     val seedingEnabled: Boolean = true
 )
 
