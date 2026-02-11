@@ -404,10 +404,9 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                         startImmediately = startImmediately
                                     )
                                 } else {
-                                    val isVideo = isMediaDetected
                                     viewModel.addDownload(
                                         url = trimmed,
-                                        isVideo = isVideo,
+                                        isVideo = isMediaDetected,
                                         selectedFormat = if (selectedFormatType == "Audio") "bestaudio" else "best",
                                         selectedFormatId = selectedFormatId,
                                         selectedQuality = "best",

@@ -110,6 +110,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            "com.rabbit.downloader.ADD_DOWNLOAD" -> {
+                intent.getStringExtra("url")?.let { url ->
+                    viewModel.setPendingUrl(url)
+                }
+            }
         }
     }
 

@@ -30,9 +30,31 @@ fun NavGraph(navController: NavHostController) {
             val url = backStackEntry.arguments?.getString("url")
             AddDownloadScreen(navController, url)
         }
-        composable(Screen.DownloadDetails.route) { backStackEntry: NavBackStackEntry ->
+        composable(Screen.DownloadDetails.route) { backStackEntry ->
              val id = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: -1
              DownloadDetailsScreen(navController, id)
+        }
+        composable(Screen.AriaNg.route) {
+            // Fetch token and IP from ViewModel or Prefs (NavGraph might not have direct VM, but we can pass arguments or initiate a VM here)
+            // Ideally we need SettingsUiState or similar.
+            // Simplified: The screen handles fetching or we pass it here. 
+            // Better: Let the Screen fetch from its own VM or a shared one.
+            // For now, let's create a temporary VM instance or pass empty and let the screen handle it?
+            // Actually, best to fetch from AppViewModel or simple prefs.
+            
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val app = context.applicationContext as android.app.Application
+            val db = com.rabbit.downloader.data.AppDatabase.getDatabase(context)
+            val repo = com.rabbit.downloader.data.DownloadRepository(db.appDao(), app)
+            
+            // We need RPC token for auto-login.
+            // This is a blocking call in composition, not ideal, but acceptable for this "Pro" screen setup.
+            val token = kotlinx.coroutines.runBlocking { repo.getRpcToken() }
+            
+            // Get Local IP
+            val ip = "127.0.0.1" // Localhost is fine for internal WebView
+            
+            com.rabbit.downloader.ui.screens.AriaNgScreen(navController, token, ip)
         }
     }
 }

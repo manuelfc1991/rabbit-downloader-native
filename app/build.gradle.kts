@@ -14,8 +14,8 @@ android {
         applicationId = "com.rabbit.downloader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.1.5"
+        versionCode = 16
+        versionName = "1.1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -70,9 +70,6 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/*.so"
-            pickFirsts += "**/libaria2c.so"
-            pickFirsts += "**/libffmpeg.so"
-            pickFirsts += "**/libpython.so"
         }
     }
 }
@@ -108,7 +105,6 @@ dependencies {
     // YouTube DL
     implementation(libs.youtubedl.android)
     implementation(libs.youtubedl.android.ffmpeg)
-    implementation(libs.youtubedl.android.aria2c)
 
     testImplementation(libs.junit)
     testImplementation(libs.mockk)

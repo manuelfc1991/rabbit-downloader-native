@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Rabbit</string>
+    <string name="accessibility_description">Enables "Auto-Link Detection" to instantly detect download links when you copy them in other apps.</string>
 </resources>

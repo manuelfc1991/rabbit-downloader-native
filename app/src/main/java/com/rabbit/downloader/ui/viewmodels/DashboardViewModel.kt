@@ -26,6 +26,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     val activeDownloads: StateFlow<List<Download>>
     val finishedDownloads: StateFlow<List<Download>>
+    
+    private val _advancedDashboardEnabled = MutableStateFlow(false)
+    val advancedDashboardEnabled: StateFlow<Boolean> = _advancedDashboardEnabled
 
     private val _showDisclaimer = MutableStateFlow(false)
     val showDisclaimer: StateFlow<Boolean> = _showDisclaimer
@@ -45,6 +48,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             
         repository.enqueueDownloadWork()
         checkDisclaimer()
+        loadFeatureSettings()
+    }
+    
+    private fun loadFeatureSettings() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val enabled = repository.getSetting("advanced_dashboard_enabled", "false")?.toBoolean() ?: false
+            _advancedDashboardEnabled.value = enabled
+        }
     }
     
     private fun checkDisclaimer() {

@@ -11,4 +11,5 @@ sealed class Screen(val route: String) {
     object DownloadDetails : Screen("download_details/{id}") {
         fun createRoute(id: Int) = "download_details/$id"
     }
+    object AriaNg : Screen("ariang")
 }

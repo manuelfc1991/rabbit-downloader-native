@@ -44,6 +44,9 @@ import android.widget.Toast
 import com.rabbit.downloader.util.UserAgentPresets
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 
 @Composable
 @Suppress("UNUSED_VALUE")
@@ -58,6 +61,25 @@ fun SettingsScreen(navController: NavController) {
     val showClearPartialsDialog by viewModel.showClearPartialsDialog.collectAsState()
     val showNukeDialog by viewModel.showNukeDialog.collectAsState()
     val showUserAgentDialog = remember { mutableStateOf(false) }
+    
+    // Live check: Refresh accessibility status whenever the user returns to this screen
+    val lifecycleOwner = LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.checkRabbitMagicStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Initial check
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.checkRabbitMagicStatus()
+    }
 
     Scaffold(
         topBar = {
@@ -253,6 +275,16 @@ fun SettingsScreen(navController: NavController) {
 
             item {
                 SettingsCategory("Network & Battery") {
+                    // Auto-Link Detection (Accessibility) Status
+                    SettingSwitchItem(
+                        title = "Auto-Link Detection",
+                        description = if (uiState.rabbitMagicEnabled) "Active: Automatically detecting links from clipboard." else "Disabled: Tap to enable smart background detection.",
+                        checked = uiState.rabbitMagicEnabled,
+                        onCheckedChange = { 
+                            viewModel.openAccessibilitySettings() 
+                        }
+                    )
+                    
                     SettingSwitchItem(
                         title = "Wi-Fi Only",
                         description = "Only start or resume downloads when connected to Wi-Fi to save mobile data.",
@@ -457,6 +489,12 @@ fun SettingsScreen(navController: NavController) {
             item {
                 SettingsCategory("Remote Access") {
                     Column(modifier = Modifier.padding(16.dp)) {
+                        SettingSwitchItem(
+                            title = "Console",
+                            description = "Enable the experimental web console for advanced monitoring.",
+                            checked = uiState.advancedDashboardEnabled,
+                            onCheckedChange = { viewModel.updateAdvancedDashboardEnabled(it) }
+                        )
                         SettingSwitchItem(
                             title = "Enable Remote Access",
                             description = "Allow control via Web UI using the RPC secret provided below. Works best with Aria2 browser extensions.",

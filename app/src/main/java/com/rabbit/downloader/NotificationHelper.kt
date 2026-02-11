@@ -24,8 +24,11 @@ class NotificationHelper(private val context: Context) {
     companion object {
         private const val CHANNEL_ID = "rabbit_download_channel"
         private const val SERVICE_CHANNEL_ID = "rabbit_silent_status_v3"
+        private const val LINK_CHANNEL_ID = "rabbit_link_discovery"
         private const val PROGRESS_NOTIF_ID = 999
         private const val REMOTE_NOTIF_ID = 1000
+        private const val LINK_NOTIF_ID = 1001
+        private const val ACCESSIBILITY_PROMPT_ID = 1002
     }
 
     init {
@@ -52,6 +55,14 @@ class NotificationHelper(private val context: Context) {
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(serviceChannel)
+
+            // 3. Link discovery channel
+            val linkName = "Link Discovery"
+            val linkChannel = NotificationChannel(LINK_CHANNEL_ID, linkName, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Notifications for detected download links"
+                setShowBadge(true)
+            }
+            notificationManager.createNotificationChannel(linkChannel)
         }
     }
 
@@ -234,6 +245,119 @@ class NotificationHelper(private val context: Context) {
         val notifId = (crc.value.toInt()) + 2000
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
+    }
+
+    fun showLinkDetectedNotification(url: String) {
+        if (ActivityCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = "com.rabbit.downloader.ADD_DOWNLOAD"
+            putExtra("url", url)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(
+            context, url.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, LINK_CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
+            .setContentTitle("Link Detected")
+            .setContentText("Download $url?")
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(R.drawable.ic_launcher_monochrome, "DOWNLOAD NOW", pendingIntent)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        }
+
+        NotificationManagerCompat.from(context).notify(LINK_NOTIF_ID, builder.build())
+    }
+
+    fun showAccessibilityPrompt() {
+        val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, LINK_CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
+            .setContentTitle("Enable Rabbit Magic")
+            .setContentText("Background link detection is disabled by Android. Tap here to enable it in Accessibility.")
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        }
+
+        NotificationManagerCompat.from(context).notify(ACCESSIBILITY_PROMPT_ID, builder.build())
+    }
+
+    fun showClipboardMonitorSilentNotification() {
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
+            .setContentTitle("Rabbit Link Monitor")
+            .setContentText("Monitoring clipboard for download links...")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setGroup("rabbit_service_group")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
+
+        NotificationManagerCompat.from(context).notify(1005, builder.build())
+    }
+
+    fun getClipboardMonitorForegroundInfo(): ForegroundInfo {
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
+            .setContentTitle("Rabbit Link Monitor")
+            .setContentText("Monitoring clipboard for download links...")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true)
+            .setSilent(true)
+            .setGroup("rabbit_service_group")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
+
+        return ForegroundInfo(1005, builder.build())
     }
 
     fun cancelProgress() {

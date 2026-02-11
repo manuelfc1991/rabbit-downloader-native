@@ -45,7 +45,9 @@ data class SettingsUiState(
     val aria2Version: String = "Loading...",
     val isCheckingUpdates: Boolean = false,
     val userAgent: String = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36",
-    val seedingEnabled: Boolean = true
+    val seedingEnabled: Boolean = true,
+    val rabbitMagicEnabled: Boolean = false,
+    val advancedDashboardEnabled: Boolean = false
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -70,7 +72,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     init {
         loadSettings()
         fetchEngineVersions()
+        checkRabbitMagicStatus()
     }
+
+    fun checkRabbitMagicStatus() {
+        val isEnabled = com.rabbit.downloader.util.AccessibilityUtils.isAccessibilityServiceEnabled(getApplication())
+        _uiState.value = _uiState.value.copy(rabbitMagicEnabled = isEnabled)
+    }
+
     private fun loadSettings() {
         viewModelScope.launch(Dispatchers.IO) {
             // Repository access here triggers lazy init on IO thread
@@ -97,7 +106,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 rpcToken = rpcToken,
                 ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "false").toBoolean(),
                 userAgent = settings["user_agent"] ?: "Rabbit/1.0",
-                seedingEnabled = (settings["seeding_enabled"] ?: "true").toBoolean()
+                seedingEnabled = (settings["seeding_enabled"] ?: "true").toBoolean(),
+                advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean()
             )
             
             withContext(Dispatchers.Main) {
@@ -224,6 +234,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("seeding_enabled", enabled.toString())
     }
 
+    fun updateAdvancedDashboardEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(advancedDashboardEnabled = enabled)
+        saveSetting("advanced_dashboard_enabled", enabled.toString())
+    }
+
     fun updateYtdlpAutoUpdate(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(ytdlpAutoUpdate = enabled)
         saveSetting("ytdlp_auto_update", enabled.toString())
@@ -245,6 +260,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    fun openAccessibilitySettings() {
+        val intent = android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        getApplication<Application>().startActivity(intent)
+        Toast.makeText(getApplication(), "Please enable 'Auto-Link Detection' service", Toast.LENGTH_LONG).show()
     }
 
     fun forceUpdateEngine() {

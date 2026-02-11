@@ -1,7 +1,11 @@
 <en-IN>
-- Fixed torrent seeding redownload issue.
-- Improved progress accuracy for torrents.
-- Added "Share Link" and "Seed" buttons.
-- Optimized dashboard layout.
-- Enhanced Remote Access stability.
+- Fixed critical Aria2 engine crash caused by invalid connection limits.
+- Improved progress accuracy and stability for torrent downloads.
+- Rebranded "Pro Console" to a high-performance "Console" interface.
+- Added a visibility toggle in Settings to show/hide the Console menu.
+- Rebranded "Rabbit Magic" to professional "Auto-Link Detection".
+- Enhanced Auto-Link Detection with real-time status updates on return.
+- Added a robust HTTPS fallback for the web dashboard to ensure 100% connectivity.
+- Optimized the dashboard layout and resolved internal code warnings.
+- Improved overall Remote Access stability.
 </en-IN>

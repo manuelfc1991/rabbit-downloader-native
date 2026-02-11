@@ -1,10 +1,8 @@
 package com.rabbit.downloader.ui.screens
 
 import android.app.Application
-import com.rabbit.downloader.BuildConfig
 import com.rabbit.downloader.R
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
@@ -17,7 +15,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.MoreVert
@@ -78,6 +75,7 @@ fun DashboardScreen(navController: NavController) {
     val finishedDownloads by viewModel.finishedDownloads.collectAsState()
     val selectedTabIndex by viewModel.selectedTabIndex.collectAsState()
     val showDisclaimer by viewModel.showDisclaimer.collectAsState()
+    val advancedDashboardEnabled by viewModel.advancedDashboardEnabled.collectAsState()
     
     var showMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -204,6 +202,19 @@ fun DashboardScreen(navController: NavController) {
                                 },
                                 leadingIcon = { Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                             )
+                            if (advancedDashboardEnabled) {
+                                DropdownMenuItem(
+                                    text = { Text("Console", color = MaterialTheme.colorScheme.onSurface) },
+                                    onClick = { 
+                                        navController.navigate(Screen.AriaNg.route)
+                                        showMenu = false 
+                                    },
+                                    leadingIcon = { 
+                                        // Use a relevant icon, e.g. PlayArrow (Console)
+                                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary) 
+                                    }
+                                )
+                            }
                             Divider(color = MaterialTheme.colorScheme.outlineVariant)
                             DropdownMenuItem(
                                 text = { Text("Settings", color = MaterialTheme.colorScheme.onSurface) },
@@ -258,7 +269,10 @@ fun DashboardScreen(navController: NavController) {
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text("Rabbit Downloader", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val versionName = try {
+                                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                                } catch (_: Exception) { "Unknown" }
+                                Text("Version $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(16.dp))
                                 
                                 Text("Rabbit is a premium, native interface for high-performance downloading. It is powered by independent, world-class open-source engines:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
@@ -484,7 +498,7 @@ fun DownloadListContent(
                 text = emptyMessage,
                 style = MaterialTheme.typography.bodyLarge,
                 color = emptyMessageColor,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 32.dp)
             )
         }
