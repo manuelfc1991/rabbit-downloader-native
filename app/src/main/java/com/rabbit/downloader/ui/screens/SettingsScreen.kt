@@ -120,6 +120,12 @@ fun SettingsScreen(navController: NavController) {
                         checked = uiState.darkMode,
                         onCheckedChange = { viewModel.updateDarkMode(it) }
                     )
+                    SettingSwitchItem(
+                        title = "Haptic Feedback",
+                        description = "Vibrate when starting or deleting downloads.",
+                        checked = uiState.hapticEnabled,
+                        onCheckedChange = { viewModel.updateHapticEnabled(it) }
+                    )
                 }
             }
 

@@ -16,7 +16,7 @@ interface AppDao {
     @Query("SELECT * FROM downloads WHERE status IN (:statuses) ORDER BY timestamp DESC")
     fun getDownloadsByStatus(statuses: List<String>): Flow<List<Download>>
 
-    @Query("SELECT * FROM downloads WHERE status IN (:statuses)")
+    @Query("SELECT * FROM downloads WHERE status IN (:statuses) ORDER BY timestamp DESC")
     suspend fun getDownloadsByStatusSync(statuses: List<String>): List<Download>
 
     @Query("SELECT * FROM downloads WHERE status = 'Pending'")
@@ -39,6 +39,9 @@ interface AppDao {
 
     @Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")
     suspend fun updateStatus(gid: String, status: String, timestamp: Long = 0)
+
+    @Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, uploadSpeed = :uploadSpeed, eta = :eta, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")
+    suspend fun updateStatusByUrl(url: String, status: String, progress: Float, speed: String?, uploadSpeed: String?, eta: String?, timestamp: Long = 0)
 
     @Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp > 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")
     suspend fun updateStatusByUrl(url: String, status: String, timestamp: Long = 0)
@@ -114,6 +117,9 @@ interface AppDao {
 
     @Query("SELECT value FROM settings WHERE `key` = :key")
     suspend fun getSetting(key: String): String?
+
+    @Query("SELECT value FROM settings WHERE `key` = :key")
+    fun getSettingFlow(key: String): Flow<String?>
 
     @Query("SELECT * FROM settings")
     suspend fun getAllSettings(): List<Setting>

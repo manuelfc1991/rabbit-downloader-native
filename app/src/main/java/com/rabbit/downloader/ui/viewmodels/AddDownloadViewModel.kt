@@ -66,6 +66,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     private val _hideQualityPreview = MutableStateFlow(false)
     val hideQualityPreview: StateFlow<Boolean> = _hideQualityPreview.asStateFlow()
 
+    private val _hapticEnabled = MutableStateFlow(true)
+    val hapticEnabled: StateFlow<Boolean> = _hapticEnabled.asStateFlow()
+
     init {
         val database = AppDatabase.getDatabase(application)
         repository = DownloadRepository(database.appDao(), application)
@@ -79,6 +82,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val hide = repository.getSetting("hide_quality_preview", "false")?.toBoolean() ?: false
             _hideQualityPreview.value = hide
+
+            val haptic = repository.getSetting("haptic_enabled", "true")?.toBoolean() ?: true
+            _hapticEnabled.value = haptic
         }
     }
 

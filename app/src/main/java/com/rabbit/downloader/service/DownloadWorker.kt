@@ -3,6 +3,7 @@ package com.rabbit.downloader.service
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.rabbit.downloader.Aria2ProcessManager
 import com.rabbit.downloader.NotificationHelper
@@ -25,6 +26,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.net.ConnectException
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import kotlin.math.log10
 import kotlin.math.pow
 import android.net.ConnectivityManager
@@ -32,6 +35,7 @@ import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.PowerManager
 
 class DownloadWorker(
     private val context: Context,
@@ -74,9 +78,20 @@ class DownloadWorker(
         )
     }
 
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        return notificationHelper.getForegroundInfo("Initializing Engines...", 0f, null, 0)
+    }
+
     override suspend fun doWork(): Result = coroutineScope {
         Log.d("DownloadWorker", "Work started")
         
+        // Android 12+ requires immediate foregrounding for background-started workers
+        try {
+            setForeground(getForegroundInfo())
+        } catch (e: Exception) {
+            Log.w("DownloadWorker", "Failed to set initial foreground info: ${e.message}")
+        }
+
         try {
             val success = aria2Manager.startAria2()
             if (!success) {
@@ -131,6 +146,18 @@ class DownloadWorker(
 
                 updateStatsAndNotifications(rulesSatisfied)
                 
+                // Throttle widget updates when screen is off to save battery and avoid system throttling
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val isInteractive = pm?.isInteractive ?: true
+                if (isInteractive) {
+                    repository.notifyWidget()
+                } else {
+                    // When screen is off, only update widget every ~30 seconds (roughly every 20 loops)
+                    if (System.currentTimeMillis() % 30000 < 1500) {
+                        repository.notifyWidget()
+                    }
+                }
+                
                 // Only sync global settings once per few loops or if explicit check needed
                 if (System.currentTimeMillis() % 10000 < 1000) {
                     syncGlobalSettings()
@@ -154,6 +181,10 @@ class DownloadWorker(
                 if (activeCount == 0 && activeYoutubeDLJobs.isEmpty() && !remoteEnabled) {
                     // Small grace period to ensure we aren't just transitioning states (e.g. metadata fetching)
                     delay(3000)
+                    // One final sync before dying to ensure "Completed" status is persistent
+                    updateStatsAndNotifications(rulesSatisfied)
+                    repository.notifyWidget()
+                    
                     val retryActiveCount = repository.getDownloadsByStatusSync(activeStatuses).size
                     if (retryActiveCount == 0 && activeYoutubeDLJobs.isEmpty()) {
                         Log.d("DownloadWorker", "No active downloads and remote access disabled, stopping worker")
@@ -172,9 +203,6 @@ class DownloadWorker(
         }
     }
 
-    private suspend fun checkBackgroundRules(): Boolean {
-        return policyManager.canDownload()
-    }
 
     private fun isWifiConnected(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -498,7 +526,7 @@ class DownloadWorker(
 
                             val etaText = formatEta(correctedEta)
                             val status = if (progress > 0) "Downloading" else "Starting"
-                            repository.updateStatus(gid, status, progress, speed, etaText)
+                            repository.updateStatus(gid, status, progress, speed, etaText, notify = false)
                             
                             if (!totalSize.isNullOrBlank()) {
                                 repository.updateFileSize(gid, totalSize)
@@ -522,7 +550,7 @@ class DownloadWorker(
                 }
                 
                 if (response != null && response.exitCode == 0) {
-                    repository.updateStatus(gid, "Completed", 100f)
+                    repository.updateStatus(gid, "Completed", 100f) // notify = true
                     notificationHelper.showCompleted(download.title ?: download.url)
                     repository.enqueueDownloadWork() 
                 } else if (!isStopped) {
@@ -641,7 +669,7 @@ class DownloadWorker(
                 Log.d("DownloadWorker", "Magnet pivoting: ${task.gid} -> $nextGid")
                 repository.updateGid(download.id, nextGid)
                 // Reset status to "Starting" for the new GID so it doesn't stay "Completed" (from metadata task)
-                repository.updateStatus(nextGid, "Starting")
+                repository.updateStatus(nextGid, "Starting", notify = false)
             }
         }
 
@@ -669,7 +697,7 @@ class DownloadWorker(
                     if (remoteEnabled && !recentlyEdited) {
                          // Task is active in engine but DB said it was paused -> Remote Resume
                         Log.i("DownloadWorker", "Remote resume detected for ${task.gid} (Engine: active, DB: Paused).")
-                        repository.updateStatus(task.gid, "Downloading")
+                        repository.updateStatus(task.gid, "Downloading", notify = false)
                     } else if (!remoteEnabled || recentlyEdited) {
                         // Remote disabled or just paused locally: App UI is the source of truth. Enforce pause.
                         Log.d("DownloadWorker", "Enforcing local Pause on active task ${task.gid} (RecentlyEdited=$recentlyEdited)")
@@ -683,7 +711,7 @@ class DownloadWorker(
                     if (policyManager.canDownload(download.scheduledStartTime)) {
                          // If it was waiting (e.g. for WiFi) and is now running, we assume it's valid to resume
                         Log.i("DownloadWorker", "Auto-resume detected for ${task.gid}. Updating DB to Downloading.")
-                        repository.updateStatus(task.gid, "Downloading")
+                        repository.updateStatus(task.gid, "Downloading", notify = false)
                     } else {
                         // Engine is active but it's not time yet. Enforce pause and keep Waiting status.
                         Log.d("DownloadWorker", "Enforcing schedule pause on active engine task ${task.gid}")
@@ -709,9 +737,10 @@ class DownloadWorker(
                 "Magnet Download: Fetching Metadata...", "Magnet Metadata", 
                 "Video Download (Pending)", "Pending", "Starting"
             )
-            val isPlaceholder = download.title.isNullOrBlank() || placeholders.contains(download.title) || download.title?.startsWith("youtubedl_") == true
+            val title = download.title
+            val isPlaceholder = title.isNullOrBlank() || placeholders.contains(title) || title.startsWith("youtubedl_")
             
-            if (!newTitle.isNullOrBlank() && (isPlaceholder || download.title != newTitle)) {
+            if (!newTitle.isNullOrBlank() && (isPlaceholder || title != newTitle)) {
                 repository.updateTitle(task.gid, newTitle)
             }
 
@@ -752,14 +781,15 @@ class DownloadWorker(
                         progress > 0 -> "Downloading"
                         else -> "Starting"
                     }
-                    repository.updateStatus(task.gid, status, progress, downloadSpeed, uploadSpeed, eta)
+                    val notify = status == "Completed" || status == "Seeding"
+                    repository.updateStatus(task.gid, status, progress, downloadSpeed, uploadSpeed, eta, notify = notify)
                 } else {
                     // Just update progress/speeds/eta but keep "Paused" status
-                    repository.updateStatus(task.gid, "Paused", progress, downloadSpeed, uploadSpeed, eta)
+                    repository.updateStatus(task.gid, "Paused", progress, downloadSpeed, uploadSpeed, eta, notify = false)
                 }
             } else {
                 // Just update progress/speeds/eta but not status
-                repository.updateStatus(task.gid, download.status ?: "Waiting", progress, downloadSpeed, uploadSpeed, eta)
+                repository.updateStatus(task.gid, download.status ?: "Waiting", progress, downloadSpeed, uploadSpeed, eta, notify = false)
             }
             
             repository.updateFileSize(task.gid, formatSize(totalSize))
@@ -775,7 +805,7 @@ class DownloadWorker(
                 val isTorrent = task.bittorrent != null
                 val fileName = getAria2TaskName(task)
                 val absolutePath = if (isTorrent && !fileName.isNullOrBlank()) {
-                    java.io.File(task.dir, fileName).absolutePath
+                    File(task.dir, fileName).absolutePath
                 } else {
                     task.files?.firstOrNull()?.path ?: task.dir
                 }
@@ -803,7 +833,7 @@ class DownloadWorker(
                     if (!recentlyEdited) {
                         // Task is paused in engine but DB says Downloading -> Remote Pause
                         Log.i("DownloadWorker", "Remote pause detected for ${task.gid}. Updating DB to Paused.")
-                        repository.updateStatus(task.gid, "Paused")
+                        repository.updateStatus(task.gid, "Paused", notify = false)
                     } else {
                         // User just resumed locally, but engine is still paused. Unpause it.
                         Log.d("DownloadWorker", "Enforcing local resume (unpause) on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
@@ -818,7 +848,7 @@ class DownloadWorker(
                         // Check schedule before setting to "Waiting"
                         if (policyManager.canDownload(download.scheduledStartTime)) {
                             Log.i("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB to Waiting.")
-                            repository.updateStatus(task.gid, "Waiting")
+                            repository.updateStatus(task.gid, "Waiting", notify = false)
                         } else {
                             Log.d("DownloadWorker", "Remote resume ignored for ${task.gid} due to schedule.")
                         }
@@ -862,13 +892,13 @@ class DownloadWorker(
                         "active" -> "Downloading"
                         else -> download.status ?: "Waiting"
                     }
-                    repository.updateStatus(task.gid, dbStatus, calculateProgress(task))
+                    repository.updateStatus(task.gid, dbStatus, calculateProgress(task), notify = false)
                 } else {
-                    repository.updateStatus(task.gid, "Paused", calculateProgress(task))
+                    repository.updateStatus(task.gid, "Paused", calculateProgress(task), notify = false)
                 }
             } else {
                 // Keep the "Waiting for..." status
-                repository.updateStatus(task.gid, download.status ?: "Waiting", calculateProgress(task))
+                repository.updateStatus(task.gid, download.status ?: "Waiting", calculateProgress(task), notify = false)
             }
         }
 
@@ -898,7 +928,7 @@ class DownloadWorker(
                         // Preserve high progress (reseed) during pivot if it was a manual action
                         val recentlyEdited = (System.currentTimeMillis() - (download.lastManualAction)) < 30000L
                         val initialProgress = if (recentlyEdited && download.progress >= 99f) 100f else 0f
-                        repository.updateStatus(newGid, "Waiting", initialProgress)
+                        repository.updateStatus(newGid, "Waiting", initialProgress, notify = false)
 
                         // --- NEW: Save Torrent Metadata to DB ---
                         try {
@@ -1006,13 +1036,13 @@ class DownloadWorker(
                                     // but mark it as Error or Paused rather than flat-out deleting it, 
                                     // so the user at least sees SOMETHING on the list.
                                     Log.w("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")
-                                    repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine")
+                                    repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine", notify = false)
                                 }
                                 "Error"
                             }
                             "15" -> {
                                 // Permission Denied / File already exists common on Android Scoped Storage
-                                repository.updateStatus(task.gid, "Error", 0f, null, "Permission Denied: File already exists or dir restricted.")
+                                repository.updateStatus(task.gid, "Error", 0f, null, "Permission Denied: File already exists or dir restricted.", notify = false)
                                 "Error"
                             }
                             else -> "Error"
@@ -1164,7 +1194,7 @@ class DownloadWorker(
 
     private fun getLocalIpAddress(): String {
         try {
-            val interfaces = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            val interfaces = NetworkInterface.getNetworkInterfaces().toList()
             // Priority: Wi-Fi (wlan) > Ethernet (eth) > Other Mobile/LTE (rmnet/p2p)
             val sortedIntfs = interfaces.sortedBy { intf ->
                 when {
@@ -1179,7 +1209,7 @@ class DownloadWorker(
                 val addresses = intf.inetAddresses
                 while (addresses.hasMoreElements()) {
                     val addr = addresses.nextElement()
-                    if (addr is java.net.Inet4Address && !addr.isLoopbackAddress) {
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         return addr.hostAddress ?: continue
                     }
                 }
@@ -1202,7 +1232,7 @@ class DownloadWorker(
         return String.format(Locale.US, "%.2f %s", bytes / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
     }
 
-    private fun calculateEta(task: com.rabbit.downloader.network.model.Aria2Task): String {
+    private fun calculateEta(task: Aria2Task): String {
         return try {
             val total = task.totalLength.toLong()
             val completed = task.completedLength.toLong()
@@ -1230,7 +1260,7 @@ class DownloadWorker(
         }
     }
 
-    private fun calculateProgress(task: com.rabbit.downloader.network.model.Aria2Task): Float {
+    private fun calculateProgress(task: Aria2Task): Float {
         if (task.status == "complete") return 100f
         
         return try {
@@ -1270,7 +1300,7 @@ class DownloadWorker(
         }
     }
 
-    private fun getAria2TaskName(task: com.rabbit.downloader.network.model.Aria2Task): String? {
+    private fun getAria2TaskName(task: Aria2Task): String? {
         // 1. Torrent Name
         val torrentName = task.bittorrent?.info?.name?.replace("[METADATA]", "")?.trim()
         if (!torrentName.isNullOrBlank()) {
@@ -1282,7 +1312,7 @@ class DownloadWorker(
         
         // 2. Filename from first file
         task.files?.firstOrNull()?.let { file ->
-            if (!file.path.isNullOrBlank()) {
+            if (file.path.isNotBlank()) {
                 val f = File(file.path)
                 val fileName = f.name.replace("[METADATA]", "").trim()
                 if (fileName.isNotBlank()) return fileName

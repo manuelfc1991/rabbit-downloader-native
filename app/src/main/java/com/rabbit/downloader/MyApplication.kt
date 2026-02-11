@@ -67,12 +67,14 @@ class MyApplication : Application() {
             // ContextCompat.startForegroundService(this, intent)
             
             // Check if accessibility is needed for Android 10+
+            /* Disable automatic prompt. User can enable it from settings.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 if (!com.rabbit.downloader.util.AccessibilityUtils.isAccessibilityServiceEnabled(this)) {
                     val notificationHelper = NotificationHelper(this)
                     notificationHelper.showAccessibilityPrompt()
                 }
             }
+            */
         } catch (e: Exception) {
             Log.e("MyApplication", "Failed to start Clipboard Monitor", e)
         }

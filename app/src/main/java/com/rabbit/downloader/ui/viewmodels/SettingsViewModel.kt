@@ -47,7 +47,8 @@ data class SettingsUiState(
     val userAgent: String = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36",
     val seedingEnabled: Boolean = true,
     val rabbitMagicEnabled: Boolean = false,
-    val advancedDashboardEnabled: Boolean = false
+    val advancedDashboardEnabled: Boolean = false,
+    val hapticEnabled: Boolean = true
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -107,7 +108,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "false").toBoolean(),
                 userAgent = settings["user_agent"] ?: "Rabbit/1.0",
                 seedingEnabled = (settings["seeding_enabled"] ?: "true").toBoolean(),
-                advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean()
+                advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean(),
+                hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean()
             )
             
             withContext(Dispatchers.Main) {
@@ -237,6 +239,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateAdvancedDashboardEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(advancedDashboardEnabled = enabled)
         saveSetting("advanced_dashboard_enabled", enabled.toString())
+    }
+
+    fun updateHapticEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(hapticEnabled = enabled)
+        saveSetting("haptic_enabled", enabled.toString())
     }
 
     fun updateYtdlpAutoUpdate(enabled: Boolean) {

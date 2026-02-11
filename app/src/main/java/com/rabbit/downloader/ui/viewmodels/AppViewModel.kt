@@ -28,10 +28,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingUrl = MutableStateFlow<String?>(null)
     val pendingUrl: StateFlow<String?> = _pendingUrl.asStateFlow()
 
+    private val _pendingDownloadId = MutableStateFlow<Int?>(null)
+    val pendingDownloadId: StateFlow<Int?> = _pendingDownloadId.asStateFlow()
+
+    private val _onboardingCompleted = MutableStateFlow(true) // Default to true until checked
+    val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted.asStateFlow()
+
     init {
         val database = AppDatabase.getDatabase(application)
         repository = DownloadRepository(database.appDao(), application)
         loadThemeSettings()
+        checkOnboardingStatus()
         startNightOwlMonitoring()
         startThemeUpdateMonitoring()
     }
@@ -42,6 +49,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPendingUrl() {
         _pendingUrl.value = null
+    }
+
+    fun setPendingDownloadId(id: Int?) {
+        _pendingDownloadId.value = id
+    }
+
+    fun clearPendingDownloadId() {
+        _pendingDownloadId.value = null
     }
 
     fun addTorrentFile(uri: android.net.Uri) {
@@ -94,6 +109,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun enqueueDownloadWork() {
         repository.enqueueDownloadWork()
+    }
+
+    private fun checkOnboardingStatus() {
+        viewModelScope.launch {
+            val completed = (repository.getSetting("onboarding_completed", "false") ?: "false").toBoolean()
+            _onboardingCompleted.value = completed
+        }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch {
+            repository.setSetting("onboarding_completed", "true")
+            _onboardingCompleted.value = true
+        }
     }
 
     private fun loadThemeSettings() {

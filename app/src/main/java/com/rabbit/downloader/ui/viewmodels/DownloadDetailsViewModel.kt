@@ -41,6 +41,9 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     private val _hideQualityPreview = MutableStateFlow(false)
     val hideQualityPreview: StateFlow<Boolean> = _hideQualityPreview.asStateFlow()
 
+    private val _hapticEnabled = MutableStateFlow(true)
+    val hapticEnabled: StateFlow<Boolean> = _hapticEnabled.asStateFlow()
+
     // Staged UI state for file selections: gid_fileIndex -> isSelected
     private val stagedSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     
@@ -108,6 +111,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         
         viewModelScope.launch {
             _hideQualityPreview.value = repository.getSetting("hide_quality_preview", "false").toBoolean()
+            _hapticEnabled.value = repository.getSetting("haptic_enabled", "true").toBoolean()
         }
     }
 

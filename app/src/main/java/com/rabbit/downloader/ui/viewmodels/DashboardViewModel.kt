@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,6 +30,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     
     private val _advancedDashboardEnabled = MutableStateFlow(false)
     val advancedDashboardEnabled: StateFlow<Boolean> = _advancedDashboardEnabled
+    
+    private val _hapticEnabled = MutableStateFlow(true)
+    val hapticEnabled: StateFlow<Boolean> = _hapticEnabled
 
     private val _showDisclaimer = MutableStateFlow(false)
     val showDisclaimer: StateFlow<Boolean> = _showDisclaimer
@@ -48,13 +52,19 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             
         repository.enqueueDownloadWork()
         checkDisclaimer()
-        loadFeatureSettings()
+        observeFeatureSettings()
     }
     
-    private fun loadFeatureSettings() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val enabled = repository.getSetting("advanced_dashboard_enabled", "false")?.toBoolean() ?: false
-            _advancedDashboardEnabled.value = enabled
+    private fun observeFeatureSettings() {
+        viewModelScope.launch {
+            repository.getSettingFlow("advanced_dashboard_enabled").collect { value ->
+                _advancedDashboardEnabled.value = value?.toBoolean() ?: false
+            }
+        }
+        viewModelScope.launch {
+            repository.getSettingFlow("haptic_enabled").collect { value ->
+                _hapticEnabled.value = value?.toBoolean() ?: true
+            }
         }
     }
     

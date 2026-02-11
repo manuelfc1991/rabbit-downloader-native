@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.*
 import kotlin.math.log10
 import kotlin.math.pow
@@ -48,6 +50,7 @@ import kotlin.math.pow
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) {
+    val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val application = context.applicationContext as Application
     val viewModel: AddDownloadViewModel = viewModel(
@@ -66,6 +69,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val torrentMetadata by viewModel.torrentMetadata.collectAsState()
     val torrentFiles by viewModel.torrentFiles.collectAsState()
     val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
+    val hapticEnabled by viewModel.hapticEnabled.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshSettings()
@@ -397,6 +401,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         onClick = {
                             val trimmed = text.trim()
                             if (trimmed.isNotBlank()) {
+                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 if (torrentMetadata != null) {
                                     viewModel.addTorrentDownload(
                                         url = trimmed,

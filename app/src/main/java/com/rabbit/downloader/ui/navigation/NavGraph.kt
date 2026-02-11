@@ -9,14 +9,28 @@ import androidx.navigation.NavBackStackEntry
 import com.rabbit.downloader.ui.screens.DashboardScreen
 import com.rabbit.downloader.ui.screens.SettingsScreen
 import com.rabbit.downloader.ui.screens.AddDownloadScreen
+import com.rabbit.downloader.ui.screens.OnboardingScreen
 import com.rabbit.downloader.ui.screens.DownloadDetailsScreen
+import com.rabbit.downloader.ui.viewmodels.AppViewModel
 
 @Composable
-fun NavGraph(navController: NavHostController) {
+fun NavGraph(
+    navController: NavHostController,
+    startDestination: String,
+    appViewModel: AppViewModel
+) {
     NavHost(
         navController = navController,
-        startDestination = Screen.Dashboard.route
+        startDestination = startDestination
     ) {
+        composable(Screen.Onboarding.route) {
+            OnboardingScreen(onFinished = {
+                appViewModel.completeOnboarding()
+                navController.navigate(Screen.Dashboard.route) {
+                    popUpTo(Screen.Onboarding.route) { inclusive = true }
+                }
+            })
+        }
         composable(Screen.Dashboard.route) {
             DashboardScreen(navController)
         }

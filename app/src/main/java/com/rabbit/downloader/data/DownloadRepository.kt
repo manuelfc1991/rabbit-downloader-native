@@ -76,7 +76,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return appDao.insertDownload(download)
     }
 
-    suspend fun updateStatus(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0) {
+    suspend fun updateStatus(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0, notify: Boolean = true) {
         var current = appDao.getDownloadByGid(gidOrUrl)
         val isGid = current != null
         if (current == null) {
@@ -109,9 +109,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             if (isGid && targetGid != null) {
                 appDao.updateStatus(targetGid, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)
             } else {
-                // We don't have a progress update by URL, but we can at least update status/ETA/speed if needed
-                // Actually, just update status for now if it's a URL match
-                appDao.updateStatusByUrl(targetUrl, status, timestamp)
+                appDao.updateStatusByUrl(targetUrl, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)
             }
         } else {
             if (isGid && targetGid != null) {
@@ -120,20 +118,31 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 appDao.updateStatusByUrl(targetUrl, status, timestamp)
             }
         }
+        if (notify) notifyWidget()
     }
 
-    suspend fun pauseAllDownloads() {
+    fun notifyWidget() {
+        val intent = android.content.Intent("com.rabbit.downloader.REFRESH_WIDGET")
+        intent.setComponent(android.content.ComponentName(context, "com.rabbit.downloader.widget.ActiveDownloadsWidget"))
+        intent.addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND)
+        context.sendBroadcast(intent)
+    }
+
+    suspend fun pauseAllDownloads(notify: Boolean = true) {
         val activeStatuses = listOf("Downloading", "Starting", "Pending", "Waiting")
         appDao.updateStatusForStatuses(activeStatuses, "Paused", System.currentTimeMillis())
+        if (notify) notifyWidget()
     }
 
-    suspend fun resumeAllDownloads() {
+    suspend fun resumeAllDownloads(notify: Boolean = true) {
         val pausedStatuses = listOf("Paused", "Error")
         appDao.updateStatusForStatuses(pausedStatuses, "Pending", System.currentTimeMillis())
+        if (notify) notifyWidget()
     }
 
-    suspend fun updateStatusForStatuses(statuses: List<String>, newStatus: String) {
+    suspend fun updateStatusForStatuses(statuses: List<String>, newStatus: String, notify: Boolean = true) {
         appDao.updateStatusForStatuses(statuses, newStatus)
+        if (notify) notifyWidget()
     }
 
     @Suppress("unused")
@@ -143,6 +152,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
     suspend fun updateTitle(gid: String, title: String) {
         appDao.updateTitle(gid, title)
+        notifyWidget()
     }
 
     @Suppress("unused")
@@ -235,6 +245,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             markAsDeleted(gid)
         }
         appDao.deleteDownload(gid)
+        notifyWidget()
     }
 
     suspend fun deleteDownloadById(id: Int, deleteFile: Boolean = false) {
@@ -249,6 +260,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             markAsDeleted(download.gid)
         }
         appDao.deleteDownloadById(id)
+        notifyWidget()
     }
 
     private fun performFileDeletion(download: Download) {
@@ -640,6 +652,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     // Settings
     suspend fun getSetting(key: String, defaultValue: String?): String? {
         return appDao.getSetting(key) ?: defaultValue
+    }
+
+    fun getSettingFlow(key: String): Flow<String?> {
+        return appDao.getSettingFlow(key)
     }
 
     suspend fun getAllSettings(): Map<String, String> {

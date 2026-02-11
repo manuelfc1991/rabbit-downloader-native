@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import kotlin.math.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,7 +77,9 @@ fun DownloadDetailsScreen(
     val files by viewModel.files.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
+    val haptic = LocalHapticFeedback.current
     val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
+    val hapticEnabled by viewModel.hapticEnabled.collectAsState()
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) {
@@ -115,8 +119,10 @@ fun DownloadDetailsScreen(
                         val d = download
                         if (d != null) {
                             if (!d.gid.isNullOrBlank()) {
+                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.deleteDownload(d.gid, deleteFile)
                             } else {
+                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.deleteDownloadById(d.id, deleteFile)
                             }
                             navController.popBackStack()
@@ -551,6 +557,7 @@ fun DownloadDetailsScreen(
                         if (isCompleted && isTorrent) {
                             Button(
                                 onClick = { 
+                                    if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     download?.gid?.let { gid ->
                                         viewModel.reseed(gid)
                                     }
@@ -596,11 +603,13 @@ fun DownloadDetailsScreen(
                                         Toast.makeText(context, "Cannot open: file path unknown", Toast.LENGTH_SHORT).show()
                                     }
                                 } else if (isRunning || isPaused) {
+                                    if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dl.gid?.let { gid ->
                                         viewModel.togglePauseResume(gid)
                                     }
                                 } else {
                                     // Error or Pending Start
+                                    if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dl.gid?.let { gid ->
                                         viewModel.startDownload(gid)
                                     }

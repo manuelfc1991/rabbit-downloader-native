@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.navigation.NavController
 import com.rabbit.downloader.data.Download
@@ -76,6 +78,7 @@ fun DashboardScreen(navController: NavController) {
     val selectedTabIndex by viewModel.selectedTabIndex.collectAsState()
     val showDisclaimer by viewModel.showDisclaimer.collectAsState()
     val advancedDashboardEnabled by viewModel.advancedDashboardEnabled.collectAsState()
+    val hapticEnabled by viewModel.hapticEnabled.collectAsState()
     
     var showMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -139,6 +142,7 @@ fun DashboardScreen(navController: NavController) {
         }
     )
 
+    val haptic = LocalHapticFeedback.current
     val tabs = listOf("Active", "Finished")
     val pagerState = rememberPagerState(pageCount = { 2 })
     val coroutineScope = rememberCoroutineScope()
@@ -348,7 +352,8 @@ fun DashboardScreen(navController: NavController) {
                             TextButton(
                                 onClick = {
                                     downloadToDelete?.let { download ->
-                                        viewModel.deleteDownload(download, deleteFile)
+                                    if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.deleteDownload(download, deleteFile)
                                     }
                                     downloadToDelete = null
                                 },
@@ -449,7 +454,8 @@ fun DashboardScreen(navController: NavController) {
                 onDelete = { downloadToDelete = it },
                 onNavigateDetails = { id ->
                     navController.navigate(Screen.DownloadDetails.createRoute(id))
-                }
+                },
+                hapticEnabled = hapticEnabled
             )
         }
     }
@@ -463,8 +469,10 @@ fun DownloadListContent(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onDelete: (Download) -> Unit,
-    onNavigateDetails: (Int) -> Unit
+    onNavigateDetails: (Int) -> Unit,
+    hapticEnabled: Boolean
 ) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val context = LocalContext.current
     
     if (downloads.isEmpty()) {
@@ -512,8 +520,14 @@ fun DownloadListContent(
                     download = download,
                     onActionClick = { action ->
                         when (action) {
-                            "Pause" -> onPause(download.gid ?: "")
-                            "Resume" -> onResume(download.url) // Use URL instead of GID for better compatibility
+                            "Pause" -> {
+                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onPause(download.gid ?: "")
+                            }
+                            "Resume" -> {
+                                if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onResume(download.url)
+                            }
                             "Delete" -> onDelete(download)
                             "Open" -> {
                                 android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")

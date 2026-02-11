@@ -60,11 +60,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val pendingDownloadId by appViewModel.pendingDownloadId.collectAsState()
+                LaunchedEffect(pendingDownloadId) {
+                    pendingDownloadId?.let { id ->
+                        navController.navigate(Screen.DownloadDetails.createRoute(id))
+                        appViewModel.clearPendingDownloadId()
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    NavGraph(navController = navController)
+                    val onboardingCompleted by appViewModel.onboardingCompleted.collectAsState()
+                    NavGraph(
+                        navController = navController,
+                        startDestination = if (onboardingCompleted) Screen.Dashboard.route else Screen.Onboarding.route,
+                        appViewModel = appViewModel
+                    )
                 }
             }
         }
@@ -115,6 +128,12 @@ class MainActivity : ComponentActivity() {
                     viewModel.setPendingUrl(url)
                 }
             }
+        }
+        
+        // Handle widget item clicks
+        val widgetId = intent.getIntExtra("id", -1)
+        if (widgetId != -1) {
+            viewModel.setPendingDownloadId(widgetId)
         }
     }
 

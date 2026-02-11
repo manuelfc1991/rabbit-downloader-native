@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.rabbit.downloader.NotificationHelper
@@ -12,17 +14,45 @@ class RabbitAccessibilityService : AccessibilityService() {
 
     private lateinit var notificationHelper: NotificationHelper
     private var lastUrl: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var isRunning = false
+
+    // Periodic clipboard check runnable
+    private val clipboardCheckRunnable = object : Runnable {
+        override fun run() {
+            if (isRunning) {
+                checkClipboard()
+                handler.postDelayed(this, 2000) // Check every 2 seconds
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         notificationHelper = NotificationHelper(this)
-        Log.d("RabbitAccessibility", "Accessibility Service Connected")
+        isRunning = true
+        // Start periodic clipboard checking
+        handler.post(clipboardCheckRunnable)
+        Log.d("RabbitAccessibility", "Accessibility Service Connected - Periodic clipboard monitoring started")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        // We look for clipboard changes here. 
-        // Modern Android allows Accessibility services to query the clipboard 
-        // when certain events happen (like window changes) which helps bypass background restrictions.
+        // Check clipboard on any accessibility event as well
+        checkClipboard()
+    }
+
+    override fun onInterrupt() {
+        Log.d("RabbitAccessibility", "Accessibility Service Interrupted")
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        handler.removeCallbacks(clipboardCheckRunnable)
+        super.onDestroy()
+        Log.d("RabbitAccessibility", "Accessibility Service Destroyed - Periodic monitoring stopped")
+    }
+
+    private fun checkClipboard() {
         try {
             val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = clipboardManager.primaryClip
@@ -31,18 +61,15 @@ class RabbitAccessibilityService : AccessibilityService() {
                 if (!text.isNullOrBlank() && isDownloadableLink(text)) {
                     if (text != lastUrl) {
                         lastUrl = text
-                        Log.d("RabbitAccessibility", "Magicly detected link: $text")
+                        Log.d("RabbitAccessibility", "Magically detected link: $text")
                         notificationHelper.showLinkDetectedNotification(text)
                     }
                 }
             }
         } catch (e: Exception) {
             // Some events might not allow clipboard access, we just ignore them silently
+            Log.d("RabbitAccessibility", "Clipboard check failed: ${e.message}")
         }
-    }
-
-    override fun onInterrupt() {
-        Log.d("RabbitAccessibility", "Accessibility Service Interrupted")
     }
 
     private fun isDownloadableLink(url: String): Boolean {

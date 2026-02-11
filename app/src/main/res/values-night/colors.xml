@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget Semantic Colors (Dark Mode pre-Android 12) -->
+    <color name="widget_background">#1C1B1F</color>
+    <color name="widget_on_background">#E6E1E5</color>
+    <color name="widget_secondary_text">#CAC4D0</color>
+    <color name="widget_accent">#D0BCFF</color>
+    <color name="widget_on_accent">#381E72</color>
+    <color name="widget_outline">#938F99</color>
+</resources>

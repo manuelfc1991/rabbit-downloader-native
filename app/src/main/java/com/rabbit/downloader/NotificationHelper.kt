@@ -164,10 +164,9 @@ class NotificationHelper(private val context: Context) {
         if (!speed.isNullOrEmpty()) parts.add(speed)
         val infoText = parts.joinToString(" • ")
         
-        val displayTitle = if (activeCount == 1) {
-            "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
-        } else {
-            "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
+        val displayTitle = when {
+            activeCount == 0 -> filename
+            else -> "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
         }
 
         // Small Icon Zoom Logic: Extract and zoom the monochrome icon to make it bigger
