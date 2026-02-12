@@ -340,14 +340,14 @@ fun DownloadDetailsScreen(
                                             showDownloadButton = true,
                                             onDownloadClick = {
                                                 download?.let { dl ->
-                                                    viewModel.startDownloadWithFormat(format.formatId, dl.gid ?: "")
+                                                    val target = if (!dl.gid.isNullOrBlank()) dl.gid else dl.url
+                                                    viewModel.startDownloadWithFormat(format.formatId, target)
                                                 }
                                             },
                                             onClick = {
-                                                if (download?.status == "Pending") {
-                                                    download?.gid?.let { gid ->
-                                                        viewModel.updateFormatSelection(gid, format.formatId, format.formatId)
-                                                    }
+                                                val dl = download
+                                                if (dl?.status == "Pending") {
+                                                    viewModel.updateFormatSelection(dl.gid ?: dl.url, format.formatId, format.formatId)
                                                 }
                                             }
                                         )
@@ -407,7 +407,7 @@ fun DownloadDetailsScreen(
                                         }
                                         Switch(
                                             checked = dl.isSequential,
-                                            onCheckedChange = { viewModel.toggleSequential(dl.gid ?: "", it) },
+                                            onCheckedChange = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = MaterialTheme.colorScheme.primary,
                                                 checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
@@ -446,8 +446,8 @@ fun DownloadDetailsScreen(
                                               parentStatus = download?.status,
                                               isChecked = ariaFile.selected == "true",
                                               onToggle = { isChecked ->
-                                                  download?.gid?.let { gid ->
-                                                      viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
+                                                  download?.let { dl ->
+                                                      viewModel.toggleFileSelection(dl.gid ?: dl.url, ariaFile.index, isChecked)
                                                   }
                                               }
                                           )
@@ -604,15 +604,11 @@ fun DownloadDetailsScreen(
                                     }
                                 } else if (isRunning || isPaused) {
                                     if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    dl.gid?.let { gid ->
-                                        viewModel.togglePauseResume(gid)
-                                    }
+                                    viewModel.togglePauseResume(dl.gid ?: dl.url)
                                 } else {
                                     // Error or Pending Start
                                     if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    dl.gid?.let { gid ->
-                                        viewModel.startDownload(gid)
-                                    }
+                                    viewModel.startDownload(dl.gid ?: dl.url)
                                 }
                             },
                             modifier = Modifier

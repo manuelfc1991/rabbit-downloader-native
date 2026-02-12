@@ -29,9 +29,16 @@ class ActiveDownloadsRemoteViewsFactory(private val context: Context) : RemoteVi
                 val db = AppDatabase.getDatabase(context)
                 val statuses = listOf(
                     "Downloading", "Pending", "Starting", "Seeding", 
-                    "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+                    "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)",
+                    "Completed"
                 )
-                activeDownloads = db.appDao().getDownloadsByStatusSync(statuses)
+                val allRelevant = db.appDao().getDownloadsByStatusSync(statuses)
+                // Only show "Completed" if they finished recently (last 5 minutes)
+                // so the user has a chance to see them hit 100% on the widget.
+                val now = System.currentTimeMillis()
+                activeDownloads = allRelevant.filter { 
+                    it.status != "Completed" || (now - it.timestamp) < 300000 
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }

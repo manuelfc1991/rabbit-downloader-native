@@ -16,6 +16,7 @@ import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlin.math.*
 import java.util.UUID
 
 class DownloadDetailsViewModel(application: Application) : AndroidViewModel(application) {
@@ -64,11 +65,14 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         viewModelScope.launch {
             _isLoading.value = true
             
-            // Proactively ensure the engine is running whenever we view details
-            repository.enqueueDownloadWork()
-            
             val d = repository.getDownloadById(id)
             _download.value = d
+            
+            // Proactively ensure the engine is running ONLY if download is active
+            val activeStatuses = listOf("Downloading", "Starting", "Pending", "Waiting")
+            if (d != null && activeStatuses.any { d.status?.startsWith(it) == true }) {
+                repository.enqueueDownloadWork()
+            }
             
             if (d != null) {
                 if (d.engine == "yt-dlp") {
@@ -104,7 +108,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
         // Observe settings too
         viewModelScope.launch {
-            repository.allDownloads.collect { // Note: using repository.allDownloads as a trigger is a bit hacky, butrepository doesn't have a settings flow yet. 
+            repository.allDownloads.collect { // Note: using repository.allDownloads as a trigger is a bit hacky, but repository doesn't have a settings flow yet. 
                 // Let's just fetch it once and then maybe poll or rely on recomposition when entering screen
             }
         }
@@ -135,7 +139,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             )
             
             if (d.title?.contains("Pending") == true || d.title?.isBlank() == true) {
-                repository.updateTitle(d.gid ?: "", meta.title ?: d.title)
+                repository.updateTitle(d.gid ?: d.url, meta.title ?: d.title)
             }
             
             _download.value = repository.getDownloadByGid(d.gid ?: "")
@@ -210,7 +214,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                             }
                             
                             // Only update if significantly different to avoid jitter
-                            if (java.lang.Math.abs(freshProgress - currentDl.progress) > 0.1) {
+                            if (kotlin.math.abs(freshProgress - currentDl.progress) > 0.1) {
                                 _download.value = currentDl.copy(
                                     progress = freshProgress,
                                     downloadedSize = formatBytes(task.completedLength.toLong())
@@ -248,7 +252,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         if (bytes <= 0) return "0.0 B"
         val units = arrayOf("B", "KB", "MB", "GB", "TB")
         val digitGroups = (kotlin.math.log10(bytes.toDouble()) / kotlin.math.log10(1024.0)).toInt()
-        val value = bytes / Math.pow(1024.0, digitGroups.toDouble())
+        val value = bytes / 1024.0.pow(digitGroups.toDouble())
         return String.format(java.util.Locale.US, "%.2f %s", value, units[digitGroups])
     }
 
@@ -288,41 +292,43 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun startDownload(gid: String) {
+    fun startDownload(gidOrUrl: String) {
         viewModelScope.launch {
             // Set to Pending so Worker picks it up
-            repository.updateStatus(gid, "Pending", 0f, timestamp = System.currentTimeMillis())
+            repository.updateStatus(gidOrUrl, "Pending", 0f, timestamp = System.currentTimeMillis())
             repository.enqueueDownloadWork()
-            _download.value = repository.getDownloadByGid(gid)
+            
+            val updated = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
+            _download.value = updated
         }
     }
     
-    fun startDownloadWithFormat(formatId: String, gid: String) {
+    fun startDownloadWithFormat(formatId: String, gidOrUrl: String) {
         viewModelScope.launch {
-            repository.updateFormatSelection(gid, formatId, formatId)
-            repository.updateStatus(gid, "Pending", 0f, timestamp = System.currentTimeMillis())
+            repository.updateFormatSelection(gidOrUrl, formatId, formatId) // Note: Repo handles GID or URL
+            repository.updateStatus(gidOrUrl, "Pending", 0f, timestamp = System.currentTimeMillis())
             repository.enqueueDownloadWork()
-            _download.value = repository.getDownloadByGid(gid)
+            
+            val updated = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
+            _download.value = updated
         }
     }
 
-    fun togglePauseResume(gid: String) {
+    fun togglePauseResume(gidOrUrl: String) {
         viewModelScope.launch {
-            val d = repository.getDownloadByGid(gid) ?: return@launch
+            val d = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl) ?: return@launch
             val isPaused = d.status == "Paused" || d.status == "Error" || d.status == "Removed"
             
-            // If resuming, set to Pending so worker picks it up efficiently with rules
-            // If pausing, set to Paused directly
-            // If seeding and user hits pause, it becomes Paused
             val newStatus = if (isPaused) "Pending" else "Paused" 
             
-            repository.updateStatus(gid, newStatus, timestamp = System.currentTimeMillis())
+            repository.updateStatus(gidOrUrl, newStatus, timestamp = System.currentTimeMillis())
             
             if (isPaused) {
                 repository.enqueueDownloadWork()
             }
             
-            _download.value = repository.getDownloadByGid(gid)
+            val updated = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
+            _download.value = updated
         }
     }
 
@@ -335,11 +341,11 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun toggleFileSelection(gid: String, fileIndex: String, isSelected: Boolean) {
+    fun toggleFileSelection(gidOrUrl: String, fileIndex: String, isSelected: Boolean) {
         val currentTask = _aria2Task.value ?: return
         
         // Update Staged UI locally - NO ENGINE ACTIONS UNTIL APPLY
-        val key = "${gid}_${fileIndex}"
+        val key = "${gidOrUrl}_${fileIndex}"
         val newStaged = stagedSelections.value.toMutableMap()
         
         // If the toggled state matches the current engine state, remove from staged
@@ -355,7 +361,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
     fun applyChanges() {
         val download = _download.value ?: return
-        val gid = download.gid ?: return
+        val gidOrUrl = download.gid ?: download.url
         val staged = stagedSelections.value
 
         viewModelScope.launch {
@@ -366,7 +372,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                     if (currentTask != null) {
                         val currentFiles = currentTask.files ?: emptyList()
                         val selectedIndices = currentFiles.map { file ->
-                            staged["${gid}_${file.index}"] ?: (file.selected == "true")
+                            staged["${gidOrUrl}_${file.index}"] ?: (file.selected == "true")
                         }.mapIndexed { index, isSelected ->
                             if (isSelected) currentFiles[index].index else null
                         }.filterNotNull()
@@ -380,9 +386,10 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                         val currentStatus = download.status
                         if (currentStatus == "Completed") {
                             Log.d("DetailsVM", "Applying changes to completed torrent. Restarting...")
-                            repository.restartCompletedTorrent(gid, newSelectionString)
+                            repository.restartCompletedTorrent(gidOrUrl, newSelectionString)
                         } else {
                             val token = "token:${repository.getRpcToken()}"
+                            val gid = download.gid ?: return@launch
                             val request = JsonRpcRequest(
                                 id = UUID.randomUUID().toString(),
                                 method = "aria2.changeOption",
@@ -403,7 +410,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 if (_stagedDownloadSpeed.value != null || _stagedUploadSpeed.value != null) {
                     val finalDl = _stagedDownloadSpeed.value ?: download.maxDownloadSpeed
                     val finalUl = _stagedUploadSpeed.value ?: download.maxUploadSpeed
-                    repository.updateSpeedLimits(gid, finalDl, finalUl)
+                    repository.updateSpeedLimits(gidOrUrl, finalDl, finalUl)
                 }
 
                 // 3. Cleanup and Refresh
@@ -412,7 +419,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 _stagedUploadSpeed.value = null
                 
                 // Refresh local download state to reflect DB updates
-                _download.value = repository.getDownloadByGid(gid)
+                _download.value = if (!download.gid.isNullOrBlank()) repository.getDownloadByGid(download.gid) else repository.getDownloadByUrl(download.url)
             } catch (e: Exception) {
                 Log.e("DetailsVM", "Error applying changes", e)
                 android.widget.Toast.makeText(getApplication(), "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
@@ -426,20 +433,20 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         _stagedUploadSpeed.value = null
     }
 
-    fun toggleSequential(gid: String, enabled: Boolean) {
+    fun toggleSequential(gidOrUrl: String, enabled: Boolean) {
         viewModelScope.launch {
             try {
                 // 1. Update DB immediately for snappier UI
-                repository.updateSequential(gid, enabled)
+                repository.updateSequential(gidOrUrl, enabled)
                 
                 // 2. If it's an aria2 task, sync to engine
-                if (!gid.startsWith("youtubedl_")) {
+                if (!gidOrUrl.startsWith("youtubedl_")) {
                     val token = "token:${repository.getRpcToken()}"
                     val value = if (enabled) "true" else "false"
                     val request = JsonRpcRequest(
                         id = UUID.randomUUID().toString(),
                         method = "aria2.changeOption",
-                        params = listOf(token, gid, mapOf("sequential-download" to value))
+                        params = listOf(token, gidOrUrl, mapOf("sequential-download" to value))
                     )
                     val response = Aria2Client.service.changeOption(request)
                     if (!response.isSuccessful) {
@@ -448,7 +455,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 }
                 
                 // 3. Refresh local state
-                _download.value = repository.getDownloadByGid(gid)
+                _download.value = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
             } catch (e: Exception) {
                 Log.e("DetailsVM", "Error toggling sequential", e)
             }
@@ -462,9 +469,9 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun deleteDownload(gid: String, deleteFile: Boolean = false) {
+    fun deleteDownload(gidOrUrl: String, deleteFile: Boolean = false) {
         viewModelScope.launch {
-            repository.deleteDownload(gid, deleteFile)
+            repository.deleteDownload(gidOrUrl, deleteFile)
         }
     }
 

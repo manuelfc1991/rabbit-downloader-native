@@ -244,6 +244,12 @@ class NotificationHelper(private val context: Context) {
         val notifId = (crc.value.toInt()) + 2000
 
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
+        
+        // Ensure widget is updated when a completion notification is shown
+        val widgetIntent = Intent("com.rabbit.downloader.REFRESH_WIDGET")
+        widgetIntent.setComponent(android.content.ComponentName(context, "com.rabbit.downloader.widget.ActiveDownloadsWidget"))
+        widgetIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        context.sendBroadcast(widgetIntent)
     }
 
     fun showLinkDetectedNotification(url: String) {

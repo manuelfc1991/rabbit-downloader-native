@@ -27,7 +27,13 @@ class ActiveDownloadsWidget : AppWidgetProvider() {
             val componentName = ComponentName(context, ActiveDownloadsWidget::class.java)
             val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName)
             
+            // 1. Notify the collection to refresh its data
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_list)
+            
+            // 2. Force a full widget update to ensure the RemoteViews are actually re-sent and re-bound
+            for (appWidgetId in appWidgetIds) {
+                updateAppWidget(context, appWidgetManager, appWidgetId)
+            }
         }
     }
 

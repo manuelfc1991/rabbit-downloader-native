@@ -98,6 +98,16 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             val rawSignificantDrop = (currentProgress - progress) > 1f
             val isReset = (currentProgress >= 95f && progress < 10f) && !recentlyEdited
             val statusChanged = status != current.status
+            
+            // Safeguard: Prevent "status downgrading" from final states back to active states
+            // This protects against various race conditions in progress parsing.
+            // EXCEPTION: Allow it if timestamp > 0 (Manual Action from UI)
+            val isFinalState = current.status == "Completed" || current.status == "Seeding"
+            val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
+            if (isFinalState && isActiveState && timestamp == 0L) {
+                return
+            }
+            
             val shouldUpdateProgress = progress > currentProgress || progress >= 100f || isReset || statusChanged
             
             val finalProgress = if (shouldUpdateProgress) {
@@ -106,12 +116,20 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 currentProgress
             }
 
+            val finished = status == "Completed" || status == "Seeding"
             if (isGid && targetGid != null) {
-                appDao.updateStatus(targetGid, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)
+                appDao.updateStatus(targetGid, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp, forceUpdateTimestamp = finished)
             } else {
                 appDao.updateStatusByUrl(targetUrl, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)
             }
         } else {
+            // Safeguard repeat for status-only updates
+            val isFinalState = current.status == "Completed" || current.status == "Seeding"
+            val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
+            if (isFinalState && isActiveState && timestamp == 0L) {
+                return
+            }
+
             if (isGid && targetGid != null) {
                 appDao.updateStatus(targetGid, status, timestamp)
             } else {
@@ -150,9 +168,16 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateSpeedAndEta(gid, downloadSpeed, uploadSpeed, eta)
     }
 
-    suspend fun updateTitle(gid: String, title: String) {
-        appDao.updateTitle(gid, title)
-        notifyWidget()
+    suspend fun updateTitle(gidOrUrl: String, title: String) {
+        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
+        if (current != null) {
+            if (!current.gid.isNullOrBlank()) {
+                appDao.updateTitle(current.gid, title)
+            } else {
+                appDao.updateTitleByUrl(current.url, title)
+            }
+            notifyWidget()
+        }
     }
 
     @Suppress("unused")
@@ -170,25 +195,53 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         }
     }
 
-    suspend fun updateMetadata(gid: String, thumbnailUrl: String?, duration: String?, resolution: String?) {
-        appDao.updateMetadata(gid, thumbnailUrl, duration, resolution)
+    suspend fun updateMetadata(gidOrUrl: String, thumbnailUrl: String?, duration: String?, resolution: String?) {
+        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
+        if (current != null) {
+            if (!current.gid.isNullOrBlank()) {
+                appDao.updateMetadata(current.gid, thumbnailUrl, duration, resolution)
+            } else {
+                appDao.updateMetadataByUrl(current.url, thumbnailUrl, duration, resolution)
+            }
+        }
     }
 
-    suspend fun updateFormatSelection(gid: String, format: String, quality: String) {
-        appDao.updateFormatSelection(gid, format, quality)
+    suspend fun updateFormatSelection(gidOrUrl: String, format: String, quality: String) {
+        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
+        if (current != null) {
+            if (!current.gid.isNullOrBlank()) {
+                appDao.updateFormatSelection(current.gid, format, quality)
+            } else {
+                appDao.updateFormatSelectionByUrl(current.url, format, quality)
+            }
+        }
     }
 
     suspend fun updateInfoHash(gid: String, infoHash: String) {
         appDao.updateInfoHash(gid, infoHash)
     }
 
-    suspend fun updateSequential(gid: String, isSequential: Boolean) {
-        appDao.updateSequential(gid, isSequential)
+    suspend fun updateSequential(gidOrUrl: String, isSequential: Boolean) {
+        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
+        if (current != null) {
+            if (!current.gid.isNullOrBlank()) {
+                appDao.updateSequential(current.gid, isSequential)
+            } else {
+                appDao.updateSequentialByUrl(current.url, isSequential)
+            }
+        }
     }
 
-    suspend fun updateSpeedLimits(gid: String, down: Long, up: Long) {
-        appDao.updateSpeedLimits(gid, down, up)
-        applyOptionsToAria2(gid, down, up)
+    suspend fun updateSpeedLimits(gidOrUrl: String, down: Long, up: Long) {
+        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
+        if (current != null) {
+            if (!current.gid.isNullOrBlank()) {
+                appDao.updateSpeedLimits(current.gid, down, up)
+                applyOptionsToAria2(current.gid, down, up)
+            } else {
+                appDao.updateSpeedLimitsByUrl(current.url, down, up)
+            }
+        }
     }
 
     private suspend fun applyOptionsToAria2(gid: String, down: Long, up: Long) {

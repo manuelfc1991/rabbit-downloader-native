@@ -53,6 +53,7 @@ class DownloadWorker(
     private var lastRemoteEnabled: Boolean? = null
     private var lastNotificationIp: String? = null 
     private var lastNotificationProgressId: String? = null
+    private var lastWidgetNotifyTime = 0L
 
     private val policyManager: DownloadPolicyManager by lazy {
         DownloadPolicyManager(
@@ -146,16 +147,15 @@ class DownloadWorker(
 
                 updateStatsAndNotifications(rulesSatisfied)
                 
-                // Throttle widget updates when screen is off to save battery and avoid system throttling
+                val now = System.currentTimeMillis()
                 val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
                 val isInteractive = pm?.isInteractive ?: true
-                if (isInteractive) {
+                
+                // Logic: Notify on EVERY loop if interactive (screen on)
+                // If screen is off, notify every 8 seconds to avoid system suppression
+                if (isInteractive || (now - lastWidgetNotifyTime) >= 8000) {
                     repository.notifyWidget()
-                } else {
-                    // When screen is off, only update widget every ~30 seconds (roughly every 20 loops)
-                    if (System.currentTimeMillis() % 30000 < 1500) {
-                        repository.notifyWidget()
-                    }
+                    lastWidgetNotifyTime = now
                 }
                 
                 // Only sync global settings once per few loops or if explicit check needed
@@ -509,7 +509,7 @@ class DownloadWorker(
                     launch progressJob@ {
                         // Fix for race condition: Check if user paused the download
                         val current = repository.getDownloadByGid(gid)
-                        if (current == null || current.status == "Paused") return@progressJob
+                        if (current == null || current.status == "Paused" || current.status == "Completed" || current.status == "Error") return@progressJob
 
                         if (progress >= 0) {
                             val totalBytes = totalSize?.let { parseSizeToBytes(it) } ?: 0L
