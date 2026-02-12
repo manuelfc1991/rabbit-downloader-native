@@ -162,7 +162,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 params = listOf(token, gid)
             )
             val response = Aria2Client.service.tellStatus(request)
-                if (response.isSuccessful) {
+            if (response.isSuccessful) {
                 val task = response.body()?.result
                 
                 // Clear persistent staged selections that have been confirmed/synced by the engine
@@ -214,7 +214,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                             }
                             
                             // Only update if significantly different to avoid jitter
-                            if (kotlin.math.abs(freshProgress - currentDl.progress) > 0.1) {
+                            if (abs(freshProgress - currentDl.progress) > 0.1) {
                                 _download.value = currentDl.copy(
                                     progress = freshProgress,
                                     downloadedSize = formatBytes(task.completedLength.toLong())
@@ -251,7 +251,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     private fun formatBytes(bytes: Long): String {
         if (bytes <= 0) return "0.0 B"
         val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        val digitGroups = (kotlin.math.log10(bytes.toDouble()) / kotlin.math.log10(1024.0)).toInt()
+        val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt()
         val value = bytes / 1024.0.pow(digitGroups.toDouble())
         return String.format(java.util.Locale.US, "%.2f %s", value, units[digitGroups])
     }
