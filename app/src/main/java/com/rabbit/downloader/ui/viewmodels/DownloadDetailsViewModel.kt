@@ -305,12 +305,39 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     
     fun startDownloadWithFormat(formatId: String, gidOrUrl: String) {
         viewModelScope.launch {
-            repository.updateFormatSelection(gidOrUrl, formatId, formatId) // Note: Repo handles GID or URL
-            repository.updateStatus(gidOrUrl, "Pending", 0f, timestamp = System.currentTimeMillis())
-            repository.enqueueDownloadWork()
-            
-            val updated = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
-            _download.value = updated
+            val current = _download.value
+            if (current != null && current.status == "Completed") {
+                // If the current download is completed, start the new format as a SEPARATE download task
+                val newDownload = current.copy(
+                    id = 0, // Reset for auto-generation
+                    gid = null, // Reset engine ID
+                    status = "Pending",
+                    progress = 0f,
+                    format = formatId,
+                    quality = formatId,
+                    timestamp = System.currentTimeMillis(),
+                    filePath = null, // New task hasn't downloaded anything yet
+                    downloadedSize = null,
+                    downloadSpeed = null,
+                    uploadSpeed = null,
+                    eta = null,
+                    lastManualAction = 0L,
+                    infoHash = null,
+                    torrentData = null,
+                    scheduledStartTime = null
+                )
+                repository.insertDownload(newDownload)
+                repository.enqueueDownloadWork()
+                android.widget.Toast.makeText(getApplication(), "Started as a new download", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                // For active/pending/error downloads, just update the current task
+                repository.updateFormatSelection(gidOrUrl, formatId, formatId) // Note: Repo handles GID or URL
+                repository.updateStatus(gidOrUrl, "Pending", 0f, timestamp = System.currentTimeMillis())
+                repository.enqueueDownloadWork()
+                
+                val updated = repository.getDownloadByGid(gidOrUrl) ?: repository.getDownloadByUrl(gidOrUrl)
+                _download.value = updated
+            }
         }
     }
 
