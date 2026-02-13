@@ -315,6 +315,13 @@ fun SettingsScreen(navController: NavController) {
                 SettingsCategory("Performance") {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         SettingSwitchItem(
+                            title = "Turbo Download Mode",
+                            description = "Use aria2c to accelerate YouTube and Video downloads with multiple connections.",
+                            checked = uiState.useAria2ForYtdlp,
+                            onCheckedChange = { viewModel.updateUseAria2ForYtdlp(it) }
+                        )
+
+                        SettingSwitchItem(
                             title = "Enable Seeding",
                             description = "Keep torrents active after download to share with others.",
                             checked = uiState.seedingEnabled,

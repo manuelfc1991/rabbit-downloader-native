@@ -27,7 +27,9 @@ data class VideoFormat(
     val acodec: String? = null,
     val vcodec: String? = null,
     val httpHeaders: Map<String, String>? = null,
-    val protocol: String? = null
+    val protocol: String? = null,
+    val width: Int? = null,
+    val height: Int? = null
 )
 
 class YoutubeDLManager(private val context: Context) {
@@ -121,18 +123,43 @@ class YoutubeDLManager(private val context: Context) {
                     }
                 }
 
+                val durationSec = duration?.toDouble()
+                val tbr = (f["tbr"] as? Double) ?: (f["abr"] as? Double) ?: (f["vbr"] as? Double)
+                
+                var size = (f["filesize"] as? Double)?.toLong() ?: (f["filesize_approx"] as? Double)?.toLong()
+                
+                // Fallback: estimate size if missing but duration and bitrate (tbr) are present
+                if (size == null && durationSec != null && tbr != null && tbr > 0) {
+                    // tbr is in kbps, duration in seconds. Size = (tbr * 125) * duration
+                    // We also cap the bitrate based on resolution to avoid common yt-dlp estimation 
+                    // bugs where low-res streams have absurdly high 'tbr' inherited from root.
+                    val h = height ?: res?.filter { it.isDigit() }?.toIntOrNull() ?: 720
+                    val maxTbr = when {
+                        h <= 144 -> 150.0  // 144p max 150kbps
+                        h <= 360 -> 500.0  // 360p max 500kbps
+                        h <= 480 -> 1000.0 // 480p max 1Mbps
+                        h <= 720 -> 2500.0 // 720p max 2.5Mbps
+                        h <= 1080 -> 6000.0 // 1080p max 6Mbps
+                        else -> 20000.0     // 4K etc
+                    }
+                    val realisticTbr = tbr.coerceAtMost(maxTbr)
+                    size = (realisticTbr * 125 * durationSec).toLong()
+                }
+
                 VideoFormat(
                     formatId = f["format_id"] as? String ?: "",
                     ext = f["ext"] as? String ?: "",
                     resolution = res,
-                    filesize = (f["filesize"] as? Double)?.toLong() ?: (f["filesize_approx"] as? Double)?.toLong(),
+                    filesize = size,
                     note = f["format_note"] as? String ?: f["format"] as? String,
-                    abr = (f["abr"] as? Double)?.toFloat() ?: (f["tbr"] as? Double)?.toFloat(), // Use tbr as fallback for total bitrate
+                    abr = (f["abr"] as? Double)?.toFloat() ?: (f["tbr"] as? Double)?.toFloat(),
                     url = f["url"] as? String,
                     acodec = f["acodec"] as? String,
                     vcodec = f["vcodec"] as? String,
                     httpHeaders = headersMap,
-                    protocol = f["protocol"] as? String
+                    protocol = f["protocol"] as? String,
+                    width = width,
+                    height = height
                 )
             }?.filter { 
                 it.ext != "mhtml" && 
@@ -157,6 +184,8 @@ class YoutubeDLManager(private val context: Context) {
         filename: String? = null,
         processId: String? = null,
         speedLimit: String = "0",
+        uploadLimit: String = "0",
+        isSequential: Boolean = false,
         onProgress: (Float, Long, String?, String?, String?) -> Unit // progress, eta, speed, totalSize, downloadedSize
     ): YoutubeDLResponse? {
         return withContext(Dispatchers.IO) {
@@ -168,12 +197,15 @@ class YoutubeDLManager(private val context: Context) {
                 val formatToUse = when {
                     format == "best" -> "b"
                     format == "bestaudio" -> "ba"
-                    // If it's a numeric format ID or a specific resolution code, add bestaudio fallback
-                    format.any { it.isDigit() } && !format.contains("+") -> "$format+ba/b"
+                    // If it's a numeric format ID, we pair it with bestaudio but avoid the /b fallback 
+                    // which often causes silent jumps to 720p. Instead we fallback to the format itself.
+                    format.any { it.isDigit() } && !format.contains("+") -> "$format+ba/$format"
                     else -> format
                 }
                 
                 request.addOption("-f", formatToUse)
+                
+                // Removed the problematic FFmpeg path detection block
                 if (extractAudio) {
                     request.addOption("--extract-audio")
                     request.addOption("--audio-format", "mp3")
@@ -195,6 +227,30 @@ class YoutubeDLManager(private val context: Context) {
                 // We remove manual user-agent/referer to let yt-dlp use the correct ones for each client
                 request.addOption("--extractor-args", "youtube:player-client=ios,android,web_safari")
                 
+                // Turbo Mode: Use aria2c as external downloader if enabled
+                val appDao = com.rabbit.downloader.data.AppDatabase.getDatabase(context).appDao()
+                val useAria2 = appDao.getSetting("use_aria2_for_ytdlp")?.toBoolean() ?: true
+                if (useAria2) {
+                    val aria2Path = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
+                    if (File(aria2Path).exists()) {
+                        request.addOption("--external-downloader", aria2Path)
+                        
+                        val ariaArgs = mutableListOf("-x 16", "-s 16", "-k 1M")
+                        if (isSequential) {
+                            ariaArgs.add("--is-sequential=true")
+                            ariaArgs.add("--min-split-size=128K") // smaller split for better sequential behavior
+                        }
+                        if (speedLimit != "0") {
+                            ariaArgs.add("--max-download-limit=${speedLimit}K")
+                        }
+                        if (uploadLimit != "0") {
+                            ariaArgs.add("--max-upload-limit=${uploadLimit}K")
+                        }
+                        
+                        request.addOption("--external-downloader-args", "aria2c:\"${ariaArgs.joinToString(" ")}\"")
+                    }
+                }
+                
                 // Retry and bypass options
                 request.addOption("--retries", 10)
                 request.addOption("--fragment-retries", 10)
@@ -206,7 +262,7 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--trim-filenames", "80")
                 
                 YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
-                    if (line.contains("[download]")) {
+                    if (line.contains("[download]") || line.contains("[aria2c]")) {
                         val speed = parseSpeed(line)
                         val totalSize = parseSize(line)
                         val downloadedSize = parseDownloadedSize(line)
@@ -234,30 +290,26 @@ class YoutubeDLManager(private val context: Context) {
     }
 
     private fun parseSpeed(line: String): String? {
-        val regex = "at\\s+([\\d.]+[a-zA-Z/]+)".toRegex()
+        // [download] ... at 1.2MB/s ... OR [aria2c] ... SPD:1.2MiB ...
+        val regex = "(?:at|SPD:)\\s*([\\d.]+[a-zA-Z/]+)".toRegex(RegexOption.IGNORE_CASE)
         return regex.find(line)?.groupValues?.get(1)?.trim()
     }
 
     private fun parseSize(line: String): String? {
-        val regex = "of\\s+~?\\s*([\\d.]+[a-zA-Z]+)".toRegex()
-        return regex.find(line)?.groupValues?.get(1)?.trim()
+        // [download] ... of 100MB ... OR [aria2c] ... SIZE:1.1GiB/3.2GiB ...
+        val dlRegex = "of\\s+([\\d.]+[a-zA-Z]+)".toRegex()
+        val ariaRegex = "SIZE:[^/]+/([\\d.]+[a-zA-Z]+)".toRegex()
+        
+        return dlRegex.find(line)?.groupValues?.get(1)?.trim() 
+            ?: ariaRegex.find(line)?.groupValues?.get(1)?.trim()
     }
 
     private fun parseDownloadedSize(line: String): String? {
-        val ofRegex = "\\[download]\\s+([\\d.]+[a-zA-Z]+)\\s+of".toRegex()
-        val ofMatch = ofRegex.find(line)
-        if (ofMatch != null) {
-            val value = ofMatch.groupValues[1]
-            if (!value.contains("%")) return value
-        }
+        // [download] 10MB of ... OR [aria2c] SIZE:10MiB/ ...
+        val dlRegex = "\\[download\\]\\s+([\\d.]+[a-zA-Z]+)".toRegex()
+        val ariaRegex = "SIZE:([\\d.]+[a-zA-Z]+)/".toRegex()
         
-        val atRegex = "\\[download]\\s+([\\d.]+[a-zA-Z]+)\\s+at".toRegex()
-        val atMatch = atRegex.find(line)
-        if (atMatch != null) {
-            val value = atMatch.groupValues[1]
-            if (!value.contains("%")) return value
-        }
-
-        return null
+        return dlRegex.find(line)?.groupValues?.get(1)?.trim()
+            ?: ariaRegex.find(line)?.groupValues?.get(1)?.trim()
     }
 }

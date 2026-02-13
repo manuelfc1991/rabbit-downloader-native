@@ -101,10 +101,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             
             // Safeguard: Prevent "status downgrading" from final states back to active states
             // This protects against various race conditions in progress parsing.
-            // EXCEPTION: Allow it if timestamp > 0 (Manual Action from UI)
             val isFinalState = current.status == "Completed" || current.status == "Seeding"
             val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
-            if (isFinalState && isActiveState && timestamp == 0L) {
+            if (isFinalState && isActiveState) {
                 return
             }
             
@@ -126,7 +125,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             // Safeguard repeat for status-only updates
             val isFinalState = current.status == "Completed" || current.status == "Seeding"
             val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
-            if (isFinalState && isActiveState && timestamp == 0L) {
+            if (isFinalState && isActiveState) {
                 return
             }
 
@@ -168,16 +167,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         appDao.updateSpeedAndEta(gid, downloadSpeed, uploadSpeed, eta)
     }
 
-    suspend fun updateTitle(gidOrUrl: String, title: String) {
-        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
-        if (current != null) {
-            if (!current.gid.isNullOrBlank()) {
-                appDao.updateTitle(current.gid, title)
-            } else {
-                appDao.updateTitleByUrl(current.url, title)
-            }
-            notifyWidget()
-        }
+    suspend fun updateTitle(gid: String, title: String) {
+        appDao.updateTitle(gid, title)
+        notifyWidget()
     }
 
     @Suppress("unused")
@@ -195,53 +187,25 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         }
     }
 
-    suspend fun updateMetadata(gidOrUrl: String, thumbnailUrl: String?, duration: String?, resolution: String?) {
-        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
-        if (current != null) {
-            if (!current.gid.isNullOrBlank()) {
-                appDao.updateMetadata(current.gid, thumbnailUrl, duration, resolution)
-            } else {
-                appDao.updateMetadataByUrl(current.url, thumbnailUrl, duration, resolution)
-            }
-        }
+    suspend fun updateMetadata(gid: String, thumbnailUrl: String?, duration: String?, resolution: String?) {
+        appDao.updateMetadata(gid, thumbnailUrl, duration, resolution)
     }
 
-    suspend fun updateFormatSelection(gidOrUrl: String, format: String, quality: String) {
-        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
-        if (current != null) {
-            if (!current.gid.isNullOrBlank()) {
-                appDao.updateFormatSelection(current.gid, format, quality)
-            } else {
-                appDao.updateFormatSelectionByUrl(current.url, format, quality)
-            }
-        }
+    suspend fun updateFormatSelection(gid: String, format: String, quality: String) {
+        appDao.updateFormatSelection(gid, format, quality)
     }
 
     suspend fun updateInfoHash(gid: String, infoHash: String) {
         appDao.updateInfoHash(gid, infoHash)
     }
 
-    suspend fun updateSequential(gidOrUrl: String, isSequential: Boolean) {
-        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
-        if (current != null) {
-            if (!current.gid.isNullOrBlank()) {
-                appDao.updateSequential(current.gid, isSequential)
-            } else {
-                appDao.updateSequentialByUrl(current.url, isSequential)
-            }
-        }
+    suspend fun updateSequential(gid: String, isSequential: Boolean) {
+        appDao.updateSequential(gid, isSequential)
     }
 
-    suspend fun updateSpeedLimits(gidOrUrl: String, down: Long, up: Long) {
-        val current = appDao.getDownloadByGid(gidOrUrl) ?: appDao.getDownloadByUrl(gidOrUrl)
-        if (current != null) {
-            if (!current.gid.isNullOrBlank()) {
-                appDao.updateSpeedLimits(current.gid, down, up)
-                applyOptionsToAria2(current.gid, down, up)
-            } else {
-                appDao.updateSpeedLimitsByUrl(current.url, down, up)
-            }
-        }
+    suspend fun updateSpeedLimits(gid: String, down: Long, up: Long) {
+        appDao.updateSpeedLimits(gid, down, up)
+        applyOptionsToAria2(gid, down, up)
     }
 
     private suspend fun applyOptionsToAria2(gid: String, down: Long, up: Long) {

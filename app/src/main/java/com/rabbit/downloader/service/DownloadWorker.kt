@@ -504,7 +504,9 @@ class DownloadWorker(
                     extractAudio = download.format == "bestaudio",
                     audioQuality = download.quality ?: "192k",
                     processId = gid,
-                    speedLimit = if (download.maxDownloadSpeed > 0) download.maxDownloadSpeed.toString() else repository.getSetting("download_limit", "0") ?: "0"
+                    speedLimit = if (download.maxDownloadSpeed > 0) download.maxDownloadSpeed.toString() else repository.getSetting("download_limit", "0") ?: "0",
+                    uploadLimit = if (download.maxUploadSpeed > 0) download.maxUploadSpeed.toString() else repository.getSetting("upload_limit", "0") ?: "0",
+                    isSequential = download.isSequential
                 ) { progress, eta, speed, totalSize, downloadedSize ->
                     launch progressJob@ {
                         // Fix for race condition: Check if user paused the download
@@ -550,6 +552,17 @@ class DownloadWorker(
                 }
                 
                 if (response != null && response.exitCode == 0) {
+                    // Update filePath for the completion
+                    val finalTitle = repository.getDownloadByGid(gid)?.title ?: download.title
+                    if (!finalTitle.isNullOrBlank()) {
+                        val rescuedFile = targetDir.listFiles()?.find { 
+                            it.name.contains(finalTitle, ignoreCase = true) || (finalTitle.length > 5 && it.name.contains(finalTitle.take(10), ignoreCase = true))
+                        }
+                        if (rescuedFile != null) {
+                             repository.updateFilePath(gid, rescuedFile.absolutePath)
+                        }
+                    }
+                    
                     repository.updateStatus(gid, "Completed", 100f) // notify = true
                     notificationHelper.showCompleted(download.title ?: download.url)
                     repository.enqueueDownloadWork() 

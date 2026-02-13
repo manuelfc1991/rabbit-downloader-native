@@ -105,6 +105,11 @@ dependencies {
     // YouTube DL
     implementation(libs.youtubedl.android)
     implementation(libs.youtubedl.android.ffmpeg)
+    
+    // Media3 for Video Preview
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
+    implementation(libs.androidx.media3.common)
 
     testImplementation(libs.junit)
     testImplementation(libs.mockk)

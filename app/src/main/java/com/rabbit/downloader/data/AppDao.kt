@@ -55,9 +55,6 @@ interface AppDao {
     @Query("UPDATE downloads SET title = :title WHERE gid = :gid")
     suspend fun updateTitle(gid: String, title: String)
 
-    @Query("UPDATE downloads SET title = :title WHERE url = :url")
-    suspend fun updateTitleByUrl(url: String, title: String)
-
     @Query("UPDATE downloads SET filePath = :filePath WHERE gid = :gid")
     suspend fun updateFilePath(gid: String, filePath: String)
     
@@ -79,29 +76,17 @@ interface AppDao {
     @Query("UPDATE downloads SET thumbnailUrl = :thumbnailUrl, duration = :duration, resolution = :resolution WHERE gid = :gid")
     suspend fun updateMetadata(gid: String, thumbnailUrl: String?, duration: String?, resolution: String?)
 
-    @Query("UPDATE downloads SET thumbnailUrl = :thumbnailUrl, duration = :duration, resolution = :resolution WHERE url = :url")
-    suspend fun updateMetadataByUrl(url: String, thumbnailUrl: String?, duration: String?, resolution: String?)
-
     @Query("UPDATE downloads SET format = :format, quality = :quality WHERE gid = :gid")
     suspend fun updateFormatSelection(gid: String, format: String, quality: String)
 
-    @Query("UPDATE downloads SET format = :format, quality = :quality WHERE url = :url")
-    suspend fun updateFormatSelectionByUrl(url: String, format: String, quality: String)
-
     @Query("UPDATE downloads SET isSequential = :isSequential WHERE gid = :gid")
     suspend fun updateSequential(gid: String, isSequential: Boolean)
-
-    @Query("UPDATE downloads SET isSequential = :isSequential WHERE url = :url")
-    suspend fun updateSequentialByUrl(url: String, isSequential: Boolean)
 
     @Query("UPDATE downloads SET infoHash = :infoHash WHERE gid = :gid")
     suspend fun updateInfoHash(gid: String, infoHash: String)
     
     @Query("UPDATE downloads SET maxDownloadSpeed = :down, maxUploadSpeed = :up WHERE gid = :gid")
     suspend fun updateSpeedLimits(gid: String, down: Long, up: Long)
-
-    @Query("UPDATE downloads SET maxDownloadSpeed = :down, maxUploadSpeed = :up WHERE url = :url")
-    suspend fun updateSpeedLimitsByUrl(url: String, down: Long, up: Long)
 
     @Query("UPDATE downloads SET torrentData = :base64Data WHERE gid = :gid")
     suspend fun updateTorrentData(gid: String, base64Data: String)

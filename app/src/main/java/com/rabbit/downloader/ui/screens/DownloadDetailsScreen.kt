@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
@@ -63,6 +65,14 @@ import android.content.ClipData
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.*
+import androidx.media3.ui.PlayerView
+import androidx.media3.common.Player
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,7 +88,7 @@ fun DownloadDetailsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.errorMessage.collectAsState()
     val haptic = LocalHapticFeedback.current
-    val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
+    // val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
@@ -88,6 +98,7 @@ fun DownloadDetailsScreen(
 
     val stagedDL by viewModel.stagedDownloadSpeed.collectAsState()
     val stagedUL by viewModel.stagedUploadSpeed.collectAsState()
+    val useAria2ForYtdlp by viewModel.useAria2ForYtdlp.collectAsState()
 
     val context = LocalContext.current
 
@@ -250,13 +261,12 @@ fun DownloadDetailsScreen(
 
                 // Main Content Column with Tabs for Aria2
                 Column(modifier = Modifier.fillMaxSize()) {
-                    
-                    val isVideo = download?.engine == "yt-dlp" && 
-                        (download?.title?.lowercase()?.let { title ->
-                            !title.endsWith(".zip") && !title.endsWith(".rar") && 
-                            !title.endsWith(".7z") && !title.endsWith(".iso") && 
-                            !title.endsWith(".exe") && !title.endsWith(".apk")
-                        } ?: true)
+                                        val isVideo = download?.engine == "yt-dlp" || 
+                                          download?.title?.lowercase()?.let { title ->
+                                              title.endsWith(".mp4") || title.endsWith(".mkv") || 
+                                              title.endsWith(".webm") || title.endsWith(".mov") ||
+                                              title.endsWith(".avi")
+                                          } ?: false || download?.resolution != null
 
 
 
@@ -265,9 +275,14 @@ fun DownloadDetailsScreen(
                         contentPadding = PaddingValues(bottom = 160.dp)
                     ) {
                         if (isVideo) {
-                             // VIDEO LAYOUT
                             item {
-                                VideoThumbnailHeader(metadata?.thumbnail ?: download?.thumbnailUrl)
+                                VideoPlayerPreview(
+                                    title = download?.title,
+                                    thumbnail = metadata?.thumbnail ?: download?.thumbnailUrl,
+                                    videoPath = download?.filePath,
+                                    url = download?.url,
+                                    isCompleted = download?.status == "Completed"
+                                )
                             }
                             item {
                                 MainProgressBar(download)
@@ -288,7 +303,61 @@ fun DownloadDetailsScreen(
                                     download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
                                 })
                             }
+
+                            // Sequential and Speed Limits for Turbo Mode
+                            if (download?.engine == "yt-dlp" && useAria2ForYtdlp) {
+                                item {
+                                    download?.let { dl ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                                .padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    "Turbo Sequential",
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    "Download video pieces in order (improves stability)",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = dl.isSequential,
+                                                onCheckedChange = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = MaterialTheme.colorScheme.primary
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    download?.let { dl ->
+                                        SpeedLimitSection(
+                                            title = "Download Speed Limit",
+                                            currentValue = stagedDL ?: dl.maxDownloadSpeed,
+                                            onValueChange = { viewModel.setStagedDownloadSpeed(it) }
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        SpeedLimitSection(
+                                            title = "Upload Speed Limit",
+                                            currentValue = stagedUL ?: dl.maxUploadSpeed,
+                                            onValueChange = { viewModel.setStagedUploadSpeed(it) }
+                                        )
+                                    }
+                                }
+                            }
                             
+                            /*
                             if (metadata?.formats?.isNotEmpty() == true) {
                                 val filteredFormats = metadata?.formats
                                     ?.filter { f -> 
@@ -340,20 +409,21 @@ fun DownloadDetailsScreen(
                                             showDownloadButton = true,
                                             onDownloadClick = {
                                                 download?.let { dl ->
-                                                    val target = if (!dl.gid.isNullOrBlank()) dl.gid else dl.url
-                                                    viewModel.startDownloadWithFormat(format.formatId, target)
+                                                    viewModel.startDownloadWithFormat(format.formatId, dl.gid ?: "")
                                                 }
                                             },
                                             onClick = {
-                                                val dl = download
-                                                if (dl?.status == "Pending") {
-                                                    viewModel.updateFormatSelection(dl.gid ?: dl.url, format.formatId, format.formatId)
+                                                if (download?.status == "Pending") {
+                                                    download?.gid?.let { gid ->
+                                                        viewModel.updateFormatSelection(gid, format.formatId, format.formatId)
+                                                    }
                                                 }
                                             }
                                         )
                                     }
                                 }
                             }
+                            */
                         } else {
                             // FILE / TORRENT LAYOUT
                             item {
@@ -407,7 +477,7 @@ fun DownloadDetailsScreen(
                                         }
                                         Switch(
                                             checked = dl.isSequential,
-                                            onCheckedChange = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
+                                            onCheckedChange = { viewModel.toggleSequential(dl.gid ?: "", it) },
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = MaterialTheme.colorScheme.primary,
                                                 checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
@@ -446,8 +516,8 @@ fun DownloadDetailsScreen(
                                               parentStatus = download?.status,
                                               isChecked = ariaFile.selected == "true",
                                               onToggle = { isChecked ->
-                                                  download?.let { dl ->
-                                                      viewModel.toggleFileSelection(dl.gid ?: dl.url, ariaFile.index, isChecked)
+                                                  download?.gid?.let { gid ->
+                                                      viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
                                                   }
                                               }
                                           )
@@ -604,11 +674,15 @@ fun DownloadDetailsScreen(
                                     }
                                 } else if (isRunning || isPaused) {
                                     if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.togglePauseResume(dl.gid ?: dl.url)
+                                    dl.gid?.let { gid ->
+                                        viewModel.togglePauseResume(gid)
+                                    }
                                 } else {
                                     // Error or Pending Start
                                     if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.startDownload(dl.gid ?: dl.url)
+                                    dl.gid?.let { gid ->
+                                        viewModel.startDownload(gid)
+                                    }
                                 }
                             },
                             modifier = Modifier
@@ -677,8 +751,178 @@ fun SectionHeader(text: String) {
 }
 
 @Composable
-fun VideoThumbnailHeader(thumbnail: String?) {
+fun VideoPlayerPreview(
+    title: String?,
+    thumbnail: String?, 
+    videoPath: String?, 
+    url: String?, 
+    isCompleted: Boolean
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    
+    // Determine the source: use local file if it exists, otherwise maybe try URL if it's play-able
+    val mediaSource = remember(videoPath, url, isCompleted, title) {
+        var finalPath = videoPath
+        
+        // Path Rescue: If DB path is missing or invalid, try to find it in the Rabbit folder
+        if (finalPath == null || !File(finalPath).exists()) {
+             val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+             val rabbitDir = File(dir, "Rabbit")
+             val searchTitle = title ?: ""
+             val rescuedFile = rabbitDir.listFiles()?.find { 
+                 it.name.contains(searchTitle, ignoreCase = true) || (searchTitle.length > 5 && it.name.contains(searchTitle.take(10), ignoreCase = true))
+             }
+             if (rescuedFile != null) {
+                 finalPath = rescuedFile.absolutePath
+             }
+        }
+
+        if (finalPath != null && File(finalPath).exists()) {
+            android.net.Uri.fromFile(File(finalPath))
+        } else if (isCompleted && url != null && (url.startsWith("http") || url.startsWith("https")) && 
+                  (url.contains(".mp4") || url.contains(".mkv") || url.contains(".webm"))) {
+            android.net.Uri.parse(url)
+        } else {
+            null
+        }
+    }
+
+    var isPlaying by remember { mutableStateOf(false) }
+
     Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(240.dp)
+            .background(Color.Black)
+    ) {
+        if (!isPlaying || mediaSource == null) {
+            // Static Thumbnail View
+            AsyncImage(
+                model = thumbnail,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            
+            // Play Button Overlay
+            if (mediaSource != null) {
+                IconButton(
+                    onClick = { isPlaying = true },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(64.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), RoundedCornerShape(32.dp))
+                ) {
+                    Icon(
+                        Icons.Default.PlayArrow, 
+                        contentDescription = "Play Preview",
+                        modifier = Modifier.size(40.dp),
+                        tint = Color.White
+                    )
+                }
+            }
+
+            // Gradient Overlay
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background),
+                            startY = 300f
+                        )
+                    )
+            )
+        } else {
+            // Actual ExoPlayer View
+            var playbackError by remember { mutableStateOf<String?>(null) }
+
+            val exoPlayer = remember(mediaSource) {
+                ExoPlayer.Builder(context).build().apply {
+                    val uri = mediaSource
+                    val mediaItem = MediaItem.fromUri(uri)
+                    setMediaItem(mediaItem)
+                    prepare()
+                    playWhenReady = true
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    
+                    addListener(object : Player.Listener {
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            android.util.Log.e("VideoPlayerPreview", "Playback error: ${error.message}", error)
+                            playbackError = error.localizedMessage ?: "Playback error"
+                        }
+                    })
+                }
+            }
+
+            DisposableEffect(exoPlayer) {
+                onDispose {
+                    exoPlayer.release()
+                }
+            }
+
+            // Lifecycle management for ExoPlayer
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_PAUSE -> exoPlayer.pause()
+                        Lifecycle.Event.ON_RESUME -> if (isPlaying) exoPlayer.play()
+                        else -> {}
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = exoPlayer
+                            useController = true
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                
+                val error = playbackError
+                if (error != null) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = Color.White)
+                        Text(error, color = Color.White, textAlign = TextAlign.Center)
+                        Button(onClick = { isPlaying = false }) {
+                            Text("Go Back")
+                        }
+                    }
+                }
+            }
+            
+            // Close Player Button
+            IconButton(
+                onClick = { isPlaying = false },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close Preview", tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun VideoThumbnailHeader(thumbnail: String?) {
+     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(240.dp)

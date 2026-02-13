@@ -27,7 +27,7 @@ data class SettingsUiState(
     val uploadLimit: String = "0",
     val remoteEnabled: Boolean = false,
     val darkMode: Boolean = false,
-    val autoTheme: Boolean = false,
+    val autoTheme: Boolean = true,
     val wifiOnly: Boolean = false,
     val batteryGuard: Boolean = true,
     val nightOwlEnabled: Boolean = false,
@@ -48,7 +48,8 @@ data class SettingsUiState(
     val seedingEnabled: Boolean = true,
     val rabbitMagicEnabled: Boolean = false,
     val advancedDashboardEnabled: Boolean = false,
-    val hapticEnabled: Boolean = true
+    val hapticEnabled: Boolean = true,
+    val useAria2ForYtdlp: Boolean = true
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -109,7 +110,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 userAgent = settings["user_agent"] ?: "Rabbit/1.0",
                 seedingEnabled = (settings["seeding_enabled"] ?: "true").toBoolean(),
                 advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean(),
-                hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean()
+                hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean(),
+                useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean()
             )
             
             withContext(Dispatchers.Main) {
@@ -244,6 +246,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateHapticEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(hapticEnabled = enabled)
         saveSetting("haptic_enabled", enabled.toString())
+    }
+
+    fun updateUseAria2ForYtdlp(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(useAria2ForYtdlp = enabled)
+        saveSetting("use_aria2_for_ytdlp", enabled.toString())
     }
 
     fun updateYtdlpAutoUpdate(enabled: Boolean) {

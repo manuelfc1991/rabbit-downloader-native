@@ -275,15 +275,18 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 .sortedByDescending { it.abr ?: 0f }
                                 .distinctBy { it.abr?.toInt() ?: it.formatId }
                             } else {
-                                // For Video, we prefer formats with both video and audio (streamable)
-                                // DASH formats (acodec == "none") won't work in external players
+                                // For Video, we now allow DASH formats (vcodec only) because yt-dlp 
+                                // will automatically merge them with a bestaudio stream.
                                 formats.filter { 
-                                    it.vcodec != "none" && 
+                                    it.vcodec != "none" && it.vcodec != null &&
                                     it.resolution != null && 
-                                    !it.resolution.contains("audio only", ignoreCase = true) &&
-                                    it.acodec != "none" && it.acodec != null
+                                    !it.resolution.contains("audio only", ignoreCase = true)
                                 }
-                                .sortedByDescending { it.resolution?.filter { c -> c.isDigit() }?.toIntOrNull() ?: 0 }
+                                .sortedWith(
+                                    compareByDescending<VideoFormat> { f -> 
+                                        f.height ?: f.resolution?.filter { it.isDigit() }?.toIntOrNull() ?: 0 
+                                    }.thenByDescending { it.filesize ?: 0L }
+                                )
                                 .distinctBy { it.resolution }
                             }
 
@@ -756,6 +759,7 @@ fun FormatItem(
                     val sizeText = format.filesize?.let { size ->
                         if (size > 0) formatBytes(size) else null
                     }
+                    val isDASHVideo = !isAudio && (format.acodec == "none" || format.acodec == null)
                     
                     Text(
                         text = buildString {
@@ -763,6 +767,7 @@ fun FormatItem(
                             if (sizeText != null) {
                                 if (isNotEmpty()) append(" • ")
                                 append(sizeText)
+                                if (isDASHVideo) append(" (+ audio)")
                             }
                             if (isEmpty()) append(if (isAudio) "High Quality Audio" else "Standard Stream")
                         },
