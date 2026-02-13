@@ -25,6 +25,11 @@
         android:requestLegacyExternalStorage="true"
         tools:targetApi="35">
         
+        <!-- Privacy Policy URL (Required for Accessibility Service) -->
+        <meta-data
+            android:name="com.google.android.gms.privacy.PRIVACY_POLICY_URL"
+            android:value="https://gist.githubusercontent.com/manuelfc1991/ef927843082e996521324317d8d26959/raw/03fadb31ef05bd1ff8aac2cd6b4b5b51dcfe5eaa/privacy-policy.html" />
+        
         <activity
             android:name=".MainActivity"
             android:exported="true"
