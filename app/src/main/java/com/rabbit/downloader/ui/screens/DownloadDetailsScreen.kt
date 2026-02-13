@@ -777,21 +777,49 @@ fun VideoPlayerPreview(
     val mediaSource = remember(videoPath, url, isCompleted, title) {
         var finalPath = videoPath
         
-        // Path Rescue: If DB path is missing or invalid, try to find it in the Rabbit folder
-        if (finalPath == null || !File(finalPath).exists()) {
+        // Path Rescue: Try to find the file if it's supposed to be finished but path is lost
+        if (isCompleted && (finalPath == null || !File(finalPath).exists() || File(finalPath).isDirectory)) {
              val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
              val rabbitDir = File(dir, "Rabbit")
              val searchTitle = title ?: ""
-             val rescuedFile = rabbitDir.listFiles()?.find { 
-                 it.name.contains(searchTitle, ignoreCase = true) || (searchTitle.length > 5 && it.name.contains(searchTitle.take(10), ignoreCase = true))
+             
+             // List files but exclude temp/part files
+             val rescuedFile = rabbitDir.listFiles()?.find { file ->
+                 val name = file.name.lowercase()
+                 val matchesTitle = name.contains(searchTitle.lowercase()) || 
+                                   (searchTitle.length > 5 && name.contains(searchTitle.take(10).lowercase()))
+                 
+                 val isTemp = name.endsWith(".part") || name.endsWith(".aria2") || 
+                              name.endsWith(".ytdl") || name.endsWith(".temp") || 
+                              name.endsWith(".tmp")
+                 
+                 matchesTitle && !isTemp && file.isFile
              }
              if (rescuedFile != null) {
                  finalPath = rescuedFile.absolutePath
              }
         }
 
+        // Final check: if it's a directory (like a multi-file torrent), try to pick the largest video file inside
         if (finalPath != null && File(finalPath).exists()) {
-            android.net.Uri.fromFile(File(finalPath))
+            val file = File(finalPath)
+            if (file.isDirectory) {
+                val largestVideo = file.walkTopDown().filter { 
+                    it.isFile && !it.name.contains(".part") && 
+                    listOf("mp4", "mkv", "webm", "avi", "mov").any { ext -> it.extension.equals(ext, ignoreCase = true) }
+                }.maxByOrNull { it.length() }
+                
+                if (largestVideo != null) {
+                    android.net.Uri.fromFile(largestVideo)
+                } else null
+            } else {
+                val name = file.name.lowercase()
+                val isTemp = name.endsWith(".part") || name.endsWith(".aria2") || 
+                             name.endsWith(".ytdl") || name.endsWith(".temp") || 
+                             name.endsWith(".tmp")
+                
+                if (!isTemp) android.net.Uri.fromFile(file) else null
+            }
         } else if (isCompleted && url != null && (url.startsWith("http") || url.startsWith("https")) && 
                   (url.contains(".mp4") || url.contains(".mkv") || url.contains(".webm"))) {
             android.net.Uri.parse(url)
