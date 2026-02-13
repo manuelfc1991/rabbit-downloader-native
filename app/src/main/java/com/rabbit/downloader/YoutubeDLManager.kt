@@ -36,6 +36,10 @@ class YoutubeDLManager(private val context: Context) {
 
     private val gson = Gson()
 
+    companion object {
+        const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+    }
+
     suspend fun getMetadata(url: String, userAgent: String? = null): VideoMetadata? {
         return withContext(Dispatchers.IO) {
             try {
@@ -46,8 +50,11 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-check-certificate")
                 request.addOption("--no-cache-dir")
                 request.addOption("--force-ipv4")
+                request.addOption("--no-update")
                 if (!userAgent.isNullOrBlank()) {
                     request.addOption("--user-agent", userAgent)
+                } else {
+                    request.addOption("--user-agent", DEFAULT_USER_AGENT)
                 }
                 
                 // Removed explicit player-client to restore all resolutions.
@@ -221,12 +228,17 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-playlist")
                 request.addOption("--no-check-certificate")
                 request.addOption("--no-cache-dir")
+                request.addOption("--no-update")
                 request.addOption("--force-ipv4")
+                
+                // Fetch User-Agent from settings or fallback to default
+                val appDao = com.rabbit.downloader.data.AppDatabase.getDatabase(context).appDao()
+                val ua = appDao.getSetting("user_agent") ?: DEFAULT_USER_AGENT
+                request.addOption("--user-agent", ua)
                 
                 // Removed explicit player-client to ensure consistency with metadata fetching.
                 
                 // Turbo Mode: Use aria2c for maximum speed if enabled
-                val appDao = com.rabbit.downloader.data.AppDatabase.getDatabase(context).appDao()
                 val useAria2 = appDao.getSetting("use_aria2_for_ytdlp")?.toBoolean() ?: true
                 if (useAria2) {
                     val aria2Path = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
@@ -265,17 +277,51 @@ class YoutubeDLManager(private val context: Context) {
                 // Prevent "File name too long" errors (Errno 36) - 80 chars is safer for 3-byte characters
                 request.addOption("--trim-filenames", "80")
                 
-                YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
-                    if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:")) {
-                        var finalProgress = progress
-                        if (finalProgress <= 0f) {
-                            finalProgress = parsePercentage(line) ?: progress
+                try {
+                    YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
+                        if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:")) {
+                            var finalProgress = progress
+                            if (finalProgress <= 0f) {
+                                finalProgress = parsePercentage(line) ?: progress
+                            }
+                            
+                            val speed = parseSpeed(line)
+                            val totalSize = parseSize(line)
+                            val downloadedSize = parseDownloadedSize(line)
+                            onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize)
                         }
+                    }
+                } catch (e: Exception) {
+                    val msg = e.message ?: ""
+                    if (msg.contains("HTTP Error 403", ignoreCase = true) || 
+                        msg.contains("Forbidden", ignoreCase = true) || 
+                        msg.contains("Incomplete YouTube response", ignoreCase = true)) {
                         
-                        val speed = parseSpeed(line)
-                        val totalSize = parseSize(line)
-                        val downloadedSize = parseDownloadedSize(line)
-                        onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize)
+                        android.util.Log.w("YoutubeDLManager", "Detected 403 or signature error, attempting emergency engine update...")
+                        try {
+                            YoutubeDL.getInstance().updateYoutubeDL(context)
+                            android.util.Log.i("YoutubeDLManager", "Engine updated successfully, retrying download...")
+                            
+                            // Retry execution once after update
+                            YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
+                                if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:")) {
+                                    var finalProgress = progress
+                                    if (finalProgress <= 0f) {
+                                        finalProgress = parsePercentage(line) ?: progress
+                                    }
+                                    
+                                    val speed = parseSpeed(line)
+                                    val totalSize = parseSize(line)
+                                    val downloadedSize = parseDownloadedSize(line)
+                                    onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize)
+                                }
+                            }
+                        } catch (retryE: Exception) {
+                            android.util.Log.e("YoutubeDLManager", "Retry after engine update failed", retryE)
+                            throw retryE
+                        }
+                    } else {
+                        throw e
                     }
                 }
             } catch (_: YoutubeDL.CanceledException) {

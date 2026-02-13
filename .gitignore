@@ -9,6 +9,8 @@ local.properties
 # APK / AAB
 *.apk
 *.aab
+app/github/
+app/play/
 
 # NDK
 .externalNativeBuild/

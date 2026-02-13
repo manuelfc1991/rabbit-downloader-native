@@ -8,4 +8,9 @@
 - Added a robust HTTPS fallback for the web dashboard to ensure 100% connectivity.
 - Optimized the dashboard layout and resolved internal code warnings.
 - Improved overall Remote Access stability.
+- Added a global haptic feedback toggle in Settings for a personalized tactile experience.
+- Redesigned the "Create Reminder" dialog with a premium Material 3 interface and intuitive selection flow.
+- Improved app widget synchronization to ensure accurate real-time download progress.
+- Resolved "UnrecognizedInputFormatException" in the video player to enhance media playback reliability.
+- Optimized the video detail page by hiding resolution selections for unsupported file types.
 </en-IN>

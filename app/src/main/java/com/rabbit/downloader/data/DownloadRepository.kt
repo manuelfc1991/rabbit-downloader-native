@@ -290,9 +290,11 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                         file.deleteRecursively()
                     } else {
                         file.delete()
-                        // Try deleting potential partials/aria2 files too
-                        val ariaFile = java.io.File("${download.filePath}.aria2")
-                        if (ariaFile.exists()) ariaFile.delete()
+                        // Try deleting potential partials/aria2/yt-dlp part files too
+                        java.io.File("${download.filePath}.aria2").also { if (it.exists()) it.delete() }
+                        java.io.File("${download.filePath}.part").also { if (it.exists()) it.delete() }
+                        // Some yt-dlp formats use .ytdl or multi-part suffixes
+                        java.io.File("${download.filePath}.ytdl").also { if (it.exists()) it.delete() }
                     }
                 }
             } 
@@ -316,10 +318,16 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                              f.deleteRecursively()
                         } else {
                              f.delete()
-                             // Delete .aria2 control file
-                             val af = java.io.File("${f.absolutePath}.aria2")
-                             if (af.exists()) af.delete()
+                             // Delete control/partial files
+                             java.io.File("${f.absolutePath}.aria2").also { if (it.exists()) it.delete() }
+                             java.io.File("${f.absolutePath}.part").also { if (it.exists()) it.delete() }
+                             java.io.File("${f.absolutePath}.ytdl").also { if (it.exists()) it.delete() }
                         }
+                    }
+                    // Specifically catch .part files that don't match the final filename exactly
+                    // (e.g. Title.mp4.part when Title haven't reached mp4 yet)
+                    if (f.name.contains(title.take(30)) && f.name.endsWith(".part")) {
+                        f.delete()
                     }
                }
                
