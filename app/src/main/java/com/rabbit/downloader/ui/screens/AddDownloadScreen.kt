@@ -70,6 +70,15 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val torrentFiles by viewModel.torrentFiles.collectAsState()
     val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
+    val streamInfo by viewModel.streamInfo.collectAsState()
+
+    LaunchedEffect(streamInfo) {
+        streamInfo?.let { info ->
+            val headersJson = if (info.headers != null) com.google.gson.Gson().toJson(info.headers) else null
+            navController.navigate(com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(info.url, info.title, headersJson))
+            viewModel.clearStreamInfo()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refreshSettings()
@@ -378,7 +387,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                 ) {
                     if (isMediaDetected) {
                         Button(
-                            onClick = { viewModel.streamVideo() },
+                            onClick = { viewModel.streamVideo(useInternal = true) },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(64.dp)

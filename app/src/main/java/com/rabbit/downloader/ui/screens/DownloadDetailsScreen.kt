@@ -668,7 +668,19 @@ fun DownloadDetailsScreen(
                                     }
                                     
                                     currentPath?.let { path ->
-                                        openFile(context, path)
+                                        val isMedia = dl.title?.lowercase()?.let { title ->
+                                            title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
+                                            title.endsWith(".avi") || title.endsWith(".mov") || title.endsWith(".mp3") || 
+                                            title.endsWith(".m4a") || title.endsWith(".wav") || title.endsWith(".flac") ||
+                                            title.endsWith(".ogg") || title.endsWith(".opus")
+                                        } == true || dl.engine == "yt-dlp"
+
+                                        if (isMedia) {
+                                            val uri = if (path.startsWith("/")) "file://$path" else path
+                                            navController.navigate(com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(uri, dl.title ?: "Video"))
+                                        } else {
+                                            openFile(context, path)
+                                        }
                                     } ?: run {
                                         Toast.makeText(context, "Cannot open: file path unknown", Toast.LENGTH_SHORT).show()
                                     }

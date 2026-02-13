@@ -48,6 +48,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     private val _isFetching = MutableStateFlow(false)
     val isFetching: StateFlow<Boolean> = _isFetching.asStateFlow()
 
+    data class StreamInfo(val url: String, val title: String, val headers: Map<String, String>? = null)
+    private val _streamInfo = MutableStateFlow<StreamInfo?>(null)
+    val streamInfo: StateFlow<StreamInfo?> = _streamInfo.asStateFlow()
+
+    fun clearStreamInfo() { _streamInfo.value = null }
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -198,7 +204,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun streamVideo() {
+    fun streamVideo(useInternal: Boolean = false) {
         val formats = _metadata.value?.formats
         val selectedId = _selectedFormatId.value
         
@@ -338,11 +344,16 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     
-                    val qualityInfo = selectedFormat?.resolution ?: selectedFormat?.note ?: "best"
-                    Toast.makeText(getApplication(), "Streaming YouTube ($qualityInfo)...", Toast.LENGTH_SHORT).show()
-                    
-                    Log.d("AddDownloadVM", "Launching intent for MIME: $mimeType")
-                    getApplication<Application>().startActivity(intent)
+                    if (useInternal) {
+                        _streamInfo.value = StreamInfo(
+                            url = streamUrl,
+                            title = metadata.value?.title ?: _extractedName.value ?: "Stream",
+                            headers = extractedHeaders
+                        )
+                    } else {
+                        Log.d("AddDownloadVM", "Launching intent for MIME: $mimeType")
+                        getApplication<Application>().startActivity(intent)
+                    }
                 }
              } catch (e: Exception) {
                  Log.e("AddDownloadVM", "Streaming launch failed", e)

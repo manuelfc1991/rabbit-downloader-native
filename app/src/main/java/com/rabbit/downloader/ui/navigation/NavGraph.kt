@@ -70,5 +70,19 @@ fun NavGraph(
             
             com.rabbit.downloader.ui.screens.AriaNgScreen(navController, token, ip)
         }
+        composable(Screen.Player.route) { backStackEntry ->
+            val url = backStackEntry.arguments?.getString("url") ?: ""
+            val title = backStackEntry.arguments?.getString("title") ?: ""
+            val headersJson = backStackEntry.arguments?.getString("headers")
+            
+            val headers = try {
+                if (headersJson != null) {
+                    val mapType = object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type
+                    com.google.gson.Gson().fromJson<Map<String, String>>(headersJson, mapType)
+                } else null
+            } catch(_: Exception) { null }
+
+            com.rabbit.downloader.ui.screens.VideoPlayerScreen(navController, url, title, headers)
+        }
     }
 }

@@ -316,7 +316,7 @@ fun SettingsScreen(navController: NavController) {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         SettingSwitchItem(
                             title = "Turbo Download Mode",
-                            description = "Use aria2c to accelerate YouTube and Video downloads with multiple connections.",
+                            description = "Use aria2c to accelerate media downloads with multiple connections.",
                             checked = uiState.useAria2ForYtdlp,
                             onCheckedChange = { viewModel.updateUseAria2ForYtdlp(it) }
                         )

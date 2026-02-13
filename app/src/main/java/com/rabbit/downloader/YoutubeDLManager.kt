@@ -50,8 +50,8 @@ class YoutubeDLManager(private val context: Context) {
                     request.addOption("--user-agent", userAgent)
                 }
                 
-                // Optimized clients for metadata extraction (iOS and Android are most stable)
-                request.addOption("--extractor-args", "youtube:player-client=ios,android,web_safari")
+                // Removed explicit player-client to restore all resolutions.
+                // yt-dlp's default multi-client extraction is more reliable for DASH formats.
                 
                 request.addOption("--retries", 10)
                 request.addOption("--geo-bypass")
@@ -223,22 +223,23 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--no-cache-dir")
                 request.addOption("--force-ipv4")
                 
-                // Optimized clients for downloading (iOS, Android and Safari spoofing)
-                // We remove manual user-agent/referer to let yt-dlp use the correct ones for each client
-                request.addOption("--extractor-args", "youtube:player-client=ios,android,web_safari")
+                // Removed explicit player-client to ensure consistency with metadata fetching.
                 
-                // Turbo Mode: Use aria2c as external downloader if enabled
+                // Turbo Mode: Use aria2c for maximum speed if enabled
                 val appDao = com.rabbit.downloader.data.AppDatabase.getDatabase(context).appDao()
                 val useAria2 = appDao.getSetting("use_aria2_for_ytdlp")?.toBoolean() ?: true
                 if (useAria2) {
                     val aria2Path = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
                     if (File(aria2Path).exists()) {
+                        android.util.Log.d("YoutubeDLManager", "Turbo Mode enabled: using aria2c at $aria2Path")
+                        // Use both legacy and modern options to ensure aria2c is picked up for fragments
                         request.addOption("--external-downloader", aria2Path)
+                        request.addOption("--downloader", "dash,m3u8,http,ftp,rtmp,http_dash_segments:$aria2Path")
                         
-                        val ariaArgs = mutableListOf("-x 16", "-s 16", "-k 1M")
+                        val ariaArgs = mutableListOf("-x", "16", "-s", "16", "-k", "1M")
                         if (isSequential) {
                             ariaArgs.add("--is-sequential=true")
-                            ariaArgs.add("--min-split-size=128K") // smaller split for better sequential behavior
+                            ariaArgs.add("--min-split-size=128K")
                         }
                         if (speedLimit != "0") {
                             ariaArgs.add("--max-download-limit=${speedLimit}K")
@@ -247,7 +248,10 @@ class YoutubeDLManager(private val context: Context) {
                             ariaArgs.add("--max-upload-limit=${uploadLimit}K")
                         }
                         
-                        request.addOption("--external-downloader-args", "aria2c:\"${ariaArgs.joinToString(" ")}\"")
+                        // Pass args for both standard and modern downloader options
+                        val argsString = ariaArgs.joinToString(" ")
+                        request.addOption("--downloader-args", "aria2c:$argsString")
+                        request.addOption("--external-downloader-args", "aria2c:$argsString")
                     }
                 }
                 
@@ -262,11 +266,16 @@ class YoutubeDLManager(private val context: Context) {
                 request.addOption("--trim-filenames", "80")
                 
                 YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
-                    if (line.contains("[download]") || line.contains("[aria2c]")) {
+                    if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:")) {
+                        var finalProgress = progress
+                        if (finalProgress <= 0f) {
+                            finalProgress = parsePercentage(line) ?: progress
+                        }
+                        
                         val speed = parseSpeed(line)
                         val totalSize = parseSize(line)
                         val downloadedSize = parseDownloadedSize(line)
-                        onProgress(progress, etaInSeconds, speed, totalSize, downloadedSize)
+                        onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize)
                     }
                 }
             } catch (_: YoutubeDL.CanceledException) {
@@ -289,27 +298,33 @@ class YoutubeDLManager(private val context: Context) {
         return YoutubeDL.getInstance().destroyProcessById(processId)
     }
 
+    private fun parsePercentage(line: String): Float? {
+        // [download]  10.5% ... OR [aria2c] (10.5%)
+        val regex = "([\\d.]+)%".toRegex()
+        return regex.find(line)?.groupValues?.get(1)?.toFloatOrNull()
+    }
+
     private fun parseSpeed(line: String): String? {
-        // [download] ... at 1.2MB/s ... OR [aria2c] ... SPD:1.2MiB ...
-        val regex = "(?:at|SPD:)\\s*([\\d.]+[a-zA-Z/]+)".toRegex(RegexOption.IGNORE_CASE)
+        // [download] ... at ~ 1.2 MB/s ... OR [aria2c] ... SPD:1.2MiB ...
+        val regex = "(?:at|SPD:)\\s*~?\\s*([\\d.]+\\s*[a-zA-Z/]+)".toRegex(RegexOption.IGNORE_CASE)
         return regex.find(line)?.groupValues?.get(1)?.trim()
     }
 
     private fun parseSize(line: String): String? {
-        // [download] ... of 100MB ... OR [aria2c] ... SIZE:1.1GiB/3.2GiB ...
-        val dlRegex = "of\\s+([\\d.]+[a-zA-Z]+)".toRegex()
-        val ariaRegex = "SIZE:[^/]+/([\\d.]+[a-zA-Z]+)".toRegex()
+        // [download] ... of ~ 100 MB ... OR [aria2c] ... SIZE:1.1GiB/3.2GiB ...
+        val dlRegex = "of\\s+~?\\s*([\\d.]+\\s*[a-zA-Z]+)".toRegex(RegexOption.IGNORE_CASE)
+        val ariaRegex = "SIZE:[^/]+/([\\d.]+\\s*[a-zA-Z]+)".toRegex(RegexOption.IGNORE_CASE)
         
-        return dlRegex.find(line)?.groupValues?.get(1)?.trim() 
-            ?: ariaRegex.find(line)?.groupValues?.get(1)?.trim()
+        return (dlRegex.find(line)?.groupValues?.get(1) 
+            ?: ariaRegex.find(line)?.groupValues?.get(1))?.trim()
     }
 
     private fun parseDownloadedSize(line: String): String? {
-        // [download] 10MB of ... OR [aria2c] SIZE:10MiB/ ...
-        val dlRegex = "\\[download\\]\\s+([\\d.]+[a-zA-Z]+)".toRegex()
-        val ariaRegex = "SIZE:([\\d.]+[a-zA-Z]+)/".toRegex()
+        // [download] ~ 10 MB of ... OR [aria2c] SIZE:10MiB/ ...
+        val dlRegex = "\\[download\\]\\s+~?\\s*([\\d.]+\\s*[a-zA-Z]+)(?!%)".toRegex(RegexOption.IGNORE_CASE)
+        val ariaRegex = "SIZE:([\\d.]+\\s*[a-zA-Z]+)/".toRegex(RegexOption.IGNORE_CASE)
         
-        return dlRegex.find(line)?.groupValues?.get(1)?.trim()
-            ?: ariaRegex.find(line)?.groupValues?.get(1)?.trim()
+        return (dlRegex.find(line)?.groupValues?.get(1)
+            ?: ariaRegex.find(line)?.groupValues?.get(1))?.trim()
     }
 }

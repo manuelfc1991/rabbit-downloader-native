@@ -96,7 +96,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 uploadLimit = settings["upload_limit"] ?: "0",
                 remoteEnabled = (settings["remote_enabled"] ?: "false").toBoolean(),
                 darkMode = (settings["dark_mode"] ?: "false").toBoolean(),
-                autoTheme = (settings["auto_theme"] ?: "false").toBoolean(),
+                autoTheme = (settings["auto_theme"] ?: "true").toBoolean(),
                 wifiOnly = (settings["wifi_only"] ?: "false").toBoolean(),
                 batteryGuard = (settings["battery_guard"] ?: "true").toBoolean(),
                 nightOwlEnabled = (settings["night_owl_enabled"] ?: "false").toBoolean(),

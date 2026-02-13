@@ -157,7 +157,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun checkNightOwlMode() {
         val nightOwlEnabled = (repository.getSetting("night_owl_enabled", "false") ?: "false").toBoolean()
-        val autoTheme = (repository.getSetting("auto_theme", "false") ?: "false").toBoolean()
+        val autoTheme = (repository.getSetting("auto_theme", "true") ?: "true").toBoolean()
         
         if (nightOwlEnabled) {
             // Night Owl Mode: Enforce Dark Mode at night, but respect manual setting during day

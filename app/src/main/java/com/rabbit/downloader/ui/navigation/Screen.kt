@@ -13,4 +13,8 @@ sealed class Screen(val route: String) {
         fun createRoute(id: Int) = "download_details/$id"
     }
     object AriaNg : Screen("ariang")
+    object Player : Screen("player?url={url}&title={title}&headers={headers}") {
+        fun createRoute(url: String, title: String, headersJson: String? = null) = 
+            "player?url=${java.net.URLEncoder.encode(url, "UTF-8")}&title=${java.net.URLEncoder.encode(title, "UTF-8")}${if (headersJson != null) "&headers=${java.net.URLEncoder.encode(headersJson, "UTF-8")}" else ""}"
+    }
 }
