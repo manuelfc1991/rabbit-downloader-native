@@ -135,7 +135,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 appDao.updateStatusByUrl(targetUrl, status, timestamp)
             }
         }
-        if (notify) notifyWidget()
+        val finished = status == "Completed" || status == "Seeding"
+        if (notify && !finished) notifyWidget()
     }
 
     fun notifyWidget() {

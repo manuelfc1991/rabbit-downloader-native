@@ -505,7 +505,6 @@ class DownloadWorker(
                     audioQuality = download.quality ?: "192k",
                     processId = gid,
                     speedLimit = if (download.maxDownloadSpeed > 0) download.maxDownloadSpeed.toString() else repository.getSetting("download_limit", "0") ?: "0",
-                    uploadLimit = if (download.maxUploadSpeed > 0) download.maxUploadSpeed.toString() else repository.getSetting("upload_limit", "0") ?: "0",
                     isSequential = download.isSequential
                 ) { progress, eta, speed, totalSize, downloadedSize ->
                     launch progressJob@ {

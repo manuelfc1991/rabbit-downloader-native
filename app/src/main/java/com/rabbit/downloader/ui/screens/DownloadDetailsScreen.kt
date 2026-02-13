@@ -36,6 +36,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -306,34 +307,49 @@ fun DownloadDetailsScreen(
 
                             // Sequential and Speed Limits for Turbo Mode
                             if (download?.engine == "yt-dlp" && useAria2ForYtdlp) {
+                                val isRunning = download?.status == "Downloading" || download?.status == "Starting" || download?.status == "Seeding"
+                                val isCompleted = download?.status == "Completed"
+                                val canEdit = !isRunning && !isCompleted
+                                val alpha = if (canEdit) 1f else 0.5f
+
                                 item {
                                     download?.let { dl ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                                .clickable(enabled = canEdit) { 
+                                                    viewModel.toggleSequential(dl.gid ?: dl.url, !dl.isSequential) 
+                                                }
                                                 .padding(16.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(modifier = Modifier.weight(1f).alpha(alpha)) {
                                                 Text(
                                                     "Turbo Sequential",
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    "Download video pieces in order (improves stability)",
+                                                    if (isRunning) "Pause download to change mode" else "Download video pieces in order (improves stability)",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Switch(
                                                 checked = dl.isSequential,
                                                 onCheckedChange = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
+                                                enabled = canEdit,
                                                 colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = MaterialTheme.colorScheme.primary
+                                                    checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                                    checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                    disabledCheckedThumbColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                                    disabledUncheckedThumbColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                                                 )
                                             )
                                         }
@@ -342,17 +358,22 @@ fun DownloadDetailsScreen(
 
                                 item {
                                     download?.let { dl ->
-                                        SpeedLimitSection(
-                                            title = "Download Speed Limit",
-                                            currentValue = stagedDL ?: dl.maxDownloadSpeed,
-                                            onValueChange = { viewModel.setStagedDownloadSpeed(it) }
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        SpeedLimitSection(
-                                            title = "Upload Speed Limit",
-                                            currentValue = stagedUL ?: dl.maxUploadSpeed,
-                                            onValueChange = { viewModel.setStagedUploadSpeed(it) }
-                                        )
+                                        Column(modifier = Modifier.alpha(alpha)) {
+                                            SpeedLimitSection(
+                                                title = "Download Speed Limit",
+                                                currentValue = stagedDL ?: dl.maxDownloadSpeed,
+                                                onValueChange = { if (canEdit) viewModel.setStagedDownloadSpeed(it) },
+                                                enabled = canEdit
+                                            )
+                                            if (isRunning) {
+                                                Text(
+                                                    text = "Pause download to apply new limits",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.padding(start = 24.dp, bottom = 8.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1512,11 +1533,13 @@ fun MainProgressBar(download: Download?) {
 fun SpeedLimitSection(
     title: String,
     currentValue: Long,
-    onValueChange: (Long) -> Unit
+    onValueChange: (Long) -> Unit,
+    enabled: Boolean = true
 ) {
     val isDownload = title.contains("Download", ignoreCase = true)
     val icon = if (isDownload) "↓" else "↑"
     val accentColor = if (isDownload) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val alpha = if (enabled) 1f else 0.5f
 
     Column(
         modifier = Modifier
@@ -1525,6 +1548,7 @@ fun SpeedLimitSection(
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
             .padding(16.dp)
+            .alpha(alpha)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1555,9 +1579,9 @@ fun SpeedLimitSection(
             }
             
             Text(
-                text = if (currentValue <= 0) "Unlimited" else formatSpeedBytes(currentValue),
+                text = if (currentValue <= 0L) "Unlimited" else formatSpeedBytes(currentValue),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (currentValue <= 0) accentColor else MaterialTheme.colorScheme.onSurface,
+                color = if (currentValue <= 0L) accentColor else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold
             )
         }
@@ -1565,10 +1589,10 @@ fun SpeedLimitSection(
         Spacer(modifier = Modifier.height(8.dp))
         
         val sliderValue = remember(currentValue) {
-            if (currentValue <= 0) 0f
+            if (currentValue <= 0L) 0f
             else {
-                val min = 10 * 1024.0
-                val max = 100 * 1024 * 1024.0
+                val min = 10.0 * 1024.0
+                val max = 100.0 * 1024 * 1024.0
                 val logMin = ln(min)
                 val logMax = ln(max)
                 val logVal = ln(currentValue.toDouble().coerceIn(min, max))
@@ -1582,22 +1606,23 @@ fun SpeedLimitSection(
                 if (v < 0.5f) {
                     onValueChange(0)
                 } else {
-                    val min = 10 * 1024.0
-                    val max = 100 * 1024 * 1024.0
+                    val min = 10.0 * 1024.0
+                    val max = 100.0 * 1024 * 1024.0
                     val logMin = ln(min)
                     val logMax = ln(max)
-                    val logVal = logMin + (logMax - logMin) * (v - 1f) / 99f
+                    val logVal = logMin + (logMax - logMin) * ((v - 1f) / 99f)
                     onValueChange(exp(logVal).toLong())
                 }
             },
             valueRange = 0f..100f,
+            enabled = enabled,
             thumb = {
                 // Vertical bar thumb as seen in modern M3 sliders
                 Box(
                     modifier = Modifier
                         .size(width = 4.dp, height = 32.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(accentColor)
+                        .background(if (enabled) accentColor else accentColor.copy(alpha = 0.5f))
                 )
             },
             track = { _ ->
@@ -1613,13 +1638,16 @@ fun SpeedLimitSection(
                         modifier = Modifier
                             .fillMaxWidth(fraction)
                             .fillMaxHeight()
-                            .background(accentColor)
+                            .background(if (enabled) accentColor else accentColor.copy(alpha = 0.5f))
                     )
                 }
             },
             colors = SliderDefaults.colors(
                 activeTrackColor = Color.Transparent,
-                inactiveTrackColor = Color.Transparent
+                inactiveTrackColor = Color.Transparent,
+                disabledThumbColor = accentColor.copy(alpha = 0.5f),
+                disabledActiveTrackColor = Color.Transparent,
+                disabledInactiveTrackColor = Color.Transparent
             )
         )
 
@@ -1639,7 +1667,7 @@ fun SpeedLimitSection(
                 val isSelected = (value == 0L && currentValue <= 0L) || (value > 0L && abs(currentValue - value) < (value * 0.1).toLong())
                 
                 Surface(
-                    modifier = Modifier.clickable { onValueChange(value) },
+                    modifier = Modifier.clickable(enabled = enabled) { onValueChange(value) },
                     shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) accentColor else Color.Transparent,
                     border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

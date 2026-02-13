@@ -191,7 +191,6 @@ class YoutubeDLManager(private val context: Context) {
         filename: String? = null,
         processId: String? = null,
         speedLimit: String = "0",
-        uploadLimit: String = "0",
         isSequential: Boolean = false,
         onProgress: (Float, Long, String?, String?, String?) -> Unit // progress, eta, speed, totalSize, downloadedSize
     ): YoutubeDLResponse? {
@@ -248,20 +247,28 @@ class YoutubeDLManager(private val context: Context) {
                         request.addOption("--external-downloader", aria2Path)
                         request.addOption("--downloader", "dash,m3u8,http,ftp,rtmp,http_dash_segments:$aria2Path")
                         
-                        val ariaArgs = mutableListOf("-x", "16", "-s", "16", "-k", "1M")
+                        val ariaArgs = mutableListOf<String>()
+                        
                         if (isSequential) {
-                            ariaArgs.add("--is-sequential=true")
-                            ariaArgs.add("--min-split-size=128K")
+                            // Sequential: Use 1 connection to avoid fragmentation and ensure order.
+                            // Note: --is-sequential is NOT a valid aria2c flag.
+                            ariaArgs.add("-x"); ariaArgs.add("1")
+                            ariaArgs.add("-s"); ariaArgs.add("1")
+                            ariaArgs.add("-k"); ariaArgs.add("1M")
+                        } else {
+                            // Standard Turbo: Max connections
+                            ariaArgs.add("-x"); ariaArgs.add("16")
+                            ariaArgs.add("-s"); ariaArgs.add("16")
+                            ariaArgs.add("-k"); ariaArgs.add("1M")
                         }
+
                         if (speedLimit != "0") {
                             ariaArgs.add("--max-download-limit=${speedLimit}K")
-                        }
-                        if (uploadLimit != "0") {
-                            ariaArgs.add("--max-upload-limit=${uploadLimit}K")
                         }
                         
                         // Pass args for both standard and modern downloader options
                         val argsString = ariaArgs.joinToString(" ")
+                        android.util.Log.d("YoutubeDLManager", "Aria2 Arguments: $argsString")
                         request.addOption("--downloader-args", "aria2c:$argsString")
                         request.addOption("--external-downloader-args", "aria2c:$argsString")
                     }
