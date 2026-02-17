@@ -537,7 +537,51 @@ fun DownloadDetailsScreen(
                              // Show content section
                              if (download?.engine == "aria2") {
                                   if (files.isNotEmpty()) {
+                                      val selectedCount = files.count { it.selected == "true" }
+                                      val selectedBytes = files
+                                          .filter { it.selected == "true" }
+                                          .sumOf { it.length.toLongOrNull() ?: 0L }
+
                                       item { SectionHeader("Content (${files.size} files)") }
+                                      item {
+                                          Surface(
+                                              modifier = Modifier
+                                                  .fillMaxWidth()
+                                                  .padding(horizontal = 16.dp, vertical = 6.dp),
+                                              shape = RoundedCornerShape(14.dp),
+                                              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                                          ) {
+                                              Column(modifier = Modifier.padding(12.dp)) {
+                                                  Text(
+                                                      text = "Selected $selectedCount/${files.size} • ${formatSize(selectedBytes)}",
+                                                      style = MaterialTheme.typography.bodySmall,
+                                                      color = MaterialTheme.colorScheme.primary,
+                                                      fontWeight = FontWeight.Bold
+                                                  )
+                                                  Spacer(modifier = Modifier.height(8.dp))
+                                                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                      AssistChip(
+                                                          onClick = {
+                                                              download?.gid?.let { gid ->
+                                                                  viewModel.selectAllTorrentFiles(gid)
+                                                              }
+                                                          },
+                                                          label = { Text("Select All") }
+                                                      )
+                                                      AssistChip(
+                                                          onClick = {
+                                                              download?.gid?.let { gid ->
+                                                                  viewModel.clearAllTorrentFiles(gid)
+                                                              }
+                                                          },
+                                                          label = { Text("Uncheck All") }
+                                                      )
+                                                  }
+                                              }
+                                          }
+                                      }
+
                                       items(files) { ariaFile ->
                                           SelectableTorrentFileItem(
                                               ariaFile = ariaFile,
@@ -548,6 +592,7 @@ fun DownloadDetailsScreen(
                                                       viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
                                                   }
                                               }
+
                                           )
                                       }
                                   }

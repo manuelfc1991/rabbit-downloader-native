@@ -361,6 +361,41 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         
         stagedSelections.value = newStaged
     }
+    fun selectAllTorrentFiles(gid: String) {
+        val currentTask = _aria2Task.value ?: return
+        val currentFiles = currentTask.files ?: return
+        val newStaged = stagedSelections.value.toMutableMap()
+
+        currentFiles.forEach { file ->
+            val key = "${gid}_${file.index}"
+            val engineSelected = file.selected == "true"
+            if (engineSelected) {
+                newStaged.remove(key)
+            } else {
+                newStaged[key] = true
+            }
+        }
+
+        stagedSelections.value = newStaged
+    }
+
+    fun clearAllTorrentFiles(gid: String) {
+        val currentTask = _aria2Task.value ?: return
+        val currentFiles = currentTask.files ?: return
+        val newStaged = stagedSelections.value.toMutableMap()
+
+        currentFiles.forEach { file ->
+            val key = "${gid}_${file.index}"
+            val engineSelected = file.selected == "true"
+            if (!engineSelected) {
+                newStaged.remove(key)
+            } else {
+                newStaged[key] = false
+            }
+        }
+
+        stagedSelections.value = newStaged
+    }
 
     fun applyChanges() {
         val download = _download.value ?: return
@@ -493,3 +528,4 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 }
+

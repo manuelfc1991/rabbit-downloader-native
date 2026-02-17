@@ -142,7 +142,17 @@ fun DashboardScreen(navController: NavController) {
     val torrentFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
-            uri?.let { viewModel.addTorrentFile(it) }
+            uri?.let {
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        it,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: Exception) {
+                    // Some providers do not grant persistable permissions; continue with temporary access.
+                }
+                navController.navigate(Screen.AddDownload.createRoute(it.toString()))
+            }
         }
     )
 

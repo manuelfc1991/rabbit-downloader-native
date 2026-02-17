@@ -23,6 +23,8 @@ import com.rabbit.downloader.network.model.JsonRpcRequest
 import android.net.Uri
 import android.content.Intent
 import android.widget.Toast
+import android.provider.OpenableColumns
+import java.io.File
 
 class AddDownloadViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -168,6 +170,14 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 val uri = Uri.parse(url)
                 name = uri.getQueryParameter("dn") ?: "Magnet Download"
             } catch (_: Exception) { /* Ignore parsing errors */ }
+        } else if (url.startsWith("content://")) {
+            name = resolveDisplayNameFromUri(url) ?: "Selected Local File"
+        } else if (url.startsWith("file://")) {
+            name = try {
+                File(Uri.parse(url).path ?: "").name.ifBlank { "Selected Local File" }
+            } catch (_: Exception) {
+                "Selected Local File"
+            }
         } else {
              try {
                  val uri = Uri.parse(url)
@@ -180,6 +190,20 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         _extractedName.value = name
     }
 
+    
+    private fun resolveDisplayNameFromUri(uriString: String): String? {
+        return try {
+            val uri = Uri.parse(uriString)
+            getApplication<Application>().contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(index)
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
     private var fetchJob: kotlinx.coroutines.Job? = null
 
     fun fetchMetadata(url: String) {
@@ -910,4 +934,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 }
+
+
+
 

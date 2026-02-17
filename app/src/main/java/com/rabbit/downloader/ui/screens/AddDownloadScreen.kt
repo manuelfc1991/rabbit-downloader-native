@@ -135,6 +135,13 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
         } == true)
     }
 
+
+    val isLocalUriInput = remember(text) {
+        text.startsWith("content://") || text.startsWith("file://")
+    }
+    val inputDisplayText = remember(text, extractedName, isLocalUriInput) {
+        if (isLocalUriInput) extractedName ?: "Selected Local File" else text
+    }
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -189,11 +196,14 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                 ) {
                     OutlinedTextField(
-                        value = text,
-                        onValueChange = { 
-                            text = it 
-                            viewModel.onUrlChanged(it)
+                        value = inputDisplayText,
+                        onValueChange = {
+                            if (!isLocalUriInput) {
+                                text = it
+                                viewModel.onUrlChanged(it)
+                            }
                         },
+                        readOnly = isLocalUriInput,
                         placeholder = { Text("Paste link or magnet here...", color = MaterialTheme.colorScheme.outline) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
@@ -848,4 +858,7 @@ fun FormatItem(
         }
     }
 }
+
+
+
 
