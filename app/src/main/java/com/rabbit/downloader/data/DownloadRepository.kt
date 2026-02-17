@@ -442,7 +442,14 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         if (download.maxUploadSpeed > 0) {
             options["max-upload-limit"] = download.maxUploadSpeed.toString()
         }
-        
+
+        // Persisted torrent selection uses quality="torrent_select:<indexes>" to avoid schema changes.
+        val selectionMarker = "torrent_select:"
+        val selectionValue = download.quality?.takeIf { it.startsWith(selectionMarker) }?.removePrefix(selectionMarker)
+        if (!selectionValue.isNullOrBlank()) {
+            options["select-file"] = selectionValue
+        }
+
         // Seeding Logic
         val seedingEnabled = getSetting("seeding_enabled", "false")?.toBoolean() ?: false
         val seedRatio = getSetting("seed_ratio", "1.0") ?: "1.0"
@@ -707,3 +714,4 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return newToken
     }
 }
+

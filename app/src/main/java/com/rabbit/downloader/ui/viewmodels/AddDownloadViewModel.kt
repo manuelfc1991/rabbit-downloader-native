@@ -41,6 +41,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _torrentFiles = MutableStateFlow<List<Aria2File>>(emptyList())
     val torrentFiles: StateFlow<List<Aria2File>> = _torrentFiles.asStateFlow()
+    private val _selectedTorrentFileIndices = MutableStateFlow<Set<String>>(emptySet())
+    val selectedTorrentFileIndices: StateFlow<Set<String>> = _selectedTorrentFileIndices.asStateFlow()
 
     private val _metadata = MutableStateFlow<VideoMetadata?>(null)
     val metadata: StateFlow<VideoMetadata?> = _metadata.asStateFlow()
@@ -110,6 +112,28 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         _selectedFormatId.value = formatId
     }
 
+    fun toggleTorrentFileSelection(index: String, selected: Boolean) {
+        val current = _selectedTorrentFileIndices.value.toMutableSet()
+        if (selected) current.add(index) else current.remove(index)
+        _selectedTorrentFileIndices.value = current
+    }
+
+    fun selectAllTorrentFiles() {
+        _selectedTorrentFileIndices.value = _torrentFiles.value.map { it.index }.toSet()
+    }
+
+    fun clearAllTorrentFiles() {
+        _selectedTorrentFileIndices.value = emptySet()
+    }
+
+    fun selectedTorrentSizeBytes(): Long {
+        val selected = _selectedTorrentFileIndices.value
+        if (selected.isEmpty()) return 0L
+        return _torrentFiles.value
+            .filter { it.index in selected }
+            .sumOf { it.length.toLongOrNull() ?: 0L }
+    }
+
     private val _extractedName = MutableStateFlow<String?>(null)
     val extractedName: StateFlow<String?> = _extractedName.asStateFlow()
 
@@ -124,6 +148,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         _selectedFormatId.value = null
         _torrentMetadata.value = null
         _torrentFiles.value = emptyList()
+                _selectedTorrentFileIndices.value = emptySet()
         
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
@@ -166,6 +191,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 _metadata.value = null
                 _torrentMetadata.value = null
                 _torrentFiles.value = emptyList()
+                _selectedTorrentFileIndices.value = emptySet()
                 // Small delay to debounce rapid typing
                 kotlinx.coroutines.delay(300)
 
@@ -373,6 +399,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 _error.value = null
                 _torrentMetadata.value = null
                 _torrentFiles.value = emptyList()
+                _selectedTorrentFileIndices.value = emptySet()
 
                 // 0. Ensure engine is running
                 if (!aria2Manager.isAria2Running()) {
@@ -489,6 +516,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             if (length > 0 || !childTask.bittorrent?.info?.name.isNullOrBlank()) {
                                 Log.i("AddDownloadVM", "Successfully discovered magnet metadata from child $childGid")
                                 _torrentFiles.value = files
+                                _selectedTorrentFileIndices.value = files.map { it.index }.toSet()
                                 _torrentMetadata.value = TorrentMetadata(
                                     name = childTask.bittorrent?.info?.name ?: "Torrent Download",
                                     totalSize = length,
@@ -510,6 +538,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                          Log.i("AddDownloadVM", "Successfully discovered magnet metadata in original task $gid")
                          val files = task.files ?: emptyList()
                          _torrentFiles.value = files
+                         _selectedTorrentFileIndices.value = files.map { it.index }.toSet()
                          _torrentMetadata.value = TorrentMetadata(
                              name = task.bittorrent?.info?.name ?: "Torrent Download",
                              totalSize = task.totalLength.toLongOrNull() ?: 0L,
@@ -740,7 +769,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun addTorrentDownload(url: String, isSequential: Boolean = false, startImmediately: Boolean = true) {
+    fun addTorrentDownload(
+        url: String,
+        isSequential: Boolean = false,
+        startImmediately: Boolean = true,
+        selectedFileIndices: Set<String> = _selectedTorrentFileIndices.value
+    ) {
         Log.d("AddDownloadVM", "addTorrentDownload() called for $url with metadata already loaded")
         viewModelScope.launch {
             try {
@@ -751,34 +785,119 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         return@withContext
                     }
 
+                    if (selectedFileIndices.isEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(getApplication(), "Select at least one file", Toast.LENGTH_SHORT).show()
+                        }
+                        return@withContext
+                    }
+
+                    val selectionValue = buildTorrentSelectionValue(selectedFileIndices)
+                    val persistedSelection = "torrent_select:$selectionValue"
+
                     // Check for duplicates
                     val existing = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
                     if (existing.any { it.url == url }) {
                         Log.d("AddDownloadVM", "Duplicate torrent URL ignored: $url")
                         withContext(Dispatchers.Main) {
-                            android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
+                            Toast.makeText(getApplication(), "Download already exists", Toast.LENGTH_SHORT).show()
                         }
                         return@withContext
                     }
 
-                    Log.d("AddDownloadVM", "Inserting torrent download: ${metadata.name}")
+                    if (!aria2Manager.isAria2Running()) {
+                        aria2Manager.startAria2()
+                        delay(300)
+                    }
+
+                    val token = "token:${repository.getRpcToken()}"
+                    val stub = Download(
+                        url = url,
+                        title = metadata.name,
+                        status = if (startImmediately) "Pending" else "Paused",
+                        engine = "aria2",
+                        isSequential = isSequential,
+                        quality = persistedSelection,
+                        source = "App"
+                    )
+                    val options = repository.getAria2Options(stub)
+                    options["select-file"] = selectionValue
+                    if (!startImmediately) {
+                        options["pause"] = "true"
+                    }
+
+                    var base64Data: String? = null
+                    val response = if (url.startsWith("content://") || url.startsWith("file://")) {
+                        val uri = Uri.parse(url)
+                        val content = try {
+                            getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (content == null) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(getApplication(), "Cannot read torrent file", Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
+                        }
+                        base64Data = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
+                        val req = JsonRpcRequest(
+                            id = java.util.UUID.randomUUID().toString(),
+                            method = "aria2.addTorrent",
+                            params = listOf(token, base64Data, emptyList<String>(), options)
+                        )
+                        Aria2Client.service.executeStringResult(req)
+                    } else {
+                        val req = JsonRpcRequest(
+                            id = java.util.UUID.randomUUID().toString(),
+                            method = "aria2.addUri",
+                            params = listOf(token, listOf(url), options)
+                        )
+                        Aria2Client.service.executeStringResult(req)
+                    }
+
+                    if (!response.isSuccessful) {
+                        val code = response.code()
+                        val errorText = try { response.errorBody()?.string() } catch (_: Exception) { null }
+                        Log.e("AddDownloadVM", "Failed to add torrent to engine: HTTP $code $errorText")
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(getApplication(), "Failed to add torrent (HTTP $code)", Toast.LENGTH_SHORT).show()
+                        }
+                        return@withContext
+                    }
+
+                    val gid = response.body()?.result
+                    if (gid.isNullOrBlank()) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(getApplication(), "Engine returned no task id", Toast.LENGTH_SHORT).show()
+                        }
+                        return@withContext
+                    }
+
+                    Log.d("AddDownloadVM", "Inserting torrent download with GID $gid and file selection: $selectionValue")
                     repository.insertDownload(
                         Download(
+                            gid = gid,
                             url = url,
                             title = metadata.name,
-                            status = if (startImmediately) "Pending" else "Paused",
+                            status = if (startImmediately) "Waiting" else "Paused",
                             engine = "aria2",
+                            torrentData = base64Data,
                             isSequential = isSequential,
+                            quality = persistedSelection,
                             source = "App"
                         )
                     )
-                    Log.d("AddDownloadVM", "Torrent inserted, triggering worker")
                     repository.enqueueDownloadWork()
                 }
             } catch (e: Exception) {
                 Log.e("AddDownloadVM", "FAILED to add torrent download", e)
             }
         }
+    }
+
+    private fun buildTorrentSelectionValue(selected: Set<String>): String {
+        return selected.sortedWith(compareBy { it.toIntOrNull() ?: Int.MAX_VALUE }).joinToString(",")
     }
 
     class Factory(private val application: Application) : ViewModelProvider.Factory {
@@ -791,3 +910,4 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 }
+

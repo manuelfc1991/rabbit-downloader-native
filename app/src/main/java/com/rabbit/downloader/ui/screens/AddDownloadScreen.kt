@@ -68,6 +68,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val selectedFormatId by viewModel.selectedFormatId.collectAsState()
     val torrentMetadata by viewModel.torrentMetadata.collectAsState()
     val torrentFiles by viewModel.torrentFiles.collectAsState()
+    val selectedTorrentFileIndices by viewModel.selectedTorrentFileIndices.collectAsState()
     val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
     val streamInfo by viewModel.streamInfo.collectAsState()
@@ -229,7 +230,11 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         if (torrentMetadata != null) {
                             TorrentPreviewSection(
                                 metadata = torrentMetadata!!,
-                                files = torrentFiles
+                                files = torrentFiles,
+                                selectedFileIndices = selectedTorrentFileIndices,
+                                onToggleFile = { index, selected -> viewModel.toggleTorrentFileSelection(index, selected) },
+                                onSelectAll = { viewModel.selectAllTorrentFiles() },
+                                onClearAll = { viewModel.clearAllTorrentFiles() }
                             )
                         } else {
                             PreviewSection(
@@ -428,7 +433,8 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                     viewModel.addTorrentDownload(
                                         url = trimmed,
                                         isSequential = isSequential,
-                                        startImmediately = startImmediately
+                                        startImmediately = startImmediately,
+                                        selectedFileIndices = selectedTorrentFileIndices
                                     )
                                 } else {
                                     viewModel.addDownload(
@@ -444,7 +450,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 navController.popBackStack()
                             }
                         },
-                        enabled = text.isNotBlank() && error == null,
+                        enabled = text.isNotBlank() && error == null && (torrentMetadata == null || selectedTorrentFileIndices.isNotEmpty()),
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
@@ -483,8 +489,14 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
 @Composable
 fun TorrentPreviewSection(
     metadata: AddDownloadViewModel.TorrentMetadata,
-    files: List<com.rabbit.downloader.network.model.Aria2File>
+    files: List<com.rabbit.downloader.network.model.Aria2File>,
+    selectedFileIndices: Set<String>,
+    onToggleFile: (String, Boolean) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearAll: () -> Unit
 ) {
+    val selectedSize = files.filter { it.index in selectedFileIndices }.sumOf { it.length.toLongOrNull() ?: 0L }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -503,52 +515,69 @@ fun TorrentPreviewSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            Text(
-                "Files Included:",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
-            
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(
+                    onClick = onSelectAll,
+                    label = { Text("Select All") }
+                )
+                AssistChip(
+                    onClick = onClearAll,
+                    label = { Text("Uncheck All") }
+                )
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
-            
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                files.take(5).forEach { file ->
+
+            Text(
+                "Selected ${selectedFileIndices.size}/${files.size} • ${formatBytes(selectedSize)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())
+            ) {
+                files.forEach { file ->
+                    val checked = file.index in selectedFileIndices
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onToggleFile(file.index, !checked) }
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = file.path.substringAfterLast("/"),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { onToggleFile(file.index, it) }
                         )
-                        val sizeStr = formatBytes(file.length.toLongOrNull() ?: 0L)
-                        Text(
-                            text = sizeStr,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = file.path.substringAfterLast("/"),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                            )
+                            Text(
+                                text = formatBytes(file.length.toLongOrNull() ?: 0L),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
-                
-                if (files.size > 5) {
-                    Text(
-                        text = "+ ${files.size - 5} more files",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
             }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             val totalSizeStr = formatBytes(metadata.totalSize)
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f),
@@ -819,5 +848,4 @@ fun FormatItem(
         }
     }
 }
-
 
