@@ -30,6 +30,10 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,6 +78,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import android.app.Activity
+import android.content.ContextWrapper
+import android.view.WindowManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -673,28 +680,10 @@ fun DownloadDetailsScreen(
                             onClick = { 
                                 val dl = download ?: return@Button
                                 if (isCompleted) {
-                                    var currentPath = dl.filePath
-                                    
-                                    // Path Rescue
-                                    if (currentPath == null) {
-                                        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-                                        val rabbitDir = java.io.File(dir, "Rabbit")
-                                        val title = dl.title ?: ""
-                                        val rescuedFile = rabbitDir.listFiles()?.find { 
-                                            it.name.contains(title, ignoreCase = true) || (title.length > 5 && it.name.contains(title.take(10), ignoreCase = true))
-                                        }
-                                        if (rescuedFile != null) {
-                                            currentPath = rescuedFile.absolutePath
-                                        }
-                                    }
+                                    val currentPath = resolveExistingDownloadPath(dl.filePath, dl.title)
                                     
                                     currentPath?.let { path ->
-                                        val isMedia = dl.title?.lowercase()?.let { title ->
-                                            title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
-                                            title.endsWith(".avi") || title.endsWith(".mov") || title.endsWith(".mp3") || 
-                                            title.endsWith(".m4a") || title.endsWith(".wav") || title.endsWith(".flac") ||
-                                            title.endsWith(".ogg") || title.endsWith(".opus")
-                                        } == true || dl.engine == "yt-dlp"
+                                        val isMedia = isPlayableMediaPath(path) || dl.engine == "yt-dlp"
 
                                         if (isMedia) {
                                             val uri = if (path.startsWith("/")) "file://$path" else path
@@ -728,11 +717,8 @@ fun DownloadDetailsScreen(
                             shape = RoundedCornerShape(24.dp),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                         ) {
-                            val isMedia = download?.engine == "yt-dlp" || download?.title?.lowercase()?.let { title ->
-                                title.endsWith(".mp4") || title.endsWith(".mkv") || title.endsWith(".webm") || 
-                                title.endsWith(".avi") || title.endsWith(".mov") || title.endsWith(".mp3") || 
-                                title.endsWith(".m4a") || title.endsWith(".wav") || title.endsWith(".flac") ||
-                                title.endsWith(".ogg") || title.endsWith(".opus")
+                            val isMedia = download?.let { dl ->
+                                dl.engine == "yt-dlp" || isPlayableMediaPath(resolveExistingDownloadPath(dl.filePath, dl.title))
                             } == true
 
                             val icon = when {
@@ -793,32 +779,15 @@ fun VideoPlayerPreview(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = remember(context) { context.findActivity() }
     
     // Determine the source: use local file if it exists, otherwise maybe try URL if it's play-able
     val mediaSource = remember(videoPath, url, isCompleted, title) {
-        var finalPath = videoPath
+        var finalPath = resolveExistingDownloadPath(videoPath, title)
         
         // Path Rescue: Try to find the file if it's supposed to be finished but path is lost
         if (isCompleted && (finalPath == null || !File(finalPath).exists() || File(finalPath).isDirectory)) {
-             val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-             val rabbitDir = File(dir, "Rabbit")
-             val searchTitle = title ?: ""
-             
-             // List files but exclude temp/part files
-             val rescuedFile = rabbitDir.listFiles()?.find { file ->
-                 val name = file.name.lowercase()
-                 val matchesTitle = name.contains(searchTitle.lowercase()) || 
-                                   (searchTitle.length > 5 && name.contains(searchTitle.take(10).lowercase()))
-                 
-                 val isTemp = name.endsWith(".part") || name.endsWith(".aria2") || 
-                              name.endsWith(".ytdl") || name.endsWith(".temp") || 
-                              name.endsWith(".tmp")
-                 
-                 matchesTitle && !isTemp && file.isFile
-             }
-             if (rescuedFile != null) {
-                 finalPath = rescuedFile.absolutePath
-             }
+            finalPath = resolveExistingDownloadPath(finalPath, title)
         }
 
         // Final check: if it's a directory (like a multi-file torrent), try to pick the largest video file inside
@@ -850,6 +819,15 @@ fun VideoPlayerPreview(
     }
 
     var isPlaying by remember { mutableStateOf(false) }
+
+    DisposableEffect(activity, isPlaying) {
+        if (isPlaying) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -945,6 +923,7 @@ fun VideoPlayerPreview(
                             player = exoPlayer
                             useController = true
                             setBackgroundColor(android.graphics.Color.BLACK)
+                            keepScreenOn = true
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -1094,7 +1073,7 @@ fun TorrentStatsSection(task: Aria2Task?, download: Download?) {
             InfoItem("Seeds", task?.numSeeders ?: "0")
             InfoItem("Size", formatSize(task?.totalLength?.toLongOrNull() ?: 0L))
             
-            val eta = download?.eta ?: "--"
+            val eta = stripYtPhase(download?.eta) ?: "--"
             if (download?.status != "Completed" && eta != "--") {
                 InfoItem("ETA", eta)
             }
@@ -1182,7 +1161,7 @@ fun FileStatsSection(task: Aria2Task?, download: Download?) {
             InfoItem("Size", size)
             InfoItem("Status", download?.status ?: "Unknown")
             
-            val eta = download?.eta ?: "--"
+            val eta = stripYtPhase(download?.eta) ?: "--"
             if (download?.status != "Completed" && eta != "--") {
                 InfoItem("ETA", eta)
             }
@@ -1364,6 +1343,44 @@ private fun openFile(context: Context, path: String) {
     }
 }
 
+private fun resolveExistingDownloadPath(filePath: String?, title: String?): String? {
+    if (!filePath.isNullOrBlank()) {
+        val direct = File(filePath)
+        if (direct.exists()) return direct.absolutePath
+    }
+
+    val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+    val rabbitDir = File(dir, "Rabbit")
+    if (!rabbitDir.exists()) return null
+
+    val searchTitle = (title ?: "").trim().lowercase()
+    val candidates = rabbitDir.walkTopDown()
+        .maxDepth(4)
+        .filter { it.isFile }
+        .filterNot { it.name.lowercase().endsWith(".part") || it.name.lowercase().endsWith(".aria2") || it.name.lowercase().endsWith(".ytdl") || it.name.lowercase().endsWith(".temp") || it.name.lowercase().endsWith(".tmp") }
+        .toList()
+
+    if (searchTitle.isBlank()) return candidates.maxByOrNull { it.lastModified() }?.absolutePath
+
+    val exact = candidates.firstOrNull { it.name.equals(searchTitle, ignoreCase = true) }
+    if (exact != null) return exact.absolutePath
+
+    val loose = candidates
+        .filter { file ->
+            val n = file.name.lowercase()
+            n.contains(searchTitle) || (searchTitle.length > 5 && n.contains(searchTitle.take(10)))
+        }
+        .maxByOrNull { it.lastModified() }
+
+    return loose?.absolutePath
+}
+
+private fun isPlayableMediaPath(path: String?): Boolean {
+    if (path.isNullOrBlank()) return false
+    val ext = File(path).extension.lowercase()
+    return ext in setOf("mp4", "mkv", "webm", "avi", "mov", "mp3", "m4a", "wav", "flac", "ogg", "opus")
+}
+
 
 @Composable
 fun FormatItem(
@@ -1472,6 +1489,21 @@ fun MainProgressBar(download: Download?) {
                 color = statusColor,
                 fontWeight = FontWeight.Bold
             )
+            val ytPhase = extractYtPhase(download.eta)
+            if (download.engine == "yt-dlp" && ytPhase != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = when (ytPhase) {
+                        "audio" -> Icons.Default.Audiotrack
+                        "merging" -> Icons.Default.Autorenew
+                        "merged" -> Icons.Default.DoneAll
+                        else -> Icons.Default.Movie
+                    },
+                    contentDescription = ytPhase,
+                    modifier = Modifier.size(14.dp),
+                    tint = statusColor
+                )
+            }
             Text(
                 text = " • ${String.format(Locale.US, "%.1f", progress)}%",
                 style = MaterialTheme.typography.bodySmall,
@@ -1899,4 +1931,23 @@ fun M3TimePickerDialog(
         text = { content() }
     )
 }
+
+private fun extractYtPhase(eta: String?): String? {
+    if (eta.isNullOrBlank()) return null
+    val regex = Regex("^\\[ytphase:(video|audio|merging|merged)]")
+    return regex.find(eta)?.groupValues?.get(1)
+}
+
+private fun stripYtPhase(eta: String?): String? {
+    if (eta.isNullOrBlank()) return eta
+    return eta.replace(Regex("^\\[ytphase:(video|audio|merging|merged)]"), "")
+}
+
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 

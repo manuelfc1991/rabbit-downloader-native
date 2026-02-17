@@ -74,8 +74,18 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
 
     LaunchedEffect(streamInfo) {
         streamInfo?.let { info ->
-            val headersJson = if (info.headers != null) com.google.gson.Gson().toJson(info.headers) else null
-            navController.navigate(com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(info.url, info.title, headersJson))
+            val headersToken = info.headers?.takeIf { it.isNotEmpty() }?.let { headers ->
+                val key = java.util.UUID.randomUUID().toString()
+                com.rabbit.downloader.ui.navigation.PlayerHeaderCache.put(key, headers)
+                "__cache__:$key"
+            }
+            navController.navigate(
+                com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(
+                    info.url,
+                    info.title,
+                    headersToken
+                )
+            )
             viewModel.clearStreamInfo()
         }
     }

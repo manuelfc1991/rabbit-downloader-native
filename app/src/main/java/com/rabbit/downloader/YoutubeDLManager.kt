@@ -192,11 +192,12 @@ class YoutubeDLManager(private val context: Context) {
         processId: String? = null,
         speedLimit: String = "0",
         isSequential: Boolean = false,
-        onProgress: (Float, Long, String?, String?, String?) -> Unit // progress, eta, speed, totalSize, downloadedSize
+        onProgress: (Float, Long, String?, String?, String?, String?) -> Unit // progress, eta, speed, totalSize, downloadedSize, phase
     ): YoutubeDLResponse? {
         return withContext(Dispatchers.IO) {
             try     {
                 val request = YoutubeDLRequest(url)
+                var currentPhase = "video"
                 
                 // If it's a specific format ID, we usually want to pair it with bestaudio so yt-dlp 
                 // merges it using FFmpeg. Most YT resolutions are DASH (separate video/audio).
@@ -286,7 +287,8 @@ class YoutubeDLManager(private val context: Context) {
                 
                 try {
                     YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
-                        if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:")) {
+                        currentPhase = detectPhase(line, currentPhase)
+                        if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:") || line.contains("[Merger]")) {
                             var finalProgress = progress
                             if (finalProgress <= 0f) {
                                 finalProgress = parsePercentage(line) ?: progress
@@ -295,7 +297,7 @@ class YoutubeDLManager(private val context: Context) {
                             val speed = parseSpeed(line)
                             val totalSize = parseSize(line)
                             val downloadedSize = parseDownloadedSize(line)
-                            onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize)
+                            onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize, currentPhase)
                         }
                     }
                 } catch (e: Exception) {
@@ -311,7 +313,8 @@ class YoutubeDLManager(private val context: Context) {
                             
                             // Retry execution once after update
                             YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
-                                if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:")) {
+                                currentPhase = detectPhase(line, currentPhase)
+                                if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:") || line.contains("[Merger]")) {
                                     var finalProgress = progress
                                     if (finalProgress <= 0f) {
                                         finalProgress = parsePercentage(line) ?: progress
@@ -320,7 +323,7 @@ class YoutubeDLManager(private val context: Context) {
                                     val speed = parseSpeed(line)
                                     val totalSize = parseSize(line)
                                     val downloadedSize = parseDownloadedSize(line)
-                                    onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize)
+                                    onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize, currentPhase)
                                 }
                             }
                         } catch (retryE: Exception) {
@@ -379,5 +382,25 @@ class YoutubeDLManager(private val context: Context) {
         
         return (dlRegex.find(line)?.groupValues?.get(1)
             ?: ariaRegex.find(line)?.groupValues?.get(1))?.trim()
+    }
+
+    private fun detectPhase(line: String, previous: String): String {
+        val lower = line.lowercase()
+        if (lower.contains("[merger]") || lower.contains("merging formats into")) return "merging"
+        if (lower.contains("deleting original file")) return "merged"
+
+        if (lower.contains("destination:") || lower.contains("[download]")) {
+            // Only classify as audio on unambiguous audio extensions.
+            // .webm can be either audio or video; treat it as video by default.
+            val audioExtensions = listOf(".m4a", ".mp3", ".aac", ".opus", ".ogg", ".wav", ".flac")
+            val videoExtensions = listOf(".mp4", ".mkv", ".mov", ".avi", ".webm")
+            if (audioExtensions.any { lower.contains(it) }) {
+                return "audio"
+            }
+            if (videoExtensions.any { lower.contains(it) }) {
+                return "video"
+            }
+        }
+        return previous
     }
 }

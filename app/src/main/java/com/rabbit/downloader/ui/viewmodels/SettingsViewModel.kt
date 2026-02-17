@@ -45,7 +45,7 @@ data class SettingsUiState(
     val aria2Version: String = "Loading...",
     val isCheckingUpdates: Boolean = false,
     val userAgent: String = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36",
-    val seedingEnabled: Boolean = true,
+    val seedingEnabled: Boolean = false,
     val rabbitMagicEnabled: Boolean = false,
     val advancedDashboardEnabled: Boolean = false,
     val hapticEnabled: Boolean = true,
@@ -108,7 +108,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 rpcToken = rpcToken,
                 ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "false").toBoolean(),
                 userAgent = settings["user_agent"] ?: "Rabbit/1.0",
-                seedingEnabled = (settings["seeding_enabled"] ?: "true").toBoolean(),
+                seedingEnabled = (settings["seeding_enabled"] ?: "false").toBoolean(),
                 advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean(),
                 hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean(),
                 useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean()
@@ -135,6 +135,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateDownloadLimit(value: String) {
         _uiState.value = _uiState.value.copy(downloadLimit = value)
         saveSetting("download_limit", value)
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateUploadLimit(value: String) {
@@ -236,6 +237,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateSeedingEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(seedingEnabled = enabled)
         saveSetting("seeding_enabled", enabled.toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun updateAdvancedDashboardEnabled(enabled: Boolean) {

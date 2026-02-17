@@ -22,6 +22,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavController
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -33,6 +37,7 @@ fun VideoPlayerScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = remember(context) { context.findActivity() }
 
     val exoPlayer = remember {
         // Setup DataSource with headers if present
@@ -82,6 +87,13 @@ fun VideoPlayerScreen(
         }
     }
 
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -93,6 +105,7 @@ fun VideoPlayerScreen(
                     player = exoPlayer
                     useController = true
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    keepScreenOn = true
                 }
             },
             modifier = Modifier.fillMaxSize()
@@ -130,3 +143,11 @@ fun VideoPlayerScreen(
         }
     }
 }
+
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+

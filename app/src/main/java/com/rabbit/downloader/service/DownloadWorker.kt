@@ -48,12 +48,22 @@ class DownloadWorker(
     private val youtubeDLManager = YoutubeDLManager(context)
     
     private val activeYoutubeDLJobs = ConcurrentHashMap<String, Job>()
+    private val activeYoutubeDLSpeedLimits = ConcurrentHashMap<String, String>()
     private var lastNotificationType: String? = null // "progress" or "remote"
     private var lastActiveCount = -1
     private var lastRemoteEnabled: Boolean? = null
     private var lastNotificationIp: String? = null 
     private var lastNotificationProgressId: String? = null
     private var lastWidgetNotifyTime = 0L
+    private var lastCompletedTitleForNotification: String? = null
+    private var lastGlobalSettingsSyncAt = 0L
+    private var lastPolicySettingsRefreshAt = 0L
+
+    private var cachedWifiOnly = false
+    private var cachedBatteryGuard = true
+    private var cachedNightOwlEnabled = false
+    private var cachedNightOwlStart = "00:00"
+    private var cachedNightOwlEnd = "08:00"
 
     private val policyManager: DownloadPolicyManager by lazy {
         DownloadPolicyManager(
@@ -67,14 +77,10 @@ class DownloadWorker(
                 override fun getCurrentTime(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             },
             settingsProvider = object : SettingsProvider {
-                override fun isWifiOnlyEnabled(): Boolean = runBlocking { repository.getSetting("wifi_only", "false")?.toBoolean() ?: false }
-                override fun isBatteryGuardEnabled(): Boolean = runBlocking { repository.getSetting("battery_guard", "true")?.toBoolean() ?: true }
-                override fun isNightOwlEnabled(): Boolean = runBlocking { repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false }
-                override fun getNightOwlRange(): Pair<String, String> = runBlocking {
-                    val start = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
-                    val end = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
-                    Pair(start, end)
-                }
+                override fun isWifiOnlyEnabled(): Boolean = cachedWifiOnly
+                override fun isBatteryGuardEnabled(): Boolean = cachedBatteryGuard
+                override fun isNightOwlEnabled(): Boolean = cachedNightOwlEnabled
+                override fun getNightOwlRange(): Pair<String, String> = Pair(cachedNightOwlStart, cachedNightOwlEnd)
             }
         )
     }
@@ -112,6 +118,7 @@ class DownloadWorker(
                 youtubeDLManager.stopDownload(gid)
             }
             activeYoutubeDLJobs.clear()
+            activeYoutubeDLSpeedLimits.clear()
             notificationHelper.cancelProgress()
         }
     }
@@ -125,6 +132,8 @@ class DownloadWorker(
                     delay(200) // Stability delay
                     firstIteration = false
                 }
+                val now = System.currentTimeMillis()
+                refreshPolicySettingsIfNeeded(now)
                 
                 // Use the Policy Manager for clean rule checking
                 val rulesSatisfied = policyManager.canDownload()
@@ -132,7 +141,7 @@ class DownloadWorker(
                 Log.d("DownloadWorker", "Loop iteration: rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")
                 
                 if (rulesSatisfied) {
-                    syncGlobalSettings() // Apply limits BEFORE resuming
+                    syncGlobalSettingsIfNeeded(now)
                     resumeActiveDownloads()
                     syncActiveYoutubeDLJobs()
                 } else {
@@ -147,7 +156,6 @@ class DownloadWorker(
 
                 updateStatsAndNotifications(rulesSatisfied)
                 
-                val now = System.currentTimeMillis()
                 val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
                 val isInteractive = pm?.isInteractive ?: true
                 
@@ -156,11 +164,6 @@ class DownloadWorker(
                 if (isInteractive || (now - lastWidgetNotifyTime) >= 8000) {
                     repository.notifyWidget()
                     lastWidgetNotifyTime = now
-                }
-                
-                // Only sync global settings once per few loops or if explicit check needed
-                if (System.currentTimeMillis() % 10000 < 1000) {
-                    syncGlobalSettings()
                 }
 
                 val activeStatuses = listOf(
@@ -221,6 +224,7 @@ class DownloadWorker(
     }
 
     private suspend fun syncActiveYoutubeDLJobs() {
+        val globalDownloadLimit = repository.getSetting("download_limit", "0") ?: "0"
         val iterator = activeYoutubeDLJobs.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
@@ -232,6 +236,22 @@ class DownloadWorker(
                 youtubeDLManager.stopDownload(gid)
                 job.cancel()
                 iterator.remove()
+                activeYoutubeDLSpeedLimits.remove(gid)
+                continue
+            }
+
+            // yt-dlp speed limit is applied at process start; restart when limit changes.
+            val desiredLimit = getYtDlpSpeedLimitK(globalDownloadLimit, download.maxDownloadSpeed)
+            // A newly launched job may not have registered its applied limit yet.
+            // Avoid false-positive restarts during that startup window.
+            val appliedLimit = activeYoutubeDLSpeedLimits[gid] ?: continue
+            if (appliedLimit != desiredLimit) {
+                Log.i("DownloadWorker", "Restarting yt-dlp job $gid to apply new speed limit ($appliedLimit -> $desiredLimit)")
+                youtubeDLManager.stopDownload(gid)
+                job.cancel()
+                iterator.remove()
+                activeYoutubeDLSpeedLimits.remove(gid)
+                repository.updateStatus(gid, "Pending", timestamp = System.currentTimeMillis(), notify = false)
             }
         }
     }
@@ -247,9 +267,9 @@ class DownloadWorker(
     }
 
     private suspend fun updateStatusForBlockedRules() {
-        val wifiOnly = repository.getSetting("wifi_only", "false")?.toBoolean() ?: false
-        val batteryGuard = repository.getSetting("battery_guard", "true")?.toBoolean() ?: true
-        val nightOwl = repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false
+        val wifiOnly = cachedWifiOnly
+        val batteryGuard = cachedBatteryGuard
+        val nightOwl = cachedNightOwlEnabled
         
         val wifiOk = !wifiOnly || isWifiConnected()
         val batteryOk = !batteryGuard || !isBatteryLow()
@@ -263,6 +283,26 @@ class DownloadWorker(
 
         // Use the DAO method to update all affected downloads at once, including those without a GID yet
         repository.updateStatusForStatuses(listOf("Pending", "Starting", "Downloading"), reason)
+    }
+
+    private suspend fun refreshPolicySettingsIfNeeded(now: Long, force: Boolean = false) {
+        if (!force && (now - lastPolicySettingsRefreshAt) < 10_000L) return
+        try {
+            cachedWifiOnly = repository.getSetting("wifi_only", "false")?.toBoolean() ?: false
+            cachedBatteryGuard = repository.getSetting("battery_guard", "true")?.toBoolean() ?: true
+            cachedNightOwlEnabled = repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false
+            cachedNightOwlStart = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
+            cachedNightOwlEnd = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
+            lastPolicySettingsRefreshAt = now
+        } catch (e: Exception) {
+            Log.w("DownloadWorker", "Failed refreshing policy settings cache: ${e.message}")
+        }
+    }
+
+    private suspend fun syncGlobalSettingsIfNeeded(now: Long, force: Boolean = false) {
+        if (!force && (now - lastGlobalSettingsSyncAt) < 10_000L) return
+        syncGlobalSettings()
+        lastGlobalSettingsSyncAt = now
     }
 
     private suspend fun CoroutineScope.resumeActiveDownloads() {
@@ -380,6 +420,7 @@ class DownloadWorker(
 
     private suspend fun addAria2Download(download: Download) {
         val token = "token:${repository.getRpcToken()}"
+        val key = download.gid ?: download.url
         try {
             val options = repository.getAria2Options(download)
 
@@ -397,7 +438,13 @@ class DownloadWorker(
                      val controlFile = File(targetDir, "$fileName.aria2")
                      if (!controlFile.exists()) {
                          Log.w("DownloadWorker", "Blocking download: File exists but no .aria2 control file found ($fileName)")
-                         repository.updateStatus(download.gid ?: download.url, "Error", 0f, null, "File already exists. Delete it or rename to start.")
+                         repository.updateStatus(
+                             key,
+                             "Error",
+                             0f,
+                             speed = null,
+                             eta = "File already exists. Delete it or rename to start."
+                         )
                          return
                      }
                 }
@@ -419,13 +466,39 @@ class DownloadWorker(
                     Log.d("DownloadWorker", "Added aria2 download: $gid")
                     repository.updateGid(download.id, gid)
                     repository.updateStatus(gid, "Waiting")
+                } else {
+                    Log.e("DownloadWorker", "Aria2 add call succeeded but returned empty GID for ${download.url}")
+                    repository.updateStatus(
+                        key,
+                        "Error",
+                        0f,
+                        speed = null,
+                        eta = "Engine returned no task id. Please retry."
+                    )
                 }
+            } else {
+                val code = resp.code()
+                val errorText = try { resp.errorBody()?.string() } catch (_: Exception) { null }
+                Log.e("DownloadWorker", "Aria2 add failed for ${download.url}: HTTP $code $errorText")
+                repository.updateStatus(
+                    key,
+                    "Error",
+                    0f,
+                    speed = null,
+                    eta = "Failed to start download (HTTP $code)."
+                )
             }
         } catch (e: Exception) {
             Log.e("DownloadWorker", "Failed to add URI/Torrent", e)
+            repository.updateStatus(
+                key,
+                "Error",
+                0f,
+                speed = null,
+                eta = "Failed to start download: ${e.message ?: "Unknown error"}"
+            )
         }
     }
-
     @Suppress("SpellCheckingInspection")
     private fun startYoutubeDLDownload(download: Download, scope: CoroutineScope) {
         val gid = download.gid ?: return
@@ -474,20 +547,33 @@ class DownloadWorker(
                     val files = targetDir.listFiles()
                     val conflictFile = files?.find { f ->
                         val n = f.name
-                        // Check for exact match, or match with common extensions, or .part files
+                        val lower = n.lowercase()
+                        val isTempArtifact =
+                            lower.endsWith(".part") ||
+                            lower.endsWith(".aria2") ||
+                            lower.endsWith(".ytdl") ||
+                            lower.endsWith(".tmp") ||
+                            lower.endsWith(".temp")
+
+                        // Allow resume artifacts for the same task; only block likely final-file conflicts.
+                        if (isTempArtifact) return@find false
+
+                        // Check for exact final-name conflicts
                         n == baseName || 
                         n == "$baseName.mp4" || 
                         n == "$baseName.mkv" || 
-                        n == "$baseName.webm" || 
-                        n.startsWith("$baseName.mp4.") || 
-                        n.startsWith("$baseName.mkv.") || 
-                        n.startsWith("$baseName.webm.") || 
-                        n.endsWith(".part") && n.contains(baseName)
+                        n == "$baseName.webm"
                     }
 
                     if (conflictFile != null && conflictFile.length() > 0) {
                         Log.w("DownloadWorker", "Conflict detected for yt-dlp: ${conflictFile.name}")
-                        repository.updateStatus(gid, "Error: file exists. delete file to start download.")
+                        repository.updateStatus(
+                            gid,
+                            "Error",
+                            0f,
+                            speed = null,
+                            eta = "File exists. Delete file to start download."
+                        )
                         return@launch
                     }
                 }
@@ -497,6 +583,12 @@ class DownloadWorker(
                 // or just remove -f to let it merge if we want best quality (requires ffmpeg)
                 val formatToUse = if (format == "best") "b" else format
                 
+                val speedLimit = getYtDlpSpeedLimitK(
+                    repository.getSetting("download_limit", "0") ?: "0",
+                    download.maxDownloadSpeed
+                )
+                activeYoutubeDLSpeedLimits[gid] = speedLimit
+
                 val response = youtubeDLManager.startDownload(
                     url = download.url, 
                     dir = targetDir,
@@ -504,9 +596,9 @@ class DownloadWorker(
                     extractAudio = download.format == "bestaudio",
                     audioQuality = download.quality ?: "192k",
                     processId = gid,
-                    speedLimit = if (download.maxDownloadSpeed > 0) download.maxDownloadSpeed.toString() else repository.getSetting("download_limit", "0") ?: "0",
+                    speedLimit = speedLimit,
                     isSequential = download.isSequential
-                ) { progress, eta, speed, totalSize, downloadedSize ->
+                ) { progress, eta, speed, totalSize, downloadedSize, phase ->
                     launch progressJob@ {
                         // Fix for race condition: Check if user paused the download
                         val current = repository.getDownloadByGid(gid)
@@ -526,8 +618,9 @@ class DownloadWorker(
                             }
 
                             val etaText = formatEta(correctedEta)
+                            val etaWithPhase = encodeYtDlpPhaseEta(phase, etaText)
                             val status = if (progress > 0) "Downloading" else "Starting"
-                            repository.updateStatus(gid, status, progress, speed, etaText, notify = false)
+                            repository.updateStatus(gid, status, progress, speed, eta = etaWithPhase, notify = false)
                             
                             if (!totalSize.isNullOrBlank()) {
                                 repository.updateFileSize(gid, totalSize)
@@ -559,11 +652,24 @@ class DownloadWorker(
                         }
                         if (rescuedFile != null) {
                              repository.updateFilePath(gid, rescuedFile.absolutePath)
+                             // For DASH/merged yt-dlp jobs, parsed progress lines may end on audio-part size.
+                             // Persist final on-disk file size to avoid showing segment size in UI.
+                             val finalSize = formatSize(rescuedFile.length())
+                             repository.updateFileSize(gid, finalSize)
+                             repository.updateDownloadedSize(gid, finalSize)
                         }
                     }
                     
-                    repository.updateStatus(gid, "Completed", 100f) // notify = true
-                    notificationHelper.showCompleted(download.title ?: download.url)
+                    repository.updateStatus(
+                        gid,
+                        "Completed",
+                        100f,
+                        speed = null,
+                        eta = encodeYtDlpPhaseEta("merged", "Merged")
+                    ) // notify = true
+                    val completedTitle = download.title ?: download.url
+                    lastCompletedTitleForNotification = completedTitle
+                    notificationHelper.showCompleted(completedTitle)
                     repository.enqueueDownloadWork() 
                 } else if (!isStopped) {
                     // Only update to Error if we didn't pause it intentionally
@@ -572,7 +678,13 @@ class DownloadWorker(
                         val errorMsg = response?.err ?: "Unknown engine error"
                         // Clean up error message (take last line if possible)
                         val cleanMsg = errorMsg.lines().lastOrNull { it.isNotBlank() } ?: errorMsg
-                        repository.updateStatus(gid, "Error", 0f, null, cleanMsg)
+                        repository.updateStatus(
+                            gid,
+                            "Error",
+                            0f,
+                            speed = null,
+                            eta = cleanMsg
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -588,11 +700,18 @@ class DownloadWorker(
                             else -> msg.lines().firstOrNull { it.contains("ERROR:") }?.removePrefix("ERROR:")?.trim() 
                                     ?: msg.lines().lastOrNull { it.isNotBlank() } ?: msg
                         }
-                        repository.updateStatus(gid, "Error", 0f, null, userMsg)
+                        repository.updateStatus(
+                            gid,
+                            "Error",
+                            0f,
+                            speed = null,
+                            eta = userMsg
+                        )
                     }
                 }
             } finally {
                 activeYoutubeDLJobs.remove(gid)
+                activeYoutubeDLSpeedLimits.remove(gid)
             }
         }
         activeYoutubeDLJobs[gid] = job
@@ -610,9 +729,12 @@ class DownloadWorker(
             
             val uploadLimitRaw = repository.getSetting("upload_limit", "0")
             val uploadLimit = if (uploadLimitRaw.isNullOrBlank()) "0" else uploadLimitRaw
+            val seedingEnabled = repository.getSetting("seeding_enabled", "false")?.toBoolean() ?: false
+            val seedRatio = repository.getSetting("seed_ratio", "1.0") ?: "1.0"
 
             val dlLimitStr = if (downloadLimit == "0") "0" else "${downloadLimit}K"
             val ulLimitStr = if (uploadLimit == "0") "0" else "${uploadLimit}K"
+            val seedTimeStr = if (seedingEnabled) "525600" else "0"
 
             // 2. Fetch current global options from Aria2
             val getReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = listOf(token))
@@ -623,6 +745,8 @@ class DownloadWorker(
                 val currentMax = currentOptions["max-concurrent-downloads"]
                 val currentDL = currentOptions["max-overall-download-limit"]
                 val currentUL = currentOptions["max-overall-upload-limit"]
+                val currentSeedTime = currentOptions["seed-time"]
+                val currentSeedRatio = currentOptions["seed-ratio"]
                 
                 // Aria2 sometimes converts "50K" to numeric bytes "51200" or back.
                 // To avoid loop-sync spam, we check if the values are logically the same.
@@ -641,6 +765,8 @@ class DownloadWorker(
                 if (currentMax != maxConcurrent) updates["max-concurrent-downloads"] = maxConcurrent
                 if (!areLimitsEqual(currentDL, dlLimitStr)) updates["max-overall-download-limit"] = dlLimitStr
                 if (!areLimitsEqual(currentUL, ulLimitStr)) updates["max-overall-upload-limit"] = ulLimitStr
+                if (currentSeedTime != seedTimeStr) updates["seed-time"] = seedTimeStr
+                if (currentSeedRatio != seedRatio) updates["seed-ratio"] = seedRatio
 
                 if (updates.isNotEmpty()) {
                     Log.d("DownloadWorker", "Syncing global settings to Aria2: $updates (Current DL: $currentDL, DB DL: $dlLimitStr)")
@@ -656,6 +782,7 @@ class DownloadWorker(
     private suspend fun updateStatsAndNotifications(rulesSatisfied: Boolean) {
         val rawToken = repository.getRpcToken()
         val rpcToken = "token:$rawToken"
+        val seedingEnabled = repository.getSetting("seeding_enabled", "false")?.toBoolean() ?: false
         
         // --- ARIA2 STATS ---
         val activeTasks = try {
@@ -757,9 +884,22 @@ class DownloadWorker(
             }
 
             val progress = calculateProgress(task)
-            val downloadSpeed = formatSpeed(task.downloadSpeed.toLong())
-            val uploadSpeed = formatSpeed(task.uploadSpeed.toLong())
+            val downloadSpeed = formatSpeed(parseAriaLong(task.downloadSpeed))
+            val uploadSpeed = formatSpeed(parseAriaLong(task.uploadSpeed))
             val eta = calculateEta(task)
+            val isTorrentTask = task.bittorrent != null
+
+            // Seeding disabled: actively stop any fully-downloaded torrent from continuing upload.
+            if (!seedingEnabled && isTorrentTask && progress >= 100f && task.status == "active") {
+                try {
+                    val pauseReq = JsonRpcRequest(
+                        id = UUID.randomUUID().toString(),
+                        method = "aria2.pause",
+                        params = listOf(rpcToken, task.gid)
+                    )
+                    Aria2Client.service.executeStringResult(pauseReq)
+                } catch (_: Exception) {}
+            }
             
             // Calculate sizes based on selected files for torrents
             val (totalSize, completedSize) = if (!task.files.isNullOrEmpty()) {
@@ -772,7 +912,7 @@ class DownloadWorker(
                 }
                 Pair(total, completed)
             } else {
-                Pair(task.totalLength.toLong(), task.completedLength.toLong())
+                Pair(parseAriaLong(task.totalLength), parseAriaLong(task.completedLength))
             }
             
             // IF rules are satisfied (including individual schedule), we can update status to Downloading/Starting
@@ -782,13 +922,13 @@ class DownloadWorker(
                 val isActuallyPaused = download.status == "Paused" && recentlyEdited
                 
                 if (!isActuallyPaused) {
-                    val isTorrent = task.bittorrent != null
+                    val isTorrent = isTorrentTask
                     // A task is a metadata task if it has bittorrent but no files or only a [METADATA] file
                     val isMetadataTask = isTorrent && (task.files.isNullOrEmpty() || task.files.any { it.path.contains("[METADATA]") })
                     
                     val status = when {
                         isMetadataTask -> "Starting" // Or "Fetching Metadata"
-                        isTorrent && progress >= 100f -> "Seeding"
+                        isTorrent && progress >= 100f && seedingEnabled -> "Seeding"
                         progress >= 100f -> "Completed"
                         progress > 0 -> "Downloading"
                         else -> "Starting"
@@ -896,17 +1036,20 @@ class DownloadWorker(
             if (rulesSatisfied && policyManager.canDownload(download.scheduledStartTime)) {
                 val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
                 val isActuallyPaused = download.status == "Paused" && recentlyEdited
+                val waitingProgress = calculateProgress(task)
+                val isCompletedTorrentWithSeedingDisabled =
+                    !seedingEnabled && task.bittorrent != null && waitingProgress >= 100f
                 
                 if (!isActuallyPaused) {
                     val dbStatus = when (task.status) {
+                        "active" -> if (isCompletedTorrentWithSeedingDisabled) "Completed" else "Downloading"
                         "waiting" -> "Waiting"
-                        "paused" -> "Paused"
-                        "active" -> "Downloading"
+                        "paused" -> if (isCompletedTorrentWithSeedingDisabled) "Completed" else "Paused"
                         else -> download.status ?: "Waiting"
                     }
-                    repository.updateStatus(task.gid, dbStatus, calculateProgress(task), notify = false)
+                    repository.updateStatus(task.gid, dbStatus, waitingProgress, notify = false)
                 } else {
-                    repository.updateStatus(task.gid, "Paused", calculateProgress(task), notify = false)
+                    repository.updateStatus(task.gid, "Paused", waitingProgress, notify = false)
                 }
             } else {
                 // Keep the "Waiting for..." status
@@ -1016,6 +1159,26 @@ class DownloadWorker(
                     repository.updateTitle(task.gid, newTitle)
                 }
 
+                // Ensure final sizes are persisted even for very fast downloads that skip active polling.
+                val (stoppedTotalSize, stoppedCompletedSize) = if (!task.files.isNullOrEmpty()) {
+                    val selectedFiles = task.files.filter { it.selected == "true" }
+                    if (selectedFiles.isNotEmpty()) {
+                        var total = 0L
+                        var completed = 0L
+                        selectedFiles.forEach { file ->
+                            total += file.length.toLongOrNull() ?: 0L
+                            completed += file.completedLength.toLongOrNull() ?: 0L
+                        }
+                        Pair(total, completed)
+                    } else {
+                        Pair(parseAriaLong(task.totalLength), parseAriaLong(task.completedLength))
+                    }
+                } else {
+                    Pair(parseAriaLong(task.totalLength), parseAriaLong(task.completedLength))
+                }
+                repository.updateFileSize(task.gid, formatSize(stoppedTotalSize))
+                repository.updateDownloadedSize(task.gid, formatSize(stoppedCompletedSize))
+
                 val status = when(task.status) {
                     "complete" -> "Completed"
                     "error" -> {
@@ -1048,13 +1211,27 @@ class DownloadWorker(
                                     // but mark it as Error or Paused rather than flat-out deleting it, 
                                     // so the user at least sees SOMETHING on the list.
                                     Log.w("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")
-                                    repository.updateStatus(task.gid, "Error", 0f, null, "Already registered in engine", notify = false)
+                                    repository.updateStatus(
+                                        task.gid,
+                                        "Error",
+                                        0f,
+                                        speed = null,
+                                        eta = "Already registered in engine",
+                                        notify = false
+                                    )
                                 }
                                 "Error"
                             }
                             "15" -> {
                                 // Permission Denied / File already exists common on Android Scoped Storage
-                                repository.updateStatus(task.gid, "Error", 0f, null, "Permission Denied: File already exists or dir restricted.", notify = false)
+                                repository.updateStatus(
+                                    task.gid,
+                                    "Error",
+                                    0f,
+                                    speed = null,
+                                    eta = "Permission Denied: File already exists or dir restricted.",
+                                    notify = false
+                                )
                                 "Error"
                             }
                             else -> "Error"
@@ -1067,7 +1244,9 @@ class DownloadWorker(
                      val finalProgress = if (status == "Completed") 100f else calculateProgress(task)
                      repository.updateStatus(task.gid, status, finalProgress)
                      if (status == "Completed") {
-                         notificationHelper.showCompleted(existingDownload.title ?: "A download")
+                         val completedTitle = existingDownload.title ?: "A download"
+                         lastCompletedTitleForNotification = completedTitle
+                         notificationHelper.showCompleted(completedTitle)
                      }
                 }
             }
@@ -1080,16 +1259,26 @@ class DownloadWorker(
         // --- NOTIFICATION ---
         val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
         val ip = getLocalIpAddress()
-        // Filter tasks to only include those tracked in our database to avoid "ghost" notifications of deleted tasks
-        val trackedActiveAria2 = activeTasks.filter { repository.getDownloadByGid(it.gid) != null }
+        // Filter tasks to only include those tracked in our database to avoid "ghost" notifications of deleted tasks.
+        // Cache lookups to avoid repeated DB calls for the same GID in this notification cycle.
+        val activeTitlesByGid = HashMap<String, String?>()
+        val trackedActiveAria2 = activeTasks.filter { task ->
+            val download = repository.getDownloadByGid(task.gid)
+            if (download != null) {
+                activeTitlesByGid[task.gid] = download.title
+                true
+            } else {
+                false
+            }
+        }
         val currentActiveCount = trackedActiveAria2.size + youtubeDLActive.size
         
         if (currentActiveCount > 0) {
-            val aria2Speed = trackedActiveAria2.sumOf { it.downloadSpeed.toLong() }
+            val aria2Speed = trackedActiveAria2.sumOf { parseAriaLong(it.downloadSpeed) }
             val lines = mutableListOf<String>()
             trackedActiveAria2.forEach { task ->
-                val name = repository.getDownloadByGid(task.gid)?.title ?: task.gid
-                lines.add("$name: ${String.format(Locale.US, "%.1f", calculateProgress(task))}% • ${formatSpeed(task.downloadSpeed.toLong())}")
+                val name = activeTitlesByGid[task.gid] ?: task.gid
+                lines.add("$name: ${String.format(Locale.US, "%.1f", calculateProgress(task))}% • ${formatSpeed(parseAriaLong(task.downloadSpeed))}")
             }
             youtubeDLActive.forEach { download ->
                 lines.add("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")
@@ -1097,7 +1286,7 @@ class DownloadWorker(
 
             val totalProgress = (trackedActiveAria2.map { calculateProgress(it) } + youtubeDLActive.map { it.progress }).average().toFloat()
             val mainTitle = if (currentActiveCount == 1) {
-                trackedActiveAria2.firstOrNull()?.let { repository.getDownloadByGid(it.gid)?.title } ?: youtubeDLActive.firstOrNull()?.title ?: "Downloading..."
+                trackedActiveAria2.firstOrNull()?.let { activeTitlesByGid[it.gid] } ?: youtubeDLActive.firstOrNull()?.title ?: "Downloading..."
             } else {
                 "$currentActiveCount downloads"
             }
@@ -1133,9 +1322,24 @@ class DownloadWorker(
             lastNotificationIp = ip
         } else {
             if (lastNotificationType != null) {
+                // Surface a terminal 100% progress state before removing progress notification.
+                if (lastNotificationType == "progress" && !remoteEnabled) {
+                    val terminalTitle = lastCompletedTitleForNotification ?: "Download Complete"
+                    setForeground(
+                        notificationHelper.getForegroundInfo(
+                            filename = terminalTitle,
+                            progress = 100f,
+                            speed = null,
+                            activeCount = 0
+                        )
+                    )
+                    delay(600)
+                }
                 notificationHelper.cancelProgress()
                 notificationHelper.cancelRemoteAccessNotification()
                 lastNotificationType = null
+                lastNotificationProgressId = null
+                lastCompletedTitleForNotification = null
             }
         }
     }
@@ -1335,6 +1539,27 @@ class DownloadWorker(
         if (task.bittorrent != null) return "Magnet Metadata"
 
         return null
+    }
+
+    private fun parseAriaLong(value: String?): Long {
+        return value?.toLongOrNull() ?: 0L
+    }
+
+    private fun encodeYtDlpPhaseEta(phase: String?, eta: String?): String {
+        val finalEta = if (eta.isNullOrBlank()) "--" else eta
+        val normalized = when (phase?.lowercase()) {
+            "video", "audio", "merging", "merged" -> phase.lowercase()
+            else -> "video"
+        }
+        return "[ytphase:$normalized]$finalEta"
+    }
+
+    // yt-dlp -r and external downloader limit are passed as "...K", so the value here must be KB/s.
+    private fun getYtDlpSpeedLimitK(globalLimitK: String, perDownloadBytes: Long): String {
+        if (perDownloadBytes > 0L) {
+            return (perDownloadBytes / 1024L).coerceAtLeast(1L).toString()
+        }
+        return globalLimitK
     }
 
     private fun parseSizeToBytes(sizeStr: String): Long {

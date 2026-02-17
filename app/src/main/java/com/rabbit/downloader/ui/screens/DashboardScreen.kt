@@ -22,6 +22,10 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.shape.CircleShape
@@ -663,6 +667,22 @@ fun DownloadItemCard(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
 
+                val ytPhase = extractYtPhase(download.eta)
+                if (download.engine == "yt-dlp" && ytPhase != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = when (ytPhase) {
+                            "audio" -> Icons.Default.Audiotrack
+                            "merging" -> Icons.Default.Autorenew
+                            "merged" -> Icons.Default.DoneAll
+                            else -> Icons.Default.Movie
+                        },
+                        contentDescription = ytPhase,
+                        modifier = Modifier.size(14.dp),
+                        tint = statusColor
+                    )
+                }
+
                 Text(
                     text = " • ${String.format(java.util.Locale.US, "%.1f", download.progress)}%",
                     style = MaterialTheme.typography.bodySmall,
@@ -763,8 +783,9 @@ fun DownloadItemCard(
                     val total = download.fileSize ?: "0.0 B"
                     append("$downloaded / $total")
                     
-                    if (download.status != "Completed" && !download.eta.isNullOrBlank() && download.eta != "--") {
-                        append(" • ${download.eta}")
+                    val cleanEta = stripYtPhase(download.eta)
+                    if (download.status != "Completed" && !cleanEta.isNullOrBlank() && cleanEta != "--") {
+                        append(" • $cleanEta")
                     }
                 }
                 
@@ -844,4 +865,15 @@ fun DownloadItemCard(
             }
         }
     }
+}
+
+private fun extractYtPhase(eta: String?): String? {
+    if (eta.isNullOrBlank()) return null
+    val regex = Regex("^\\[ytphase:(video|audio|merging|merged)]")
+    return regex.find(eta)?.groupValues?.get(1)
+}
+
+private fun stripYtPhase(eta: String?): String? {
+    if (eta.isNullOrBlank()) return eta
+    return eta.replace(Regex("^\\[ytphase:(video|audio|merging|merged)]"), "")
 }

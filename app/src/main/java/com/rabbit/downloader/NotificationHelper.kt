@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.ForegroundInfo
 import com.rabbit.downloader.R
 import java.util.zip.CRC32
+import kotlin.math.roundToInt
 
 class NotificationHelper(private val context: Context) {
  
@@ -163,8 +164,10 @@ class NotificationHelper(private val context: Context) {
         val parts = mutableListOf<String>()
         if (!speed.isNullOrEmpty()) parts.add(speed)
         val infoText = parts.joinToString(" • ")
+        val progressInt = progress.coerceIn(0f, 100f).roundToInt()
         
         val displayTitle = when {
+            activeCount == 0 && progressInt == 100 -> "$filename (100%)"
             activeCount == 0 -> filename
             else -> "$filename (${String.format(java.util.Locale.US, "%.1f", progress)}%)"
         }
@@ -181,7 +184,7 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .setProgress(100, progress.toInt(), false)
+            .setProgress(100, progressInt, false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             

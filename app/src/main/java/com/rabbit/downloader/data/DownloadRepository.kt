@@ -90,27 +90,30 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
         val targetGid = current.gid
         val targetUrl = current.url
+        val recentlyEdited = (System.currentTimeMillis() - current.lastManualAction) < 30000L
+        val isFinalState = current.status == "Completed" || current.status == "Seeding"
+        val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
 
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
             val currentProgress = current.progress
-            val recentlyEdited = (System.currentTimeMillis() - current.lastManualAction) < 30000L
             val rawSignificantDrop = (currentProgress - progress) > 1f
             val isReset = (currentProgress >= 95f && progress < 10f) && !recentlyEdited
             val statusChanged = status != current.status
             
             // Safeguard: Prevent "status downgrading" from final states back to active states
             // This protects against various race conditions in progress parsing.
-            val isFinalState = current.status == "Completed" || current.status == "Seeding"
-            val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
-            if (isFinalState && isActiveState) {
+            // Exception: allow a manual/intentional restart (recently edited, reset, or explicit progress drop with status change).
+            val allowFinalToActive = isFinalState && isActiveState && (recentlyEdited || isReset || (progress < 100f && statusChanged))
+            if (isFinalState && isActiveState && !allowFinalToActive) {
                 return
             }
             
-            val shouldUpdateProgress = progress > currentProgress || progress >= 100f || isReset || statusChanged
+            val allowDecrease = allowFinalToActive || isReset
+            val shouldUpdateProgress = progress > currentProgress || progress >= 100f || statusChanged || allowDecrease
             
             val finalProgress = if (shouldUpdateProgress) {
-                if (rawSignificantDrop && recentlyEdited) currentProgress else progress
+                if (rawSignificantDrop && recentlyEdited && !allowDecrease) currentProgress else progress
             } else {
                 currentProgress
             }
@@ -123,9 +126,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             }
         } else {
             // Safeguard repeat for status-only updates
-            val isFinalState = current.status == "Completed" || current.status == "Seeding"
-            val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
-            if (isFinalState && isActiveState) {
+            if (isFinalState && isActiveState && !recentlyEdited) {
                 return
             }
 
@@ -443,8 +444,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         }
         
         // Seeding Logic
+        val seedingEnabled = getSetting("seeding_enabled", "false")?.toBoolean() ?: false
         val seedRatio = getSetting("seed_ratio", "1.0") ?: "1.0"
         options["seed-ratio"] = seedRatio
+        options["seed-time"] = if (seedingEnabled) "525600" else "0"
         // If ratio is 0.0, it means seed forever. In aria2, seed-time=0 can also be used, 
         // but seed-ratio=0 is often interpreted as "don't seed" or "seed forever" depending on version.
         // For aria2, seed-ratio=0 means seed forever if it's set globally, but 
@@ -627,9 +630,11 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             if (newGid != null) {
                 android.util.Log.i("DownloadRepository", "Restarted completed torrent. Old GID: $gid -> New GID: $newGid")
                 appDao.updateGid(download.id, newGid)
-                // Preserve the 100% progress and set lastManualAction to protect it from worker override during check
-                updateStatus(newGid, "Starting", 100f, timestamp = System.currentTimeMillis()) 
-                appDao.updateLastManualAction(newGid, System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                // If file selection changed, this is a new download phase and must not remain visually pinned at 100%.
+                val initialProgress = if (selectionOption.isBlank()) 100f else 0f
+                updateStatus(newGid, "Starting", initialProgress, timestamp = now)
+                appDao.updateLastManualAction(newGid, now)
                 appDao.updateDownloadedSize(newGid, download.downloadedSize ?: "0 B")
                 enqueueDownloadWork() // Trigger worker to handle the restarted task
             } else {

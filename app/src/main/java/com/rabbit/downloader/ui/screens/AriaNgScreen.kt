@@ -7,12 +7,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavController
@@ -47,13 +49,20 @@ fun AriaNgScreen(navController: NavController, rpcToken: String, localIp: String
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun AriaNgWebView(modifier: Modifier = Modifier, rpcToken: String, localIp: String) {
+    if (rpcToken.isBlank()) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
     val encodedSecret = android.util.Base64.encodeToString(rpcToken.toByteArray(), android.util.Base64.NO_WRAP)
     // Fallback URL if local asset fails - Use HTTPS for better compatibility
     val onlineUrl = "https://ariang.mayswind.net/latest/#!/settings/rpc/set/http/${localIp}/6800/jsonrpc/$encodedSecret"
     // Auto-configuration hash for AriaNg
     val hash = "#!/settings/rpc/set/http/${localIp}/6800/jsonrpc/$encodedSecret"
     val localUrl = "file:///android_asset/ariang.html$hash"
-    
+
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
@@ -65,7 +74,7 @@ fun AriaNgWebView(modifier: Modifier = Modifier, rpcToken: String, localIp: Stri
                 @Suppress("DEPRECATION")
                 settings.allowUniversalAccessFromFileURLs = true
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                
+
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
                     // Deprecated method for older devices
@@ -76,9 +85,9 @@ fun AriaNgWebView(modifier: Modifier = Modifier, rpcToken: String, localIp: Stri
                         description: String?,
                         failingUrl: String?
                     ) {
-                         if (failingUrl?.startsWith("file:///android_asset") == true) {
-                             view?.loadUrl(onlineUrl)
-                         }
+                        if (failingUrl?.startsWith("file:///android_asset") == true) {
+                            view?.loadUrl(onlineUrl)
+                        }
                     }
 
                     // Modern method for current devices
@@ -93,8 +102,13 @@ fun AriaNgWebView(modifier: Modifier = Modifier, rpcToken: String, localIp: Stri
                         }
                     }
                 }
-                
-                loadUrl(localUrl) 
+
+                loadUrl(localUrl)
+            }
+        },
+        update = { webView ->
+            if (webView.url != localUrl) {
+                webView.loadUrl(localUrl)
             }
         }
     )

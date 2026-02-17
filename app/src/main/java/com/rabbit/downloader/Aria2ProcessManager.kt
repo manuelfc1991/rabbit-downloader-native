@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -15,11 +16,23 @@ class Aria2ProcessManager(private val context: Context) {
         private var lastStartedRemoteEnabled: Boolean? = null
     }
 
+    private data class StartupSettings(
+        val remoteEnabled: Boolean,
+        val maxConcurrent: Int,
+        val downloadLimit: Int,
+        val uploadLimit: Int,
+        val userAgent: String,
+        val seedRatio: String,
+        val seedingEnabled: Boolean,
+        val rpcToken: String
+    )
+
     private val scope = CoroutineScope(Dispatchers.IO)
     
     private val bundledBinPath: String
         get() = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
 
+    @Suppress("DEPRECATION")
     private val dataDir: File
         get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit").apply { mkdirs() }
 
@@ -48,9 +61,19 @@ class Aria2ProcessManager(private val context: Context) {
         val db = com.rabbit.downloader.data.AppDatabase.getDatabase(context)
         val repository = com.rabbit.downloader.data.DownloadRepository(db.appDao(), context)
 
-        val remoteEnabled = kotlinx.coroutines.runBlocking {
-            repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+        val settings = kotlinx.coroutines.runBlocking {
+            StartupSettings(
+                remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false,
+                maxConcurrent = repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3,
+                downloadLimit = repository.getSetting("download_limit", "0")?.toIntOrNull() ?: 0,
+                uploadLimit = repository.getSetting("upload_limit", "0")?.toIntOrNull() ?: 0,
+                userAgent = repository.getSetting("user_agent", "Rabbit/1.0") ?: "Rabbit/1.0",
+                seedRatio = repository.getSetting("seed_ratio", "1.0") ?: "1.0",
+                seedingEnabled = repository.getSetting("seeding_enabled", "false")?.toBoolean() ?: false,
+                rpcToken = repository.getRpcToken()
+            )
         }
+        val remoteEnabled = settings.remoteEnabled
 
         if (process != null && isAria2Running()) {
             if (lastStartedRemoteEnabled == remoteEnabled) {
@@ -91,28 +114,13 @@ class Aria2ProcessManager(private val context: Context) {
             }
         }
 
-        val maxConcurrent = kotlinx.coroutines.runBlocking {
-            repository.getSetting("max_concurrent_downloads", "3")?.toIntOrNull() ?: 3
-        }
-        val downloadLimit = kotlinx.coroutines.runBlocking {
-            repository.getSetting("download_limit", "0")?.toIntOrNull() ?: 0
-        }
-        val uploadLimit = kotlinx.coroutines.runBlocking {
-            repository.getSetting("upload_limit", "0")?.toIntOrNull() ?: 0
-        }
-        val userAgent = kotlinx.coroutines.runBlocking {
-            repository.getSetting("user_agent", "Rabbit/1.0") ?: "Rabbit/1.0"
-        }
-        val seedRatio = kotlinx.coroutines.runBlocking {
-            repository.getSetting("seed_ratio", "1.0") ?: "1.0"
-        }
-        val seedingEnabled = kotlinx.coroutines.runBlocking {
-            repository.getSetting("seeding_enabled", "true")?.toBoolean() ?: true
-        }
-
-        val rpcToken = kotlinx.coroutines.runBlocking {
-            repository.getRpcToken()
-        }
+        val maxConcurrent = settings.maxConcurrent
+        val downloadLimit = settings.downloadLimit
+        val uploadLimit = settings.uploadLimit
+        val userAgent = settings.userAgent
+        val seedRatio = settings.seedRatio
+        val seedingEnabled = settings.seedingEnabled
+        val rpcToken = settings.rpcToken
         
         lastStartedRemoteEnabled = remoteEnabled
         
@@ -251,19 +259,21 @@ class Aria2ProcessManager(private val context: Context) {
     @Suppress("unused")
     fun stopAria2() {
         Log.d("Aria2", "Stopping Aria2 process...")
-        process?.destroy()
-        // Wait briefly for clean exit
-        var count = 0
-        while (isAria2Running() && count < 10) {
-            Thread.sleep(100)
-            count++
+        val current = process ?: return
+        current.destroy()
+        val exitedGracefully = try {
+            current.waitFor(1, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
         }
-        if (isAria2Running()) {
+
+        if (!exitedGracefully && isAria2Running()) {
             Log.w("Aria2", "Process didn't stop, forcing...")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                process?.destroyForcibly()
+                current.destroyForcibly()
             } else {
-                process?.destroy() // Fallback for older APIs
+                current.destroy() // Fallback for older APIs
             }
         }
         process = null
