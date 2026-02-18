@@ -468,6 +468,13 @@ fun DashboardScreen(navController: NavController) {
                 onPause = { viewModel.pauseDownload(it) },
                 onResume = { viewModel.resumeDownload(it) },
                 onDelete = { downloadToDelete = it },
+                onAddLink = { navController.navigate(Screen.AddDownload.route) },
+                onImportTorrent = { torrentFilePicker.launch(arrayOf("*/*")) },
+                onRefresh = { viewModel.refreshEngine() },
+                onGoToActive = {
+                    viewModel.onTabSelected(0)
+                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                },
                 onNavigateDetails = { id ->
                     navController.navigate(Screen.DownloadDetails.createRoute(id))
                 },
@@ -485,6 +492,10 @@ fun DownloadListContent(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onDelete: (Download) -> Unit,
+    onAddLink: () -> Unit,
+    onImportTorrent: () -> Unit,
+    onRefresh: () -> Unit,
+    onGoToActive: () -> Unit,
     onNavigateDetails: (Int) -> Unit,
     hapticEnabled: Boolean
 ) {
@@ -492,39 +503,91 @@ fun DownloadListContent(
     val context = LocalContext.current
     
     if (downloads.isEmpty()) {
-        val activeMessages = remember {
-            listOf(
-                "Your burrow is empty.\nHop to it and add a download!",
-                "Nothing's hopping here right now.\nLet's find a link!",
-                "Ready to fill the burrow?\nTap the '+' to get started.",
-                "Quiet in the meadow...\nA download would liven things up!"
-            )
+        val isActiveTab = pageIndex == 0
+        val title = if (isActiveTab) "No active downloads" else "No completed downloads"
+        val subtitle = if (isActiveTab) {
+            "Start by adding a link or importing a torrent file."
+        } else {
+            "Completed downloads will appear here."
         }
-        val finishedMessages = remember {
-            listOf(
-                "Nothing here yet.\nYour harvest is waiting!",
-                "No carrots in this patch.\nFinish a download to see it here.",
-                "The garden is empty.\nStart a download to grow your collection!",
-                "Empty paws!\nComplete a download to fill this list."
-            )
-        }
-        val emptyMessage = remember(pageIndex) {
-            if (pageIndex == 0) activeMessages.random() else finishedMessages.random()
-        }
-        val emptyMessageColor = MaterialTheme.colorScheme.primary
 
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Top
         ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isActiveTab) Icons.Default.AddLink else Icons.Default.DoneAll,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             Text(
-                text = emptyMessage,
-                style = MaterialTheme.typography.bodyLarge,
-                color = emptyMessageColor,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp)
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            if (isActiveTab) {
+                Button(
+                    onClick = onAddLink,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Link")
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onImportTorrent,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Import Torrent")
+                }
+            } else {
+                Button(
+                    onClick = onGoToActive,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Go to Active")
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Refresh")
+                }
+            }
         }
     } else {
         LazyColumn(

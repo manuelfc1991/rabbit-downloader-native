@@ -170,7 +170,7 @@ fun DownloadDetailsScreen(
         topBar = {
             TopAppBar(
                 title = { 
-                    val title = if (download?.engine == "yt-dlp") "Video Details" else "File Details"
+                    val title = if (download?.engine == "yt-dlp") "Media Details" else "File Details"
                     Text(title, fontWeight = FontWeight.Bold) 
                 },
                 navigationIcon = {
