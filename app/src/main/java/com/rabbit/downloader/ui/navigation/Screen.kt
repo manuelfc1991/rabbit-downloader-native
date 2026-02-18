@@ -4,6 +4,7 @@ sealed class Screen(val route: String) {
     object Onboarding : Screen("onboarding")
     object Dashboard : Screen("dashboard")
     object Settings : Screen("settings")
+    object DebugTasks : Screen("debug_tasks")
     object AddDownload : Screen("add_download?url={url}") {
         fun createRoute(url: String? = null) = if (url != null) {
             "add_download?url=${java.net.URLEncoder.encode(url, "UTF-8")}"

@@ -1,6 +1,10 @@
 package com.rabbit.downloader.ui.viewmodels
 
+import android.Manifest
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
@@ -15,11 +19,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.core.content.ContextCompat
 import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
+
+data class SelfTestResult(
+    val title: String,
+    val passed: Boolean,
+    val detail: String
+)
 
 data class SettingsUiState(
     val maxConcurrentDownloads: String = "3",
@@ -48,8 +59,12 @@ data class SettingsUiState(
     val seedingEnabled: Boolean = false,
     val rabbitMagicEnabled: Boolean = false,
     val advancedDashboardEnabled: Boolean = false,
+    val debugMode: Boolean = false,
     val hapticEnabled: Boolean = true,
-    val useAria2ForYtdlp: Boolean = true
+    val useAria2ForYtdlp: Boolean = true,
+    val selfTestRunning: Boolean = false,
+    val selfTestSummary: String = "",
+    val selfTestResults: List<SelfTestResult> = emptyList()
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -110,6 +125,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 userAgent = settings["user_agent"] ?: "Rabbit/1.0",
                 seedingEnabled = (settings["seeding_enabled"] ?: "false").toBoolean(),
                 advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean(),
+                debugMode = (settings["debug_mode"] ?: "false").toBoolean(),
                 hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean(),
                 useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean()
             )
@@ -248,6 +264,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("advanced_dashboard_enabled", enabled.toString())
     }
 
+    fun updateDebugMode(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(debugMode = enabled)
+        saveSetting("debug_mode", enabled.toString())
+    }
+
     fun updateHapticEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(hapticEnabled = enabled)
         saveSetting("haptic_enabled", enabled.toString())
@@ -287,6 +308,114 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         getApplication<Application>().startActivity(intent)
         Toast.makeText(getApplication(), "Please enable 'Auto-Link Detection' service", Toast.LENGTH_LONG).show()
+    }
+
+    fun runSelfTest() {
+        if (_uiState.value.selfTestRunning) return
+        _uiState.value = _uiState.value.copy(
+            selfTestRunning = true,
+            selfTestSummary = "Running checks...",
+            selfTestResults = emptyList()
+        )
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val results = mutableListOf<SelfTestResult>()
+
+            // 1) Internet connectivity (validated)
+            val internetOk = isInternetValidated()
+            results.add(
+                SelfTestResult(
+                    title = "Internet Connectivity",
+                    passed = internetOk,
+                    detail = if (internetOk) "Validated internet available" else "No validated internet connection"
+                )
+            )
+
+            // 2) Notification permission
+            val notificationOk = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                true
+            } else {
+                ContextCompat.checkSelfPermission(
+                    getApplication(),
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            results.add(
+                SelfTestResult(
+                    title = "Notification Permission",
+                    passed = notificationOk,
+                    detail = if (notificationOk) "Permission granted" else "Permission not granted"
+                )
+            )
+
+            // 3) Storage read/write on Rabbit folder
+            val storageOk = try {
+                val dir = getRabbitDir()
+                if (!dir.exists()) dir.mkdirs()
+                val testFile = File(dir, ".rabbit_self_test.tmp")
+                testFile.writeText("ok")
+                val ok = testFile.exists() && testFile.readText() == "ok"
+                testFile.delete()
+                ok
+            } catch (_: Exception) {
+                false
+            }
+            results.add(
+                SelfTestResult(
+                    title = "Storage Access",
+                    passed = storageOk,
+                    detail = if (storageOk) "Read/write check passed" else "Read/write check failed"
+                )
+            )
+
+            // 4) Database access
+            val dbOk = try {
+                repository.getAllSettings()
+                true
+            } catch (_: Exception) {
+                false
+            }
+            results.add(
+                SelfTestResult(
+                    title = "Database Access",
+                    passed = dbOk,
+                    detail = if (dbOk) "Settings DB reachable" else "DB access failed"
+                )
+            )
+
+            // 5) Aria2 RPC reachability
+            val ariaOk = try {
+                val token = "token:${repository.getRpcToken()}"
+                val req = JsonRpcRequest(
+                    id = java.util.UUID.randomUUID().toString(),
+                    method = "aria2.getVersion",
+                    params = listOf(token)
+                )
+                val resp = Aria2Client.service.getVersion(req)
+                resp.isSuccessful && resp.body()?.result != null
+            } catch (_: Exception) {
+                false
+            }
+            results.add(
+                SelfTestResult(
+                    title = "Aria2 Engine RPC",
+                    passed = ariaOk,
+                    detail = if (ariaOk) "Engine responded to getVersion" else "Engine not reachable"
+                )
+            )
+
+            val passCount = results.count { it.passed }
+            val summary = "Self Test: $passCount/${results.size} checks passed"
+
+            withContext(Dispatchers.Main) {
+                _uiState.value = _uiState.value.copy(
+                    selfTestRunning = false,
+                    selfTestSummary = summary,
+                    selfTestResults = results
+                )
+                Toast.makeText(getApplication(), summary, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun forceUpdateEngine() {
@@ -415,6 +544,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             ex.printStackTrace()
         }
         return "Unknown"
+    }
+
+    private fun isInternetValidated(): Boolean {
+        return try {
+            val cm = getApplication<Application>()
+                .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun saveSetting(key: String, value: String) {

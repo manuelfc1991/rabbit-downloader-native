@@ -15,6 +15,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.work.ForegroundInfo
 import com.rabbit.downloader.R
 import java.util.zip.CRC32
@@ -35,6 +36,21 @@ class NotificationHelper(private val context: Context) {
 
     init {
         createNotificationChannels()
+    }
+
+    private val cachedSmallIconCompat: IconCompat? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        smallIconBitmap?.let { IconCompat.createWithBitmap(it) }
+    }
+
+    private fun applySmallIcon(builder: NotificationCompat.Builder) {
+        val iconCompat = cachedSmallIconCompat
+        if (iconCompat != null) {
+            builder.setSmallIcon(iconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
+        }
     }
 
     private fun createNotificationChannels() {
@@ -102,11 +118,6 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
@@ -118,11 +129,7 @@ class NotificationHelper(private val context: Context) {
             .setGroup("rabbit_service_group")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         return ForegroundInfo(REMOTE_NOTIF_ID, builder.build())
     }
@@ -134,11 +141,6 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
@@ -150,11 +152,7 @@ class NotificationHelper(private val context: Context) {
             .setGroup("rabbit_service_group")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         NotificationManagerCompat.from(context).notify(REMOTE_NOTIF_ID, builder.build())
     }
@@ -189,10 +187,6 @@ class NotificationHelper(private val context: Context) {
         }
 
         // Small Icon Zoom Logic: Extract and zoom the monochrome icon to make it bigger
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle(displayTitle)
@@ -205,11 +199,7 @@ class NotificationHelper(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         if (activeCount > 1 && !lines.isNullOrEmpty()) {
             val style = NotificationCompat.InboxStyle()
@@ -235,11 +225,6 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle(title)
@@ -252,11 +237,7 @@ class NotificationHelper(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         return builder.build()
     }
@@ -275,11 +256,6 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Download Complete")
@@ -289,11 +265,7 @@ class NotificationHelper(private val context: Context) {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         val crc = CRC32()
         crc.update(filename.toByteArray())
@@ -323,11 +295,6 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, url.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, LINK_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Link Detected")
@@ -338,9 +305,7 @@ class NotificationHelper(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(R.drawable.ic_launcher_monochrome, "DOWNLOAD NOW", pendingIntent)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        }
+        applySmallIcon(builder)
 
         NotificationManagerCompat.from(context).notify(LINK_NOTIF_ID, builder.build())
     }
@@ -352,11 +317,6 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, LINK_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Enable Rabbit Magic")
@@ -366,18 +326,12 @@ class NotificationHelper(private val context: Context) {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        }
+        applySmallIcon(builder)
 
         NotificationManagerCompat.from(context).notify(ACCESSIBILITY_PROMPT_ID, builder.build())
     }
 
     fun showClipboardMonitorSilentNotification() {
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Rabbit Link Monitor")
@@ -388,20 +342,12 @@ class NotificationHelper(private val context: Context) {
             .setGroup("rabbit_service_group")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         NotificationManagerCompat.from(context).notify(1005, builder.build())
     }
 
     fun getClipboardMonitorForegroundInfo(): ForegroundInfo {
-        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
-        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
-        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
-
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Rabbit Link Monitor")
@@ -412,11 +358,7 @@ class NotificationHelper(private val context: Context) {
             .setGroup("rabbit_service_group")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        if (smallIconCompat != null) {
-            builder.setSmallIcon(smallIconCompat)
-        } else {
-            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
-        }
+        applySmallIcon(builder)
 
         return ForegroundInfo(1005, builder.build())
     }
@@ -443,3 +385,5 @@ class NotificationHelper(private val context: Context) {
         return bitmap
     }
 }
+
+

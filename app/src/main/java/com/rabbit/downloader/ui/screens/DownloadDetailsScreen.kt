@@ -1535,7 +1535,7 @@ fun MainProgressBar(download: Download?) {
             "Starting" -> MaterialTheme.colorScheme.primary
             "Downloading" -> Color(0xFF1E88E5)
             "Error" -> Color(0xFFE53935)
-            "Waiting (Scheduled)" -> Color(0xFFFB8C00) // Orange
+            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)" -> Color(0xFFFB8C00) // Orange
             else -> Color.Gray
         }
 

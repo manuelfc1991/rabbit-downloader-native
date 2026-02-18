@@ -13,6 +13,7 @@ import com.rabbit.downloader.ui.screens.SettingsScreen
 import com.rabbit.downloader.ui.screens.AddDownloadScreen
 import com.rabbit.downloader.ui.screens.OnboardingScreen
 import com.rabbit.downloader.ui.screens.DownloadDetailsScreen
+import com.rabbit.downloader.ui.screens.DebugTasksScreen
 import com.rabbit.downloader.ui.viewmodels.AppViewModel
 
 @Composable
@@ -38,6 +39,9 @@ fun NavGraph(
         }
         composable(Screen.Settings.route) {
             SettingsScreen(navController)
+        }
+        composable(Screen.DebugTasks.route) {
+            DebugTasksScreen(navController)
         }
         dialog(
             route = Screen.AddDownload.route,

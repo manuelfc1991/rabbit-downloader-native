@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rabbit.downloader.ui.navigation.Screen
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
 import java.util.Locale
 import android.content.Context
@@ -397,6 +398,80 @@ fun SettingsScreen(navController: NavController) {
                 }
             }
         }
+
+            item {
+                SettingsCategory("Diagnostics") {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SettingSwitchItem(
+                            title = "Debug Mode",
+                            description = "Enable internal debug tools and task inspector.",
+                            checked = uiState.debugMode,
+                            onCheckedChange = { viewModel.updateDebugMode(it) }
+                        )
+
+                        if (uiState.debugMode) {
+                            SettingClickableItem(
+                                title = "Debug Task Inspector",
+                                description = "View all tasks in DB and engine, including metadata discovery orphans.",
+                                onClick = { navController.navigate(Screen.DebugTasks.route) }
+                            )
+                        }
+
+                        Button(
+                            onClick = { viewModel.runSelfTest() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !uiState.selfTestRunning,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            if (uiState.selfTestRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Running Self Test...")
+                            } else {
+                                Text("Run Self Test")
+                            }
+                        }
+
+                        if (uiState.selfTestSummary.isNotBlank()) {
+                            Text(
+                                text = uiState.selfTestSummary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        uiState.selfTestResults.forEach { result ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = result.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = result.detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = if (result.passed) "PASS" else "FAIL",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (result.passed) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             item {
                 SettingsCategory("Maintenance") {

@@ -46,6 +46,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     @Suppress("unused")
     val allDownloads: Flow<List<Download>> = appDao.getAllDownloads()
 
+    suspend fun getAllDownloadsSync(): List<Download> {
+        return appDao.getAllDownloadsSync()
+    }
+
     fun getDownloadsByStatus(statuses: List<String>): Flow<List<Download>> {
         return appDao.getDownloadsByStatus(statuses)
     }

@@ -13,6 +13,9 @@ interface AppDao {
     @Query("SELECT * FROM downloads ORDER BY timestamp DESC")
     fun getAllDownloads(): Flow<List<Download>>
 
+    @Query("SELECT * FROM downloads ORDER BY timestamp DESC")
+    suspend fun getAllDownloadsSync(): List<Download>
+
     @Query("SELECT * FROM downloads WHERE status IN (:statuses) ORDER BY timestamp DESC")
     fun getDownloadsByStatus(statuses: List<String>): Flow<List<Download>>
 

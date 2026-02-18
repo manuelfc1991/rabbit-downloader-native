@@ -62,6 +62,7 @@ class DownloadWorker(
     private var lastCompletedTitleForNotification: String? = null
     private var lastGlobalSettingsSyncAt = 0L
     private var lastPolicySettingsRefreshAt = 0L
+    private var lastRulesSatisfiedState: Boolean? = null
 
     private var cachedWifiOnly = false
     private var cachedBatteryGuard = true
@@ -152,13 +153,17 @@ class DownloadWorker(
                     syncActiveYoutubeDLJobs()
                 } else {
                     Log.d("DownloadWorker", "Rules not satisfied (Night Owl or Battery/WiFi), pausing downloads")
-                    pauseAllIfRunning()
-                    // Stop all yt-dlp jobs
-                    activeYoutubeDLJobs.values.forEach { it.cancel() }
-                    activeYoutubeDLJobs.clear()
+                    // Pause engine/processes only on transition to blocked state to avoid repeated heavy RPC calls.
+                    if (lastRulesSatisfiedState != false) {
+                        pauseAllIfRunning()
+                        // Stop all yt-dlp jobs
+                        activeYoutubeDLJobs.values.forEach { it.cancel() }
+                        activeYoutubeDLJobs.clear()
+                    }
                     
                     updateStatusForBlockedRules() // Inform user WHY it stopped (e.g. "Waiting for Wi-Fi")
                 }
+                lastRulesSatisfiedState = rulesSatisfied
 
                 updateStatsAndNotifications(rulesSatisfied)
                 
@@ -297,8 +302,15 @@ class DownloadWorker(
             else -> "Waiting"
         }
 
-        // Use the DAO method to update all affected downloads at once, including those without a GID yet
-        repository.updateStatusForStatuses(listOf("Pending", "Starting", "Downloading"), reason)
+        val managedStatuses = listOf(
+            "Pending", "Starting", "Downloading",
+            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+        )
+        // Avoid redundant DB writes if everything is already in the target waiting reason.
+        val needsUpdate = repository.getDownloadsByStatusSync(managedStatuses).any { it.status != reason }
+        if (needsUpdate) {
+            repository.updateStatusForStatuses(managedStatuses, reason)
+        }
     }
 
     private suspend fun refreshPolicySettingsIfNeeded(now: Long, force: Boolean = false) {
@@ -805,6 +817,14 @@ class DownloadWorker(
         val rawToken = repository.getRpcToken()
         val rpcToken = "token:$rawToken"
         val seedingEnabled = repository.getSetting("seeding_enabled", "false")?.toBoolean() ?: false
+        val downloadCache = HashMap<String, Download?>()
+
+        suspend fun getDownloadCached(gid: String): Download? {
+            if (downloadCache.containsKey(gid)) return downloadCache[gid]
+            val download = repository.getDownloadByGid(gid)
+            downloadCache[gid] = download
+            return download
+        }
         
         // --- ARIA2 STATS ---
         val activeTasks = try {
@@ -824,22 +844,24 @@ class DownloadWorker(
 
         // GID Pivoting for Magnets (Follow-on downloads)
         (activeTasks + waitingTasks + stoppedTasks).forEach { task ->
-            val download = repository.getDownloadByGid(task.gid)
+            val download = getDownloadCached(task.gid)
             if (download != null && !task.followedBy.isNullOrEmpty()) {
                 val nextGid = task.followedBy[0]
                 Log.d("DownloadWorker", "Magnet pivoting: ${task.gid} -> $nextGid")
                 repository.updateGid(download.id, nextGid)
+                downloadCache.remove(task.gid)
                 // Reset status to "Starting" for the new GID so it doesn't stay "Completed" (from metadata task)
                 repository.updateStatus(nextGid, "Starting", notify = false)
             }
         }
 
         for (task in activeTasks) {
-            var download = repository.getDownloadByGid(task.gid)
+            var download = getDownloadCached(task.gid)
             
             // New Task Discovery
             if (download == null) {
                 download = handleOrphanedTask(task)
+                downloadCache[task.gid] = download
             }
             
             if (download == null) continue // Should not happen after discovery
@@ -990,11 +1012,12 @@ class DownloadWorker(
         }
 
         for (task in waitingTasks) {
-            var download = repository.getDownloadByGid(task.gid)
+            var download = getDownloadCached(task.gid)
             
             // New Task Discovery
             if (download == null) {
                 download = handleOrphanedTask(task)
+                downloadCache[task.gid] = download
             }
             
             if (download == null) continue
@@ -1100,19 +1123,21 @@ class DownloadWorker(
             for (task in stoppedTasks) {
                 // Handle Magnet Link / Metadata transition
                 if (!task.followedBy.isNullOrEmpty()) {
-                    val download = repository.getDownloadByGid(task.gid)
+                    val download = getDownloadCached(task.gid)
                     if (download != null) {
                         val newGid = task.followedBy[0]
                         Log.d("DownloadWorker", "Magnet metadata downloaded. Transitioning GID: ${task.gid} -> $newGid")
                         
                         // Check if newGid is already tracked (e.g. from a duplicate add) which would cause PK collision
-                        val existingCollision = repository.getDownloadByGid(newGid)
+                        val existingCollision = getDownloadCached(newGid)
                         if (existingCollision != null) {
                              Log.d("DownloadWorker", "Collision detected for $newGid, deleting duplicate before transition.")
                              repository.deleteDownload(newGid)
+                             downloadCache.remove(newGid)
                         }
                         
                         repository.updateGidByOldGid(task.gid, newGid)
+                        downloadCache.remove(task.gid)
                         
                         // Immediately sync the clean title from the metadata
                         val cleanName = getAria2TaskName(task)?.replace("[METADATA]", "")?.trim()
@@ -1168,7 +1193,7 @@ class DownloadWorker(
 
                 // Try to update title one last time for stopped/error tasks
                 val newTitle = getAria2TaskName(task)
-                var existingDownload = repository.getDownloadByGid(task.gid)
+                var existingDownload = getDownloadCached(task.gid)
 
                 // New Task Discovery for stopped tasks (e.g. finished before we saw them)
                 if (existingDownload == null) {
@@ -1186,6 +1211,7 @@ class DownloadWorker(
                     }
 
                     existingDownload = handleOrphanedTask(task)
+                    downloadCache[task.gid] = existingDownload
                 }
 
                 if (existingDownload == null) continue
@@ -1301,7 +1327,11 @@ class DownloadWorker(
         // Cache lookups to avoid repeated DB calls for the same GID in this notification cycle.
         val activeTitlesByGid = HashMap<String, String?>()
         val trackedActiveAria2 = activeTasks.filter { task ->
-            val download = repository.getDownloadByGid(task.gid)
+            val download = downloadCache[task.gid] ?: run {
+                val d = repository.getDownloadByGid(task.gid)
+                downloadCache[task.gid] = d
+                d
+            }
             if (download != null) {
                 activeTitlesByGid[task.gid] = download.title
                 true
