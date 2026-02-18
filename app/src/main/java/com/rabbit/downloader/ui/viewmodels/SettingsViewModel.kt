@@ -62,6 +62,7 @@ data class SettingsUiState(
     val debugMode: Boolean = false,
     val hapticEnabled: Boolean = true,
     val useAria2ForYtdlp: Boolean = true,
+    val forceCleanStart: Boolean = false,
     val selfTestRunning: Boolean = false,
     val selfTestSummary: String = "",
     val selfTestResults: List<SelfTestResult> = emptyList()
@@ -127,7 +128,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean(),
                 debugMode = (settings["debug_mode"] ?: "false").toBoolean(),
                 hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean(),
-                useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean()
+                useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean(),
+                forceCleanStart = (settings["force_clean_start"] ?: "false").toBoolean()
             )
             
             withContext(Dispatchers.Main) {
@@ -277,6 +279,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateUseAria2ForYtdlp(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(useAria2ForYtdlp = enabled)
         saveSetting("use_aria2_for_ytdlp", enabled.toString())
+    }
+
+    fun updateForceCleanStart(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(forceCleanStart = enabled)
+        saveSetting("force_clean_start", enabled.toString())
     }
 
     fun updateYtdlpAutoUpdate(enabled: Boolean) {

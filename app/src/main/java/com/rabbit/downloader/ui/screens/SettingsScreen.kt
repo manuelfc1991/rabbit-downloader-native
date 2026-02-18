@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,6 +63,7 @@ fun SettingsScreen(navController: NavController) {
     val showClearPartialsDialog by viewModel.showClearPartialsDialog.collectAsState()
     val showNukeDialog by viewModel.showNukeDialog.collectAsState()
     val showUserAgentDialog = remember { mutableStateOf(false) }
+    var backHandled by rememberSaveable { mutableStateOf(false) }
     
     // Live check: Refresh accessibility status whenever the user returns to this screen
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -87,7 +89,17 @@ fun SettingsScreen(navController: NavController) {
             TopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
+                    IconButton(onClick = {
+                        if (backHandled) return@IconButton
+                        backHandled = true
+
+                        val poppedToDashboard = navController.popBackStack(Screen.Dashboard.route, false)
+                        if (!poppedToDashboard) {
+                            navController.navigate(Screen.Dashboard.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -327,6 +339,13 @@ fun SettingsScreen(navController: NavController) {
                             description = "Keep torrents active after download to share with others.",
                             checked = uiState.seedingEnabled,
                             onCheckedChange = { viewModel.updateSeedingEnabled(it) }
+                        )
+
+                        SettingSwitchItem(
+                            title = "Force Clean Start",
+                            description = "Before adding a torrent, remove matching partial data/tasks so it always starts fresh.",
+                            checked = uiState.forceCleanStart,
+                            onCheckedChange = { viewModel.updateForceCleanStart(it) }
                         )
                         
                         // Existing fields wrapped in Column with padding

@@ -24,8 +24,8 @@ import kotlin.math.roundToInt
 class NotificationHelper(private val context: Context) {
  
     companion object {
-        private const val CHANNEL_ID = "rabbit_download_progress_v2"
-        private const val COMPLETE_CHANNEL_ID = "rabbit_download_complete_v1"
+        private const val CHANNEL_ID = "rabbit_download_progress_v3"
+        private const val COMPLETE_CHANNEL_ID = "rabbit_download_complete_v2"
         private const val SERVICE_CHANNEL_ID = "rabbit_silent_status_v3"
         private const val LINK_CHANNEL_ID = "rabbit_link_discovery"
         private const val PROGRESS_NOTIF_ID = 999
@@ -58,17 +58,15 @@ class NotificationHelper(private val context: Context) {
             val notificationManager: NotificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-            // 1. Download progress channel (silent foreground/progress updates)
-            val name = "Downloads (Silent Progress)"
-            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Silent background progress and engine status notifications"
+            // 1. Active download progress channel (visible, not silent)
+            val name = "Downloads (Progress)"
+            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Active download progress notifications"
                 setShowBadge(true)
-                setSound(null, null)
-                enableVibration(false)
             }
             notificationManager.createNotificationChannel(channel)
 
-            // 1b. Completion alert channel (audible)
+            // 1b. Completion alert channel (audible/high)
             val completeName = "Download Complete Alerts"
             val completeChannel = NotificationChannel(COMPLETE_CHANNEL_ID, completeName, NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Sound/vibration alerts when downloads complete"
@@ -193,10 +191,9 @@ class NotificationHelper(private val context: Context) {
             .setContentText(infoText)
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setOngoing(true)
             .setProgress(100, progressInt, false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             
         applySmallIcon(builder)
@@ -225,7 +222,7 @@ class NotificationHelper(private val context: Context) {
         val pendingIntent: PendingIntent = PendingIntent.getActivity(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle(title)
             .setContentText(reason)
@@ -234,7 +231,7 @@ class NotificationHelper(private val context: Context) {
             .setSilent(true)
             .setOngoing(true)
             .setProgress(0, 0, true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         applySmallIcon(builder)

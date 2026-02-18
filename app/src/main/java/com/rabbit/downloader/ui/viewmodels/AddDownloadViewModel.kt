@@ -833,6 +833,13 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     }
 
                     val token = "token:${repository.getRpcToken()}"
+                    val forceCleanStart = repository.getSetting("force_clean_start", "false")?.toBoolean() ?: false
+
+                    if (forceCleanStart) {
+                        Log.i("AddDownloadVM", "Force clean start enabled. Cleaning matching torrent tasks/files before add.")
+                        forceCleanStartForTorrent(token, metadata.name, metadataDiscoveryInfoHash)
+                    }
+
                     cleanupStaleMetadataDiscoveryTasks(token)
                     val stub = Download(
                         url = url,
@@ -952,6 +959,34 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
 
+                    // Canonicalize to one healthy GID per infohash and clear siblings to avoid split-brain states.
+                    val finalInfoHash = run {
+                        val fromMetadataDiscovery = metadataDiscoveryInfoHash
+                        if (!fromMetadataDiscovery.isNullOrBlank()) {
+                            fromMetadataDiscovery
+                        } else if (!duplicateInfoHash.isNullOrBlank()) {
+                            duplicateInfoHash
+                        } else {
+                            gid?.let { gidValue ->
+                                try {
+                                    val statusReq = JsonRpcRequest(
+                                        id = java.util.UUID.randomUUID().toString(),
+                                        method = "aria2.tellStatus",
+                                        params = listOf(token, gidValue)
+                                    )
+                                    Aria2Client.service.tellStatus(statusReq).body()?.result?.infoHash
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                        }
+                    }
+                    if (!finalInfoHash.isNullOrBlank()) {
+                        val healthyGid = findExistingTaskGidByInfoHash(token, finalInfoHash)
+                        if (!healthyGid.isNullOrBlank()) gid = healthyGid
+                        cleanupSiblingTasksByInfoHash(token, finalInfoHash, keepGid = gid)
+                    }
+
                     if (gid.isNullOrBlank()) {
                         withContext(Dispatchers.Main) {
                             Toast.makeText(getApplication(), "Failed to resolve torrent task id", Toast.LENGTH_SHORT).show()
@@ -1061,6 +1096,90 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         tasks.filter { it.infoHash.equals(infoHash, ignoreCase = true) }.forEach { task ->
             val inDb = repository.getDownloadByGid(task.gid) != null
             if (!inDb) cleanupDiscoveryTask(token, task.gid)
+        }
+    }
+
+    private suspend fun forceCleanStartForTorrent(token: String, metadataName: String, infoHashHint: String?) {
+        if (!infoHashHint.isNullOrBlank()) {
+            forceRemoveTasksByInfoHash(token, infoHashHint)
+        }
+
+        val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val rabbitDir = File(baseDir, "Rabbit")
+        if (!rabbitDir.exists()) return
+
+        val candidates = linkedSetOf<File>()
+        val safeName = metadataName.trim()
+        if (safeName.isNotBlank()) {
+            candidates.add(File(rabbitDir, safeName))
+            candidates.add(File(rabbitDir, "$safeName.aria2"))
+            candidates.add(File(rabbitDir, "$safeName.torrent"))
+        }
+        if (!infoHashHint.isNullOrBlank()) {
+            candidates.add(File(rabbitDir, "${infoHashHint.lowercase()}.torrent"))
+            candidates.add(File(rabbitDir, "${infoHashHint.uppercase()}.torrent"))
+        }
+        _torrentFiles.value.forEach { f ->
+            val path = f.path
+            if (path.isNotBlank()) {
+                candidates.add(File(path))
+                candidates.add(File("$path.aria2"))
+            }
+        }
+
+        candidates.forEach { file ->
+            try {
+                if (file.exists()) {
+                    if (file.isDirectory) file.deleteRecursively() else file.delete()
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    private suspend fun forceRemoveTasksByInfoHash(token: String, infoHash: String) {
+        val tasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
+        try {
+            val activeReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellActive", params = listOf(token))
+            tasks += (Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList())
+        } catch (_: Exception) { }
+        try {
+            val waitingReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = listOf(token, 0, 1000))
+            tasks += (Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList())
+        } catch (_: Exception) { }
+        try {
+            val stoppedReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 1000))
+            tasks += (Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList())
+        } catch (_: Exception) { }
+
+        tasks.filter { it.infoHash.equals(infoHash, ignoreCase = true) }.forEach { task ->
+            cleanupDiscoveryTask(token, task.gid)
+        }
+    }
+
+    private suspend fun cleanupSiblingTasksByInfoHash(token: String, infoHash: String, keepGid: String?) {
+        if (keepGid.isNullOrBlank()) return
+        val tasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
+        try {
+            val activeReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellActive", params = listOf(token))
+            tasks += (Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList())
+        } catch (_: Exception) { }
+        try {
+            val waitingReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = listOf(token, 0, 1000))
+            tasks += (Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList())
+        } catch (_: Exception) { }
+        try {
+            val stoppedReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 1000))
+            tasks += (Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList())
+        } catch (_: Exception) { }
+
+        tasks.filter {
+            it.infoHash.equals(infoHash, ignoreCase = true) &&
+                it.gid != keepGid
+        }.forEach { sibling ->
+            val inDb = repository.getDownloadByGid(sibling.gid) != null
+            if (!inDb) {
+                cleanupDiscoveryTask(token, sibling.gid)
+            }
         }
     }
 

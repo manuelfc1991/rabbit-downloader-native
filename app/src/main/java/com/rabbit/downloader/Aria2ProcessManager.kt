@@ -166,7 +166,6 @@ class Aria2ProcessManager(private val context: Context) {
                 "--timeout=10",
                 "--connect-timeout=10",
                 "--http-no-cache=true",
-                "--async-dns=true",
                 "--enable-dht=true",
                 "--dht-file-path=${File(context.getExternalFilesDir(null), "dht.dat").absolutePath}",
                 "--dht-file-path6=${File(context.getExternalFilesDir(null), "dht6.dat").absolutePath}",
@@ -174,10 +173,10 @@ class Aria2ProcessManager(private val context: Context) {
                 "--enable-peer-exchange=true",
                 "--bt-save-metadata=true",
                 "--bt-tracker=udp://tracker.opentrackr.org:1337/announce,udp://tracker.openbittorrent.com:6969/announce,udp://exodus.desync.com:6969/announce,udp://www.torrent.eu.org:451/announce,udp://tracker.torrent.eu.org:451/announce,udp://retracker.lanta-net.ru:2710/announce,udp://open.stealth.si:80/announce,udp://tracker.tiny-vps.com:6969/announce,udp://tracker.moeking.me:6969/announce,udp://ipv4.tracker.harry.lu:80/announce,udp://explodie.org:6969/announce,udp://bt2.archive.org:6969/announce,udp://bt1.archive.org:6969/announce,udp://p4p.arenabg.com:1337/announce,udp://tracker.internetwarriors.net:1337/announce,udp://tracker.cyberia.is:6969/announce,udp://9.rarbg.to:2920/announce,udp://6ah676as77363atv36u7-tracker.dao.ad:6969/announce",
-                "--bt-tracker-connect-timeout=20",
-                "--bt-tracker-timeout=20",
+                "--bt-tracker-connect-timeout=45",
+                "--bt-tracker-timeout=45",
                 "--bt-max-peers=128",
-                "--bt-require-crypto=true",
+                "--bt-require-crypto=false",
                 "--bt-request-peer-speed-limit=256K",
                 "--user-agent=$userAgent",
                 "--peer-agent=Rabbit/1.0",
@@ -188,13 +187,19 @@ class Aria2ProcessManager(private val context: Context) {
                 "--max-concurrent-downloads=$maxConcurrent"
             ))
 
-            // Add DNS servers if found, with fallbacks
+            // DNS strategy:
+            // 1) Prefer system DNS from Android properties.
+            // 2) If unavailable, avoid forcing public DNS; fall back to system resolver path.
+            // This prevents hard failures on networks that block 8.8.8.8/1.1.1.1.
             val systemDns = dnsServers
-            val fallbackDns = "8.8.8.8,1.1.1.1" // Google & Cloudflare as backup
-            val finalDns = if (systemDns.isNotEmpty()) "$systemDns,$fallbackDns" else fallbackDns
-            
-            cmd.add("--async-dns-server=$finalDns")
-            Log.d("Aria2", "Using DNS Servers: $finalDns")
+            if (systemDns.isNotEmpty()) {
+                cmd.add("--async-dns=true")
+                cmd.add("--async-dns-server=$systemDns")
+                Log.d("Aria2", "Using DNS Servers (system): $systemDns")
+            } else {
+                cmd.add("--async-dns=false")
+                Log.w("Aria2", "System DNS not found via getprop; falling back to system resolver (no forced public DNS).")
+            }
             
             // Note: This Termux build uses GnuTLS (not OpenSSL)
             // --capath is not supported in GnuTLS builds

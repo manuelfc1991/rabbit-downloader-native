@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.shape.CircleShape
@@ -469,7 +470,7 @@ fun DashboardScreen(navController: NavController) {
                 onResume = { viewModel.resumeDownload(it) },
                 onDelete = { downloadToDelete = it },
                 onAddLink = { navController.navigate(Screen.AddDownload.route) },
-                onImportTorrent = { torrentFilePicker.launch(arrayOf("*/*")) },
+                onImportTorrent = { torrentFilePicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
                 onRefresh = { viewModel.refreshEngine() },
                 onGoToActive = {
                     viewModel.onTabSelected(0)
@@ -504,9 +505,9 @@ fun DownloadListContent(
     
     if (downloads.isEmpty()) {
         val isActiveTab = pageIndex == 0
-        val title = if (isActiveTab) "No active downloads" else "No completed downloads"
+        val title = if (isActiveTab) "No active downloads" else "Nothing completed yet"
         val subtitle = if (isActiveTab) {
-            "Start by adding a link or importing a torrent file."
+            "Add a link to start downloading."
         } else {
             "Completed downloads will appear here."
         }
@@ -514,34 +515,34 @@ fun DownloadListContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 24.dp),
+                .padding(horizontal = 28.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Top
+            verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(164.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isActiveTab) Icons.Default.AddLink else Icons.Default.DoneAll,
+                    painter = painterResource(id = R.drawable.empty_state),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(102.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -549,44 +550,36 @@ fun DownloadListContent(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
             if (isActiveTab) {
                 Button(
                     onClick = onAddLink,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(50)
                 ) {
                     Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Link")
+                    Text("Add Link", fontSize = 15.sp)
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onImportTorrent,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Import Torrent")
-                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onImportTorrent) { Text("Import .torrent file") }
             } else {
                 Button(
                     onClick = onGoToActive,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(50)
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Go to Active")
+                    Text("Go to Active", fontSize = 15.sp)
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Refresh")
-                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onRefresh) { Text("Refresh") }
             }
         }
     } else {
