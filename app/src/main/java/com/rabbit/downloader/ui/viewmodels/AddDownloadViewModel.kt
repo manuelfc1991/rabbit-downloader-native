@@ -444,7 +444,6 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 // Add magnet/torrent paused to get metadata
                 val options = mutableMapOf<String, String>()
                 options["bt-save-metadata"] = "true"
-                options["bt-metadata-only"] = "true"
                 options["pause"] = "false" // Force start metadata fetching
                 
                 // Base download directory logic
@@ -498,7 +497,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 
                 var metadataFound = false
                 var attempts = 0
-                val maxAttempts = 60 // 60 seconds for magnet metadata
+                val maxAttempts = 90 // 90 seconds for slower magnet metadata discovery
                 
                 while (!metadataFound && attempts < maxAttempts && isActive) {
                     delay(2000) // 2 second delay for magnet metadata
@@ -543,14 +542,20 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         if (childTask != null && !childTask.files.isNullOrEmpty()) {
                             val files = childTask.files
                             val length = childTask.totalLength.toLongOrNull() ?: 0L
+                            val torrentName =
+                                childTask.bittorrent?.info?.name
+                                    ?: task.bittorrent?.info?.name
+                                    ?: _extractedName.value
+                                    ?: "Torrent Download"
+                            val hasSizedFile = files.any { (it.length.toLongOrNull() ?: 0L) > 0L }
                             
-                            if (length > 0 || !childTask.bittorrent?.info?.name.isNullOrBlank()) {
+                            if (hasSizedFile || !torrentName.isNullOrBlank()) {
                                 Log.i("AddDownloadVM", "Successfully discovered magnet metadata from child $childGid")
                                 metadataDiscoveryInfoHash = childTask.infoHash ?: task.infoHash
                                 _torrentFiles.value = files
                                 _selectedTorrentFileIndices.value = files.map { it.index }.toSet()
                                 _torrentMetadata.value = TorrentMetadata(
-                                    name = childTask.bittorrent?.info?.name ?: "Torrent Download",
+                                    name = torrentName,
                                     totalSize = length,
                                     fileCount = files.size
                                 )
@@ -565,19 +570,23 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                 } catch (_: Exception) { /* Ignore cleanup errors */ }
                             }
                         }
-                    } else if (!task.bittorrent?.info?.name.isNullOrBlank() && (task.totalLength.toLongOrNull() ?: 0L) > 0) {
-                         // Magnet metadata found in the same task (less common but possible)
-                         Log.i("AddDownloadVM", "Successfully discovered magnet metadata in original task $gid")
-                         metadataDiscoveryInfoHash = task.infoHash
+                    } else {
                          val files = task.files ?: emptyList()
-                         _torrentFiles.value = files
-                         _selectedTorrentFileIndices.value = files.map { it.index }.toSet()
-                         _torrentMetadata.value = TorrentMetadata(
-                             name = task.bittorrent?.info?.name ?: "Torrent Download",
-                             totalSize = task.totalLength.toLongOrNull() ?: 0L,
-                             fileCount = files.size
-                         )
-                         metadataFound = true
+                         val hasFileDetails = files.isNotEmpty()
+                         val taskName = task.bittorrent?.info?.name ?: _extractedName.value ?: "Torrent Download"
+                         if (hasFileDetails || !taskName.isNullOrBlank()) {
+                             // Magnet metadata found in the same task (less common but possible)
+                             Log.i("AddDownloadVM", "Successfully discovered magnet metadata in original task $gid")
+                             metadataDiscoveryInfoHash = task.infoHash
+                             _torrentFiles.value = files
+                             _selectedTorrentFileIndices.value = files.map { it.index }.toSet()
+                             _torrentMetadata.value = TorrentMetadata(
+                                 name = taskName,
+                                 totalSize = task.totalLength.toLongOrNull() ?: 0L,
+                                 fileCount = files.size
+                             )
+                             metadataFound = true
+                         }
                     }
                 }
                 

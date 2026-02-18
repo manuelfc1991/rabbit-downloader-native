@@ -139,6 +139,19 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val isLocalUriInput = remember(text) {
         text.startsWith("content://") || text.startsWith("file://")
     }
+    val isTorrentLikeInput = remember(text) {
+        val trimmed = text.trim()
+        trimmed.startsWith("magnet:", ignoreCase = true) ||
+            trimmed.contains(".torrent", ignoreCase = true) ||
+            trimmed.startsWith("content://") ||
+            trimmed.startsWith("file://")
+    }
+    val requiresTorrentSelection = torrentMetadata != null && torrentFiles.isNotEmpty()
+    val canSubmit = remember(text, error, isTorrentLikeInput, requiresTorrentSelection, selectedTorrentFileIndices) {
+        text.isNotBlank() &&
+            (error == null || isTorrentLikeInput) &&
+            (!requiresTorrentSelection || selectedTorrentFileIndices.isNotEmpty())
+    }
     val inputDisplayText = remember(text, extractedName, isLocalUriInput) {
         if (isLocalUriInput) extractedName ?: "Selected Local File" else text
     }
@@ -441,7 +454,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                             val trimmed = text.trim()
                             if (trimmed.isNotBlank()) {
                                 if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (torrentMetadata != null) {
+                                if (torrentMetadata != null && torrentFiles.isNotEmpty()) {
                                     viewModel.addTorrentDownload(
                                         url = trimmed,
                                         isSequential = isSequential,
@@ -462,11 +475,11 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 navController.popBackStack()
                             }
                         },
-                        enabled = text.isNotBlank() && error == null && (torrentMetadata == null || selectedTorrentFileIndices.isNotEmpty()),
+                        enabled = canSubmit,
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
-                            .shadow(if (text.isNotBlank() && error == null) 12.dp else 0.dp, RoundedCornerShape(32.dp)),
+                            .shadow(if (canSubmit) 12.dp else 0.dp, RoundedCornerShape(32.dp)),
                         shape = RoundedCornerShape(32.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -477,7 +490,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                             Icons.Default.Download, 
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = if (text.isNotBlank() && error == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            tint = if (canSubmit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -486,7 +499,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.5.sp
                             ),
-                            color = if (text.isNotBlank() && error == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            color = if (canSubmit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                             maxLines = 1
                         )
                     }
