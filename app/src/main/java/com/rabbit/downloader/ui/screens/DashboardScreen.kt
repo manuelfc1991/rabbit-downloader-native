@@ -56,6 +56,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.navigation.NavController
 import com.rabbit.downloader.data.Download
+import com.rabbit.downloader.data.DownloadStatus
+import com.rabbit.downloader.data.isWaiting
 import com.rabbit.downloader.ui.navigation.Screen
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
@@ -660,13 +662,14 @@ fun DownloadItemCard(
             )
             
             Spacer(modifier = Modifier.height(6.dp))
-            val statusColor = when (download.status) {
-                "Completed" -> MaterialTheme.colorScheme.primary
-                "Seeding" -> Color(0xFF4CAF50) // Green for Seeding
-                "Starting" -> MaterialTheme.colorScheme.primary
-                "Downloading" -> Color(0xFF1E88E5)
-                "Error" -> Color(0xFFE53935)
-                "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)" -> Color(0xFFFB8C00) // Orange
+            val normalizedStatus = DownloadStatus.fromRaw(download.status)
+            val statusColor = when {
+                normalizedStatus.isWaiting() -> Color(0xFFFB8C00) // Orange
+                normalizedStatus == DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                normalizedStatus == DownloadStatus.SEEDING -> Color(0xFF4CAF50)
+                normalizedStatus == DownloadStatus.STARTING -> MaterialTheme.colorScheme.primary
+                normalizedStatus == DownloadStatus.DOWNLOADING -> Color(0xFF1E88E5)
+                normalizedStatus == DownloadStatus.ERROR -> Color(0xFFE53935)
                 else -> Color.Gray
             }
 

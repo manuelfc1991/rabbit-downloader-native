@@ -30,4 +30,3 @@ Thumbs.db
 # Temporary Logs and local tests
 build_log.txt
 test_log.txt
-app/src/test/

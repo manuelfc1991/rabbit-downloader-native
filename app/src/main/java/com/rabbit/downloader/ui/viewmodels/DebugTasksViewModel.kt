@@ -11,6 +11,7 @@ import com.rabbit.downloader.data.DownloadRepository
 import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import com.rabbit.downloader.service.core.EngineTaskMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,13 +100,13 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                 }
 
                 val metadataDiscoveryOrphans = (active + waiting + stopped).filter { task ->
-                    !isTaskRepresentedInDb(task, dbTasks, dbGids, dbInfoHashes, dbUrls) &&
+                    !EngineTaskMatcher.isRepresentedInDb(task, dbTasks, dbGids, dbInfoHashes, dbUrls) &&
                         task.bittorrent != null &&
                         task.bittorrent.info == null
                 }
                 val engineOnlyTasks = (active + waiting + stopped)
                     .distinctBy { it.gid }
-                    .filter { !isTaskRepresentedInDb(it, dbTasks, dbGids, dbInfoHashes, dbUrls) }
+                    .filter { !EngineTaskMatcher.isRepresentedInDb(it, dbTasks, dbGids, dbInfoHashes, dbUrls) }
 
                 val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
 
@@ -174,7 +175,7 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
 
                 val engineOnly = (active + waiting + stopped)
                     .distinctBy { it.gid }
-                    .filter { !isTaskRepresentedInDb(it, dbTasks, dbGids, dbInfoHashes, dbUrls) }
+                    .filter { !EngineTaskMatcher.isRepresentedInDb(it, dbTasks, dbGids, dbInfoHashes, dbUrls) }
                 val targetGids = engineOnly.map { it.gid }.toSet()
                 val attemptNotes = LinkedHashMap<String, MutableList<String>>()
 
@@ -290,35 +291,6 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         }
-    }
-
-    private fun isTaskRepresentedInDb(
-        task: Aria2Task,
-        dbTasks: List<Download>,
-        dbGids: Set<String>,
-        dbInfoHashes: Set<String>,
-        dbUrls: Set<String>
-    ): Boolean {
-        // 1) Exact GID match (strongest signal)
-        if (dbGids.contains(task.gid)) return true
-
-        // 2) Torrent infoHash match (covers magnet pivots / gid changes)
-        val infoHash = task.infoHash?.lowercase()
-        if (!infoHash.isNullOrBlank() && dbInfoHashes.contains(infoHash)) return true
-
-        // 3) Any task URI already exists as a DB URL
-        val taskUris = task.files.orEmpty()
-            .flatMap { it.uris.map { uri -> uri.uri.trim() } }
-        if (taskUris.any { dbUrls.contains(it) }) return true
-
-        // 4) Torrent/file title match fallback
-        val engineName = task.bittorrent?.info?.name?.trim()
-            ?: task.files?.firstOrNull()?.path?.substringAfterLast("\\")?.substringAfterLast("/")?.trim()
-        if (!engineName.isNullOrBlank()) {
-            if (dbTasks.any { (it.title ?: "").trim().equals(engineName, ignoreCase = true) }) return true
-        }
-
-        return false
     }
 
     class Factory(private val application: Application) : ViewModelProvider.Factory {

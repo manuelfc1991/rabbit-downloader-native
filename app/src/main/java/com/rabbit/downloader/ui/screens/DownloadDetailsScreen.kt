@@ -58,6 +58,8 @@ import com.rabbit.downloader.VideoFormat
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.Aria2File
 import com.rabbit.downloader.data.Download
+import com.rabbit.downloader.data.DownloadStatus
+import com.rabbit.downloader.data.isWaiting
 import java.io.File
 import java.util.Locale
 import android.os.Environment
@@ -309,14 +311,19 @@ fun DownloadDetailsScreen(
                                 )
                             }
 
+                            if (download?.engine == "aria2" && aria2Task?.bittorrent != null) {
+                                item { TorrentStatsSection(aria2Task, download) }
+                            }
+
                             item {
                                 ScheduleSection(download = download, onScheduleChange = { time ->
                                     download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
                                 })
                             }
 
-                            // Sequential and Speed Limits for Turbo Mode
-                            if (download?.engine == "yt-dlp" && useAria2ForYtdlp) {
+                            // Sequential and speed limits for aria2 tasks and yt-dlp turbo mode
+                            val showAriaControls = download?.engine == "aria2" || (download?.engine == "yt-dlp" && useAria2ForYtdlp)
+                            if (showAriaControls) {
                                 val isRunning = download?.status == "Downloading" || download?.status == "Starting" || download?.status == "Seeding"
                                 val isCompleted = download?.status == "Completed"
                                 val canEdit = !isRunning && !isCompleted
@@ -339,12 +346,18 @@ fun DownloadDetailsScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f).alpha(alpha)) {
                                                 Text(
-                                                    "Turbo Sequential",
+                                                    if (dl.engine == "yt-dlp") "Turbo Sequential" else "Sequential Download",
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    if (isRunning) "Pause download to change mode" else "Download video pieces in order (improves stability)",
+                                                    if (isRunning) {
+                                                        "Pause download to change mode"
+                                                    } else if (dl.engine == "yt-dlp") {
+                                                        "Download video pieces in order (improves stability)"
+                                                    } else {
+                                                        "Download pieces in order (useful for previewing)"
+                                                    },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -373,6 +386,13 @@ fun DownloadDetailsScreen(
                                                 title = "Download Speed Limit",
                                                 currentValue = stagedDL ?: dl.maxDownloadSpeed,
                                                 onValueChange = { if (canEdit) viewModel.setStagedDownloadSpeed(it) },
+                                                enabled = canEdit
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            SpeedLimitSection(
+                                                title = "Upload Speed Limit",
+                                                currentValue = stagedUL ?: dl.maxUploadSpeed,
+                                                onValueChange = { if (canEdit) viewModel.setStagedUploadSpeed(it) },
                                                 enabled = canEdit
                                             )
                                             if (isRunning) {
@@ -1529,13 +1549,14 @@ fun MainProgressBar(download: Download?) {
     val progress = download.progress
     
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        val statusColor = when (download.status) {
-            "Completed" -> MaterialTheme.colorScheme.primary
-            "Seeding" -> Color(0xFF4CAF50) // Green for Seeding
-            "Starting" -> MaterialTheme.colorScheme.primary
-            "Downloading" -> Color(0xFF1E88E5)
-            "Error" -> Color(0xFFE53935)
-            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)" -> Color(0xFFFB8C00) // Orange
+        val normalizedStatus = DownloadStatus.fromRaw(download.status)
+        val statusColor = when {
+            normalizedStatus.isWaiting() -> Color(0xFFFB8C00) // Orange
+            normalizedStatus == DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+            normalizedStatus == DownloadStatus.SEEDING -> Color(0xFF4CAF50)
+            normalizedStatus == DownloadStatus.STARTING -> MaterialTheme.colorScheme.primary
+            normalizedStatus == DownloadStatus.DOWNLOADING -> Color(0xFF1E88E5)
+            normalizedStatus == DownloadStatus.ERROR -> Color(0xFFE53935)
             else -> Color.Gray
         }
 

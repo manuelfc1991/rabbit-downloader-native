@@ -20,6 +20,9 @@ import com.rabbit.downloader.util.BatteryProvider
 import com.rabbit.downloader.util.TimeProvider
 import com.rabbit.downloader.util.SettingsProvider
 import com.rabbit.downloader.data.Download
+import com.rabbit.downloader.service.core.PolicyGateEvaluator
+import com.rabbit.downloader.service.core.TaskReconciliationStrategy
+import com.rabbit.downloader.service.core.WaitingTaskAction
 import kotlinx.coroutines.*
 import java.io.File
 import java.text.SimpleDateFormat
@@ -143,7 +146,16 @@ class DownloadWorker(
                 // A download is allowed only when policy rules are satisfied AND internet is available.
                 val policyAllowed = policyManager.canDownload()
                 val internetOk = isInternetConnected()
-                val rulesSatisfied = policyAllowed && internetOk
+                val wifiOk = !cachedWifiOnly || isWifiConnected()
+                val batteryOk = !cachedBatteryGuard || !isBatteryLow()
+                val gateDecision = PolicyGateEvaluator.evaluate(
+                    policyAllowed = policyAllowed,
+                    internetOk = internetOk,
+                    wifiOk = wifiOk,
+                    batteryOk = batteryOk,
+                    nightOwlEnabled = cachedNightOwlEnabled
+                )
+                val rulesSatisfied = gateDecision.rulesSatisfied
                 
                 Log.d("DownloadWorker", "Loop iteration: policyAllowed=$policyAllowed, internetOk=$internetOk, rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")
                 
@@ -161,7 +173,7 @@ class DownloadWorker(
                         activeYoutubeDLJobs.clear()
                     }
                     
-                    updateStatusForBlockedRules() // Inform user WHY it stopped (e.g. "Waiting for Wi-Fi")
+                    updateStatusForBlockedRules(gateDecision.blockedReason) // Inform user WHY it stopped (e.g. "Waiting for Wi-Fi")
                 }
                 lastRulesSatisfiedState = rulesSatisfied
 
@@ -285,7 +297,7 @@ class DownloadWorker(
         Aria2Client.service.executeStringResult(saveReq)
     }
 
-    private suspend fun updateStatusForBlockedRules() {
+    private suspend fun updateStatusForBlockedRules(precomputedReason: String? = null) {
         val wifiOnly = cachedWifiOnly
         val batteryGuard = cachedBatteryGuard
         val nightOwl = cachedNightOwlEnabled
@@ -294,7 +306,7 @@ class DownloadWorker(
         val internetOk = isInternetConnected()
         val batteryOk = !batteryGuard || !isBatteryLow()
         
-        val reason = when {
+        val reason = precomputedReason ?: when {
             !wifiOk -> "Waiting for Wi-Fi"
             !internetOk -> "Waiting"
             !batteryOk -> "Waiting (Low Battery)"
@@ -1030,46 +1042,38 @@ class DownloadWorker(
                 (download.status == "Pending" || download.status == "Starting" || download.status == "Downloading")
 
             if (rulesSatisfied) {
-                if (task.status == "paused" && (download.status == "Downloading" || download.status == "Starting" || download.status == "Waiting" || download.status == "Pending")) {
-                    if (download.status?.startsWith("Waiting") == true) {
-                        // Recovery case: rules became satisfied (e.g. network restored) and DB is waiting.
-                        // Do not downgrade to Paused; unpause the engine and keep runnable DB state.
-                        Log.d("DownloadWorker", "Waiting task ${task.gid} is paused in engine; enforcing unpause.")
-                        try {
-                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(rpcToken, task.gid))
-                            Aria2Client.service.executeStringResult(unpauseReq)
-                        } catch (_: Exception) {}
-                    } else 
-                    if (!recentlyEdited) {
-                        // Task is paused in engine but DB says Downloading -> Remote Pause
-                        Log.i("DownloadWorker", "Remote pause detected for ${task.gid}. Updating DB to Paused.")
-                        repository.updateStatus(task.gid, "Paused", notify = false)
-                    } else {
-                        // User just resumed locally, but engine is still paused. Unpause it.
-                        Log.d("DownloadWorker", "Enforcing local resume (unpause) on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
+                val taskAction = TaskReconciliationStrategy.resolveWaitingTask(
+                    rulesSatisfied = true,
+                    engineStatus = task.status,
+                    dbStatus = download.status,
+                    recentlyEdited = recentlyEdited
+                )
+                when (taskAction) {
+                    WaitingTaskAction.UNPAUSE_ENGINE -> {
+                        Log.d("DownloadWorker", "Enforcing local resume (unpause) on engine task ${task.gid}")
                         try {
                             val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(rpcToken, task.gid))
                             Aria2Client.service.executeStringResult(unpauseReq)
                         } catch (_: Exception) {}
                     }
-                } else if (task.status != "paused" && download.status == "Paused") {
-                    if (!recentlyEdited) {
-                        // Task is resumed in engine (waiting) but DB says Paused -> Remote Resume
-                        // Check schedule before setting to "Waiting"
+                    WaitingTaskAction.MARK_DB_PAUSED -> {
+                        Log.i("DownloadWorker", "Remote pause detected for ${task.gid}. Updating DB to Paused.")
+                        repository.updateStatus(task.gid, "Paused", notify = false)
+                    }
+                    WaitingTaskAction.MARK_DB_WAITING -> {
                         if (policyManager.canDownload(download.scheduledStartTime)) {
                             Log.i("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB to Waiting.")
                             repository.updateStatus(task.gid, "Waiting", notify = false)
-                        } else {
-                            Log.d("DownloadWorker", "Remote resume ignored for ${task.gid} due to schedule.")
                         }
-                    } else {
-                        // User just paused locally, but engine is still active/waiting. Pause it.
+                    }
+                    WaitingTaskAction.KEEP_PAUSED -> {
                         Log.d("DownloadWorker", "Enforcing local pause on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
                         try {
                             val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
                             Aria2Client.service.executeStringResult(pauseReq)
                         } catch (_: Exception) {}
                     }
+                    WaitingTaskAction.NONE -> {}
                 }
             } else {
                 // Rules NOT satisfied: Ensure engine is paused if it's not

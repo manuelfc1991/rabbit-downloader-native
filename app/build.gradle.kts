@@ -121,3 +121,13 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
+
+tasks.register("qualityGate") {
+    group = "verification"
+    description = "Runs core compile+unit checks and prints manual QA gate reminders."
+    dependsOn("compilePlayDebugKotlin", "testPlayDebugUnitTest")
+    doLast {
+        println("Quality gate completed.")
+        println("Manual gates: QA_SMOKE.md + QA_CHECKLIST.md")
+    }
+}
