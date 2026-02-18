@@ -23,7 +23,8 @@ import kotlin.math.roundToInt
 class NotificationHelper(private val context: Context) {
  
     companion object {
-        private const val CHANNEL_ID = "rabbit_download_channel"
+        private const val CHANNEL_ID = "rabbit_download_progress_v2"
+        private const val COMPLETE_CHANNEL_ID = "rabbit_download_complete_v1"
         private const val SERVICE_CHANNEL_ID = "rabbit_silent_status_v3"
         private const val LINK_CHANNEL_ID = "rabbit_link_discovery"
         private const val PROGRESS_NOTIF_ID = 999
@@ -41,13 +42,23 @@ class NotificationHelper(private val context: Context) {
             val notificationManager: NotificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-            // 1. Download progress channel (Active downloads and completions)
-            val name = "Downloads"
-            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Download progress and completion notifications"
+            // 1. Download progress channel (silent foreground/progress updates)
+            val name = "Downloads (Silent Progress)"
+            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Silent background progress and engine status notifications"
                 setShowBadge(true)
+                setSound(null, null)
+                enableVibration(false)
             }
             notificationManager.createNotificationChannel(channel)
+
+            // 1b. Completion alert channel (audible)
+            val completeName = "Download Complete Alerts"
+            val completeChannel = NotificationChannel(COMPLETE_CHANNEL_ID, completeName, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Sound/vibration alerts when downloads complete"
+                setShowBadge(true)
+            }
+            notificationManager.createNotificationChannel(completeChannel)
 
             // 2. Service/Status channel (Low priority for background worker / remote access)
             val serviceName = "Service Status"
@@ -76,6 +87,11 @@ class NotificationHelper(private val context: Context) {
         lines: List<String>? = null
     ): ForegroundInfo {
         val notification = createProgressNotification(filename, progress, speed, activeCount, lines)
+        return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
+    }
+
+    fun getWaitingForegroundInfo(title: String, reason: String): ForegroundInfo {
+        val notification = createWaitingNotification(title, reason)
         return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
     }
 
@@ -183,9 +199,10 @@ class NotificationHelper(private val context: Context) {
             .setContentText(infoText)
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setOngoing(true)
             .setProgress(100, progressInt, false)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             
         if (smallIconCompat != null) {
@@ -203,6 +220,42 @@ class NotificationHelper(private val context: Context) {
                 style.setSummaryText("+${lines.size - 8} more")
             }
             builder.setStyle(style)
+        }
+
+        return builder.build()
+    }
+
+    private fun createWaitingNotification(
+        title: String,
+        reason: String
+    ): android.app.Notification {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent: PendingIntent = PendingIntent.getActivity(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = getBitmapFromResource(R.mipmap.ic_launcher)
+        val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
+        val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setColor(0xFF4DB6AC.toInt())
+            .setContentTitle(title)
+            .setContentText(reason)
+            .setContentIntent(pendingIntent)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setOngoing(true)
+            .setProgress(0, 0, true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+        if (smallIconCompat != null) {
+            builder.setSmallIcon(smallIconCompat)
+        } else {
+            builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
         }
 
         return builder.build()
@@ -227,7 +280,7 @@ class NotificationHelper(private val context: Context) {
         val smallIconBitmap = getBitmapFromResource(R.drawable.ic_launcher_monochrome) ?: largeIcon
         val smallIconCompat = smallIconBitmap?.let { androidx.core.graphics.drawable.IconCompat.createWithBitmap(it) }
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, COMPLETE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Download Complete")
             .setContentText(filename)

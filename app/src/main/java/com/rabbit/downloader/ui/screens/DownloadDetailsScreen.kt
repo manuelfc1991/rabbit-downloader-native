@@ -72,6 +72,9 @@ import java.util.Calendar
 import java.util.Date
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.*
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.common.MimeTypes
 import androidx.media3.ui.PlayerView
 import androidx.media3.common.Player
 import androidx.compose.ui.viewinterop.AndroidView
@@ -925,8 +928,20 @@ fun VideoPlayerPreview(
             val exoPlayer = remember(mediaSource) {
                 ExoPlayer.Builder(context).build().apply {
                     val uri = mediaSource
-                    val mediaItem = MediaItem.fromUri(uri)
-                    setMediaItem(mediaItem)
+                    val uriText = uri.toString()
+                    val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context)
+                    val mediaItemBuilder = MediaItem.Builder().setUri(uri)
+                    val isHlsUrl = uriText.contains("m3u8", ignoreCase = true)
+                    if (isHlsUrl) {
+                        mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    }
+                    val mediaItem = mediaItemBuilder.build()
+                    val builtSource = if (isHlsUrl) {
+                        HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+                    } else {
+                        ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+                    }
+                    setMediaSource(builtSource)
                     prepare()
                     playWhenReady = true
                     repeatMode = Player.REPEAT_MODE_ONE

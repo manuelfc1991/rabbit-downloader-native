@@ -18,8 +18,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavController
 import android.app.Activity
@@ -50,16 +53,25 @@ fun VideoPlayerScreen(
         
         val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context, httpDataSourceFactory)
 
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory))
-            .build().apply {
+        ExoPlayer.Builder(context).build().apply {
             val uri = android.net.Uri.parse(url)
-            val mediaItem = MediaItem.Builder()
+            val mediaItemBuilder = MediaItem.Builder()
                 .setUri(uri)
                 .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(title).build())
-                .build()
-            
-            setMediaItem(mediaItem)
+
+            val isHlsUrl = url.contains("m3u8", ignoreCase = true)
+            if (isHlsUrl) {
+                mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
+            val mediaItem = mediaItemBuilder.build()
+
+            val mediaSource = if (isHlsUrl) {
+                HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            } else {
+                ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+            }
+
+            setMediaSource(mediaSource)
             prepare()
             playWhenReady = true
         }

@@ -41,6 +41,10 @@ class DownloadWorker(
     private val context: Context,
     workerParams: WorkerParameters
 ) : CoroutineWorker(context, workerParams) {
+    companion object {
+        private const val ORPHAN_TORRENT_GRACE_MS = 120000L
+        private val orphanTorrentFirstSeen = ConcurrentHashMap<String, Long>()
+    }
 
     private val aria2Manager = Aria2ProcessManager(context)
     private val repository: DownloadRepository = DownloadRepository(AppDatabase.getDatabase(context).appDao(), context)
@@ -49,7 +53,7 @@ class DownloadWorker(
     
     private val activeYoutubeDLJobs = ConcurrentHashMap<String, Job>()
     private val activeYoutubeDLSpeedLimits = ConcurrentHashMap<String, String>()
-    private var lastNotificationType: String? = null // "progress" or "remote"
+    private var lastNotificationType: String? = null // "progress", "waiting", or "remote"
     private var lastActiveCount = -1
     private var lastRemoteEnabled: Boolean? = null
     private var lastNotificationIp: String? = null 
@@ -135,10 +139,12 @@ class DownloadWorker(
                 val now = System.currentTimeMillis()
                 refreshPolicySettingsIfNeeded(now)
                 
-                // Use the Policy Manager for clean rule checking
-                val rulesSatisfied = policyManager.canDownload()
+                // A download is allowed only when policy rules are satisfied AND internet is available.
+                val policyAllowed = policyManager.canDownload()
+                val internetOk = isInternetConnected()
+                val rulesSatisfied = policyAllowed && internetOk
                 
-                Log.d("DownloadWorker", "Loop iteration: rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")
+                Log.d("DownloadWorker", "Loop iteration: policyAllowed=$policyAllowed, internetOk=$internetOk, rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")
                 
                 if (rulesSatisfied) {
                     syncGlobalSettingsIfNeeded(now)
@@ -214,6 +220,14 @@ class DownloadWorker(
         return activeNetwork.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
+    private fun isInternetConnected(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return false
+        val activeNetwork = cm.getNetworkCapabilities(network) ?: return false
+        return activeNetwork.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            activeNetwork.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     private fun isBatteryLow(): Boolean {
         val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         val batteryStatus = context.registerReceiver(null, intentFilter)
@@ -272,10 +286,12 @@ class DownloadWorker(
         val nightOwl = cachedNightOwlEnabled
         
         val wifiOk = !wifiOnly || isWifiConnected()
+        val internetOk = isInternetConnected()
         val batteryOk = !batteryGuard || !isBatteryLow()
         
         val reason = when {
             !wifiOk -> "Waiting for Wi-Fi"
+            !internetOk -> "Waiting"
             !batteryOk -> "Waiting (Low Battery)"
             nightOwl -> "Waiting (Scheduled)"
             else -> "Waiting"
@@ -390,8 +406,14 @@ class DownloadWorker(
                         
                         if (statusResp.isSuccessful && statusResp.body()?.result != null) {
                             val task = statusResp.body()?.result
-                            // If the app says "Pending" but engine is "paused", force an unpause for snappier response
-                            if (download.status == "Pending" && task?.status == "paused") {
+                            // If DB says runnable state but engine is paused, force unpause.
+                            val shouldUnpause =
+                                task?.status == "paused" &&
+                                (download.status == "Pending" ||
+                                    download.status == "Starting" ||
+                                    download.status == "Downloading" ||
+                                    download.status?.startsWith("Waiting") == true)
+                            if (shouldUnpause) {
                                 Log.d("DownloadWorker", "Enforcing local resume (unpause) on task $gid in resume loop")
                                 val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
                                 Aria2Client.service.executeStringResult(unpauseReq)
@@ -978,10 +1000,23 @@ class DownloadWorker(
             if (download == null) continue
             
             // Remote Sync Logic for Waiting/Paused tasks
-            if (rulesSatisfied) {
-                val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
+            val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
+            val manualResumeInFlight =
+                recentlyEdited &&
+                task.status == "paused" &&
+                (download.status == "Pending" || download.status == "Starting" || download.status == "Downloading")
 
+            if (rulesSatisfied) {
                 if (task.status == "paused" && (download.status == "Downloading" || download.status == "Starting" || download.status == "Waiting" || download.status == "Pending")) {
+                    if (download.status?.startsWith("Waiting") == true) {
+                        // Recovery case: rules became satisfied (e.g. network restored) and DB is waiting.
+                        // Do not downgrade to Paused; unpause the engine and keep runnable DB state.
+                        Log.d("DownloadWorker", "Waiting task ${task.gid} is paused in engine; enforcing unpause.")
+                        try {
+                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(rpcToken, task.gid))
+                            Aria2Client.service.executeStringResult(unpauseReq)
+                        } catch (_: Exception) {}
+                    } else 
                     if (!recentlyEdited) {
                         // Task is paused in engine but DB says Downloading -> Remote Pause
                         Log.i("DownloadWorker", "Remote pause detected for ${task.gid}. Updating DB to Paused.")
@@ -1034,13 +1069,16 @@ class DownloadWorker(
             }
 
             if (rulesSatisfied && policyManager.canDownload(download.scheduledStartTime)) {
-                val recentlyEdited = (System.currentTimeMillis() - download.lastManualAction) < 15000L
                 val isActuallyPaused = download.status == "Paused" && recentlyEdited
                 val waitingProgress = calculateProgress(task)
                 val isCompletedTorrentWithSeedingDisabled =
                     !seedingEnabled && task.bittorrent != null && waitingProgress >= 100f
                 
-                if (!isActuallyPaused) {
+                if (manualResumeInFlight) {
+                    // User just pressed Resume and we already sent unpause.
+                    // Keep DB in runnable state while engine catches up to avoid Pending -> Paused flip-flop.
+                    repository.updateStatus(task.gid, download.status ?: "Pending", waitingProgress, notify = false)
+                } else if (!isActuallyPaused) {
                     val dbStatus = when (task.status) {
                         "active" -> if (isCompletedTorrentWithSeedingDisabled) "Completed" else "Downloading"
                         "waiting" -> "Waiting"
@@ -1272,6 +1310,12 @@ class DownloadWorker(
             }
         }
         val currentActiveCount = trackedActiveAria2.size + youtubeDLActive.size
+        val queuedStatuses = listOf(
+            "Pending", "Starting", "Waiting",
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+        )
+        val queuedDownloads = repository.getDownloadsByStatusSync(queuedStatuses)
+        val queuedOrWaitingCount = queuedDownloads.size
         
         if (currentActiveCount > 0) {
             val aria2Speed = trackedActiveAria2.sumOf { parseAriaLong(it.downloadSpeed) }
@@ -1312,6 +1356,39 @@ class DownloadWorker(
             lastNotificationType = "progress"
             lastActiveCount = currentActiveCount
             lastNotificationProgressId = currentIdText
+        } else if (queuedOrWaitingCount > 0) {
+            val waitingReason = when {
+                queuedDownloads.any { it.status == "Waiting for Wi-Fi" } -> "Waiting for network (Wi-Fi required)"
+                queuedDownloads.any { it.status == "Waiting" } -> "Waiting for network"
+                queuedDownloads.any { it.status == "Waiting (Low Battery)" } -> "Waiting for battery level"
+                queuedDownloads.any { it.status == "Waiting (Scheduled)" } -> "Waiting for scheduled start time"
+                else -> "Queued and waiting to start"
+            }
+            val waitingTitle = if (queuedOrWaitingCount == 1) {
+                queuedDownloads.firstOrNull()?.title ?: "1 download queued"
+            } else {
+                "$queuedOrWaitingCount downloads queued"
+            }
+            val waitingNotificationId = "$waitingTitle-$waitingReason-$queuedOrWaitingCount"
+
+            if (lastNotificationType != "waiting" || lastNotificationProgressId != waitingNotificationId) {
+                setForeground(
+                    notificationHelper.getWaitingForegroundInfo(
+                        title = waitingTitle,
+                        reason = waitingReason
+                    )
+                )
+            }
+
+            if (remoteEnabled) {
+                notificationHelper.showRemoteAccessNotification(ip, rawToken)
+            } else {
+                notificationHelper.cancelRemoteAccessNotification()
+            }
+
+            lastNotificationType = "waiting"
+            lastActiveCount = 0
+            lastNotificationProgressId = waitingNotificationId
         } else if (remoteEnabled) {
             if (lastNotificationType != "remote" || lastNotificationIp != ip) {
                 setForeground(notificationHelper.getRemoteAccessForegroundInfo(ip, rawToken))
@@ -1322,8 +1399,14 @@ class DownloadWorker(
             lastNotificationIp = ip
         } else {
             if (lastNotificationType != null) {
-                // Surface a terminal 100% progress state before removing progress notification.
-                if (lastNotificationType == "progress" && !remoteEnabled) {
+                // Surface a terminal 100% state only for real completion, not for queued/waiting transitions.
+                val shouldShowTerminalComplete =
+                    lastNotificationType == "progress" &&
+                    !remoteEnabled &&
+                    !lastCompletedTitleForNotification.isNullOrBlank() &&
+                    queuedOrWaitingCount == 0
+
+                if (shouldShowTerminalComplete) {
                     val terminalTitle = lastCompletedTitleForNotification ?: "Download Complete"
                     setForeground(
                         notificationHelper.getForegroundInfo(
@@ -1350,6 +1433,7 @@ class DownloadWorker(
 
         // Check if this task was recently deleted manually in the App
         if (DownloadRepository.isRecentlyDeleted(task.gid)) {
+            orphanTorrentFirstSeen.remove(task.gid)
             Log.w("DownloadWorker", "COOLDOWN: Task ${task.gid} was recently deleted. Forcing removal from engine.")
             try {
                 // Force Remove & Clear Result
@@ -1364,6 +1448,7 @@ class DownloadWorker(
         // If Remote Access is enabled, assume unknown tasks are new additions from the Web UI
         val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
         if (remoteEnabled) {
+            orphanTorrentFirstSeen.remove(task.gid)
             Log.d("DownloadWorker", "DISCOVERY: Detected new remote task ${task.gid}. Importing...")
             val url = task.files?.firstOrNull()?.uris?.firstOrNull()?.uri 
                       ?: task.bittorrent?.info?.name 
@@ -1389,6 +1474,21 @@ class DownloadWorker(
         if (isMetadataDiscovery) {
              Log.d("DownloadWorker", "Ignoring orphaned task ${task.gid} as it appears to be a metadata discovery task.")
              return null
+        }
+
+        // Grace window for unknown torrent tasks to avoid racing against AddDownload metadata flow.
+        if (task.bittorrent != null) {
+            val now = System.currentTimeMillis()
+            val firstSeen = orphanTorrentFirstSeen.putIfAbsent(task.gid, now) ?: now
+            val age = now - firstSeen
+            if (age < ORPHAN_TORRENT_GRACE_MS) {
+                Log.d(
+                    "DownloadWorker",
+                    "Deferring orphan cleanup for torrent task ${task.gid} during grace window (${age}ms/${ORPHAN_TORRENT_GRACE_MS}ms)."
+                )
+                return null
+            }
+            orphanTorrentFirstSeen.remove(task.gid)
         }
 
         Log.w("DownloadWorker", "ORPHAN DETECTED: Task ${task.gid} is not in DB and Remote Access is OFF. Removing...")

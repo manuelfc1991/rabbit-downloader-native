@@ -257,6 +257,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         if (download != null) {
             if (download.engine == "aria2") {
                 removeAria2Download(gid)
+                cleanupTorrentMetadataFiles(download)
             }
             if (deleteFile) {
                 performFileDeletion(download)
@@ -272,6 +273,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         if (download != null) {
             if (!download.gid.isNullOrBlank() && download.engine == "aria2") {
                 removeAria2Download(download.gid)
+            }
+            if (download.engine == "aria2") {
+                cleanupTorrentMetadataFiles(download)
             }
             if (deleteFile) {
                 performFileDeletion(download)
@@ -333,18 +337,55 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                     }
                }
                
-               // 3. Delete .torrent metadata files (for torrent downloads)
-               if (download.engine == "aria2" && !download.infoHash.isNullOrBlank()) {
-                   // Aria2 saves .torrent files using the info hash as filename
-                   val torrentFile = java.io.File(targetDir, "${download.infoHash}.torrent")
-                   if (torrentFile.exists()) {
-                       android.util.Log.d("DownloadRepository", "Deleting .torrent file: ${torrentFile.name}")
-                       torrentFile.delete()
-                   }
-               }
             }
         } catch (e: Exception) {
             android.util.Log.e("DownloadRepository", "Failed to delete file", e)
+        }
+    }
+
+    private suspend fun cleanupTorrentMetadataFiles(download: Download) {
+        try {
+            val isTorrentLike =
+                !download.infoHash.isNullOrBlank() ||
+                !download.torrentData.isNullOrBlank() ||
+                download.url.startsWith("magnet:", ignoreCase = true) ||
+                download.url.contains(".torrent", ignoreCase = true)
+            if (!isTorrentLike && download.engine != "aria2") return
+
+            val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val rabbitDir = java.io.File(baseDir, "Rabbit")
+            if (!rabbitDir.exists()) return
+
+            val hashFromUrl = if (download.url.startsWith("magnet:", ignoreCase = true)) {
+                download.url.substringAfter("btih:", "").substringBefore("&").ifBlank { null }
+            } else null
+            val hashes = listOfNotNull(download.infoHash, hashFromUrl)
+                .flatMap { listOf(it.lowercase(), it.uppercase()) }
+                .toSet()
+            val hex40Regex = Regex("^[a-fA-F0-9]{40}$")
+            val stillReferencedHashes = appDao
+                .getDownloadsByStatusSync(listOf("Pending", "Starting", "Downloading", "Waiting", "Paused", "Error", "Completed", "Seeding"))
+                .asSequence()
+                .filter { it.id != download.id }
+                .mapNotNull { it.infoHash }
+                .flatMap { sequenceOf(it.lowercase(), it.uppercase()) }
+                .toSet()
+
+            rabbitDir.walkTopDown().maxDepth(3).forEach { file ->
+                if (!file.isFile || !file.name.endsWith(".torrent", ignoreCase = true)) return@forEach
+                val baseName = file.nameWithoutExtension
+                val matchesHash = hashes.contains(baseName)
+                val matchesTitle = !download.title.isNullOrBlank() && file.name.contains(download.title, ignoreCase = true)
+                val isUnreferencedHashFile = download.engine == "aria2" &&
+                    baseName.matches(hex40Regex) &&
+                    !stillReferencedHashes.contains(baseName)
+                if (matchesHash || matchesTitle || isUnreferencedHashFile) {
+                    android.util.Log.d("DownloadRepository", "Deleting torrent metadata file: ${file.absolutePath}")
+                    file.delete()
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("DownloadRepository", "Failed to cleanup torrent metadata files", e)
         }
     }
 

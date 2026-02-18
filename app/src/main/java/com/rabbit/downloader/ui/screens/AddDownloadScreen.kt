@@ -208,16 +208,18 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    clipboard.primaryClip?.getItemAt(0)?.text?.let { 
-                                        text = it.toString()
-                                        viewModel.onUrlChanged(it.toString())
+                            if (!isLocalUriInput) {
+                                IconButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.primaryClip?.getItemAt(0)?.text?.let {
+                                            text = it.toString()
+                                            viewModel.onUrlChanged(it.toString())
+                                        }
                                     }
+                                ) {
+                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)
                                 }
-                            ) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
@@ -858,6 +860,7 @@ fun FormatItem(
         }
     }
 }
+
 
 
 

@@ -145,10 +145,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     
     fun updateRemoteEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(remoteEnabled = enabled)
-        saveSetting("remote_enabled", enabled.toString())
-        if (enabled) {
-            viewModelScope.launch {
-                repository.enqueueDownloadWork()
+        viewModelScope.launch(Dispatchers.IO) {
+            // Persist first, then enqueue worker so Aria2 restarts with correct rpc-listen-all state.
+            repository.setSetting("remote_enabled", enabled.toString())
+            repository.enqueueDownloadWork()
+            val ip = getLocalIpAddress()
+            withContext(Dispatchers.Main) {
+                _uiState.value = _uiState.value.copy(localIp = ip)
             }
         }
     }
@@ -389,14 +392,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private fun getLocalIpAddress(): String {
         try {
-            val en = NetworkInterface.getNetworkInterfaces()
-            while (en.hasMoreElements()) {
-                val intf = en.nextElement()
-                val enumIpAddr = intf.inetAddresses
-                while (enumIpAddr.hasMoreElements()) {
-                    val inetAddress = enumIpAddr.nextElement()
-                    if (!inetAddress.isLoopbackAddress && inetAddress is Inet4Address) {
-                        return inetAddress.hostAddress ?: "Unknown"
+            val interfaces = NetworkInterface.getNetworkInterfaces().toList()
+            val sorted = interfaces.sortedBy { intf ->
+                when {
+                    intf.name.contains("wlan", ignoreCase = true) -> 0
+                    intf.name.contains("eth", ignoreCase = true) -> 1
+                    else -> 2
+                }
+            }
+            for (intf in sorted) {
+                if (!intf.isUp || intf.isLoopback) continue
+                val addresses = intf.inetAddresses
+                while (addresses.hasMoreElements()) {
+                    val addr = addresses.nextElement()
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
+                        val host = addr.hostAddress
+                        if (!host.isNullOrBlank()) return host
                     }
                 }
             }
