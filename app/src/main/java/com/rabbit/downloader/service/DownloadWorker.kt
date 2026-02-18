@@ -23,6 +23,7 @@ import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.service.core.PolicyGateEvaluator
 import com.rabbit.downloader.service.core.TaskReconciliationStrategy
 import com.rabbit.downloader.service.core.WaitingTaskAction
+import com.rabbit.downloader.service.core.AriaTaskStatusMapper
 import kotlinx.coroutines.*
 import java.io.File
 import java.text.SimpleDateFormat
@@ -981,14 +982,13 @@ class DownloadWorker(
                     val isTorrent = isTorrentTask
                     // A task is a metadata task if it has bittorrent but no files or only a [METADATA] file
                     val isMetadataTask = isTorrent && (task.files.isNullOrEmpty() || task.files.any { it.path.contains("[METADATA]") })
-                    
-                    val status = when {
-                        isMetadataTask -> "Starting" // Or "Fetching Metadata"
-                        isTorrent && progress >= 100f && seedingEnabled -> "Seeding"
-                        progress >= 100f -> "Completed"
-                        progress > 0 -> "Downloading"
-                        else -> "Starting"
-                    }
+
+                    val status = AriaTaskStatusMapper.mapActiveTaskStatus(
+                        progress = progress,
+                        isTorrent = isTorrent,
+                        isMetadataTask = isMetadataTask,
+                        seedingEnabled = seedingEnabled
+                    )
                     val notify = status == "Completed" || status == "Seeding"
                     repository.updateStatus(task.gid, status, progress, downloadSpeed, uploadSpeed, eta, notify = notify)
                 } else {
@@ -1106,12 +1106,11 @@ class DownloadWorker(
                     // Keep DB in runnable state while engine catches up to avoid Pending -> Paused flip-flop.
                     repository.updateStatus(task.gid, download.status ?: "Pending", waitingProgress, notify = false)
                 } else if (!isActuallyPaused) {
-                    val dbStatus = when (task.status) {
-                        "active" -> if (isCompletedTorrentWithSeedingDisabled) "Completed" else "Downloading"
-                        "waiting" -> "Waiting"
-                        "paused" -> if (isCompletedTorrentWithSeedingDisabled) "Completed" else "Paused"
-                        else -> download.status ?: "Waiting"
-                    }
+                    val dbStatus = AriaTaskStatusMapper.mapWaitingTaskStatus(
+                        engineStatus = task.status,
+                        isCompletedTorrentWithSeedingDisabled = isCompletedTorrentWithSeedingDisabled,
+                        currentDbStatus = download.status
+                    )
                     repository.updateStatus(task.gid, dbStatus, waitingProgress, notify = false)
                 } else {
                     repository.updateStatus(task.gid, "Paused", waitingProgress, notify = false)

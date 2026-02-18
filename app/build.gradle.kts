@@ -124,8 +124,8 @@ dependencies {
 
 tasks.register("qualityGate") {
     group = "verification"
-    description = "Runs core compile+unit checks and prints manual QA gate reminders."
-    dependsOn("compilePlayDebugKotlin", "testPlayDebugUnitTest")
+    description = "Runs core compile+unit+androidTest compile checks and prints manual QA gate reminders."
+    dependsOn("compilePlayDebugKotlin", "testPlayDebugUnitTest", "compilePlayDebugAndroidTestKotlin")
     doLast {
         println("Quality gate completed.")
         println("Manual gates: QA_SMOKE.md + QA_CHECKLIST.md")

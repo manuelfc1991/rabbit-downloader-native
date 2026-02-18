@@ -7,6 +7,7 @@ import com.rabbit.downloader.network.model.Aria2Info
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.network.model.Aria2Uri
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class EngineTaskMatcherTest {
@@ -33,6 +34,31 @@ class EngineTaskMatcherTest {
         )
 
         assertTrue(represented)
+    }
+
+    @Test
+    fun `does not match by title when strong identity exists and differs`() {
+        val db = listOf(
+            Download(
+                id = 1,
+                gid = "db-gid",
+                url = "https://example.com/a.mp4",
+                title = "My Torrent"
+            )
+        )
+        val task = fakeTask(gid = "engine-gid", infoHash = "HASH_DIFFERENT")
+
+        val represented = EngineTaskMatcher.isRepresentedInDb(
+            task = task.copy(
+                bittorrent = task.bittorrent?.copy(info = Aria2Info(name = "My Torrent"))
+            ),
+            dbTasks = db,
+            dbGids = db.mapNotNull { it.gid }.toSet(),
+            dbInfoHashes = db.mapNotNull { it.infoHash?.lowercase() }.toSet(),
+            dbUrls = db.map { it.url.trim() }.toSet()
+        )
+
+        assertFalse(represented)
     }
 
     private fun fakeTask(gid: String, infoHash: String): Aria2Task {
@@ -76,4 +102,3 @@ class EngineTaskMatcherTest {
         )
     }
 }
-
