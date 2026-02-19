@@ -10,8 +10,9 @@ import com.rabbit.downloader.NotificationHelper
 import com.rabbit.downloader.YoutubeDLManager
 import com.rabbit.downloader.data.AppDatabase
 import com.rabbit.downloader.data.DownloadRepository
-import com.rabbit.downloader.network.Aria2Client
+import com.rabbit.downloader.network.AriaRpcService
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.Aria2Task
 import com.rabbit.downloader.util.PolicyValidator
 import com.rabbit.downloader.util.DownloadPolicyManager
@@ -70,6 +71,7 @@ class DownloadWorker(
     private val repository: DownloadRepository = DownloadRepository(AppDatabase.getDatabase(context).appDao(), context)
     private val notificationHelper = NotificationHelper(context)
     private val youtubeDLManager = YoutubeDLManager(context)
+    private val ariaRpc = AriaRpcService()
     
     private val activeYoutubeDLJobs = ConcurrentHashMap<String, Job>()
     private val activeYoutubeDLSpeedLimits = ConcurrentHashMap<String, String>()
@@ -308,12 +310,12 @@ class DownloadWorker(
 
     private suspend fun pauseAllIfRunning() {
         val token = "token:${repository.getRpcToken()}"
-        val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pauseAll", params = listOf(token))
-        Aria2Client.service.executeStringResult(req)
+        val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pauseAll", params = JsonRpcParams.token(token))
+        ariaRpc.executeStringResult(req)
         
         // Force save session to disk
-        val saveReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.saveSession", params = listOf(token))
-        Aria2Client.service.executeStringResult(saveReq)
+        val saveReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.saveSession", params = JsonRpcParams.token(token))
+        ariaRpc.executeStringResult(saveReq)
     }
 
     private suspend fun updateStatusForBlockedRules(precomputedReason: String? = null) {
@@ -371,8 +373,8 @@ class DownloadWorker(
 
         // Get currently active count from Aria2
         val activeAria2Tasks = try {
-            val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = listOf(token))
-            Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList()
+            val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))
+            ariaRpc.tellActive(activeReq).body()?.result ?: emptyList()
         } catch (_: Exception) { emptyList() }
         
         var currentActiveTotal = activeAria2Tasks.size + activeYoutubeDLJobs.size
@@ -406,12 +408,12 @@ class DownloadWorker(
                         // Check if it's actually running in aria2
                         try {
                             // Use the token defined in resumeActiveDownloads
-                            val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
-                            val taskStatus = Aria2Client.service.tellStatus(statusReq).body()?.result?.status
+                            val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))
+                            val taskStatus = ariaRpc.tellStatus(statusReq).body()?.result?.status
                             if (taskStatus == "active" || taskStatus == "waiting") {
                                 Log.i("DownloadWorker", "Pausing aria2 task $gid due to schedule")
-                                val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(token, gid))
-                                Aria2Client.service.executeStringResult(pauseReq)
+                                val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(token, gid))
+                                ariaRpc.executeStringResult(pauseReq)
                             }
                         } catch (e: Exception) {
                             Log.e("DownloadWorker", "Failed to pause aria2 task $gid", e)
@@ -445,8 +447,8 @@ class DownloadWorker(
                 val gid = download.gid
                 if (gid != null) {
                     try {
-                        val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
-                        val statusResp = Aria2Client.service.tellStatus(statusReq)
+                        val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))
+                        val statusResp = ariaRpc.tellStatus(statusReq)
                         
                         if (statusResp.isSuccessful && statusResp.body()?.result != null) {
                             val task = statusResp.body()?.result
@@ -459,8 +461,8 @@ class DownloadWorker(
                                     download.status?.startsWith("Waiting") == true)
                             if (shouldUnpause) {
                                 Log.d("DownloadWorker", "Enforcing local resume (unpause) on task $gid in resume loop")
-                                val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(token, gid))
-                                Aria2Client.service.executeStringResult(unpauseReq)
+                                val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(token, gid))
+                                ariaRpc.executeStringResult(unpauseReq)
                             }
                         } else {
                             // Only attempt recovery re-add if the engine explicitly says 'not found'
@@ -516,13 +518,13 @@ class DownloadWorker(
             }
 
             val resp = if (!download.torrentData.isNullOrBlank()) {
-                val params = listOf(token, download.torrentData, emptyList<String>(), options)
+                val params = JsonRpcParams.tokenWith(token, download.torrentData, emptyList<String>(), options)
                 val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.addTorrent", params = params)
-                Aria2Client.service.executeStringResult(req)
+                ariaRpc.executeStringResult(req)
             } else {
-                val params = listOf(token, listOf(download.url), options)
+                val params = JsonRpcParams.tokenWith(token, listOf(download.url), options)
                 val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.addUri", params = params)
-                Aria2Client.service.executeStringResult(req)
+                ariaRpc.executeStringResult(req)
             }
 
             if (resp.isSuccessful) {
@@ -802,8 +804,8 @@ class DownloadWorker(
             val seedTimeStr = if (seedingEnabled) "525600" else "0"
 
             // 2. Fetch current global options from Aria2
-            val getReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = listOf(token))
-            val response = Aria2Client.service.getGlobalOption(getReq)
+            val getReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = JsonRpcParams.token(token))
+            val response = ariaRpc.getGlobalOption(getReq)
             
             if (response.isSuccessful) {
                 val currentOptions = response.body()?.result ?: return
@@ -835,8 +837,8 @@ class DownloadWorker(
 
                 if (updates.isNotEmpty()) {
                     Log.d("DownloadWorker", "Syncing global settings to Aria2: $updates (Current DL: $currentDL, DB DL: $dlLimitStr)")
-                    val changeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = listOf(token, updates))
-                    Aria2Client.service.changeGlobalOption(changeReq)
+                    val changeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = JsonRpcParams.tokenWith(token, updates))
+                    ariaRpc.changeGlobalOption(changeReq)
                 }
             }
         } catch (e: Exception) {
@@ -950,8 +952,8 @@ class DownloadWorker(
                     } else if (!remoteEnabled || recentlyEdited) {
                         Log.d("DownloadWorker", "Enforcing local Pause on active task ${task.gid} (RecentlyEdited=$recentlyEdited)")
                         try {
-                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
-                            Aria2Client.service.executeStringResult(pauseReq)
+                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))
+                            ariaRpc.executeStringResult(pauseReq)
                         } catch (_: Exception) {}
                     }
                 } else if (download.status?.startsWith("Waiting") == true) {
@@ -961,15 +963,15 @@ class DownloadWorker(
                     } else {
                         Log.d("DownloadWorker", "Enforcing schedule pause on active engine task ${task.gid}")
                         try {
-                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
-                            Aria2Client.service.executeStringResult(pauseReq)
+                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))
+                            ariaRpc.executeStringResult(pauseReq)
                         } catch (_: Exception) {}
                     }
                 }
             } else {
                 try {
-                    val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
-                    Aria2Client.service.executeStringResult(pauseReq)
+                    val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))
+                    ariaRpc.executeStringResult(pauseReq)
                 } catch (_: Exception) {}
                 continue
             }
@@ -992,9 +994,9 @@ class DownloadWorker(
                     val pauseReq = JsonRpcRequest(
                         id = UUID.randomUUID().toString(),
                         method = "aria2.pause",
-                        params = listOf(rpcToken, task.gid)
+                        params = JsonRpcParams.tokenWith(rpcToken, task.gid)
                     )
-                    Aria2Client.service.executeStringResult(pauseReq)
+                    ariaRpc.executeStringResult(pauseReq)
                 } catch (_: Exception) {}
             }
 
@@ -1076,8 +1078,8 @@ class DownloadWorker(
                     WaitingTaskAction.UNPAUSE_ENGINE -> {
                         Log.d("DownloadWorker", "Enforcing local resume (unpause) on engine task ${task.gid}")
                         try {
-                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = listOf(rpcToken, task.gid))
-                            Aria2Client.service.executeStringResult(unpauseReq)
+                            val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))
+                            ariaRpc.executeStringResult(unpauseReq)
                         } catch (_: Exception) {}
                     }
                     WaitingTaskAction.MARK_DB_PAUSED -> {
@@ -1093,9 +1095,9 @@ class DownloadWorker(
                                 val unpauseReq = JsonRpcRequest(
                                     id = UUID.randomUUID().toString(),
                                     method = "aria2.unpause",
-                                    params = listOf(rpcToken, task.gid)
+                                    params = JsonRpcParams.tokenWith(rpcToken, task.gid)
                                 )
-                                Aria2Client.service.executeStringResult(unpauseReq)
+                                ariaRpc.executeStringResult(unpauseReq)
                             } catch (_: Exception) {}
                         } else {
                             Log.i("DownloadWorker", "Remote pause detected for ${task.gid}. Updating DB to Paused.")
@@ -1111,8 +1113,8 @@ class DownloadWorker(
                     WaitingTaskAction.KEEP_PAUSED -> {
                         Log.d("DownloadWorker", "Enforcing local pause on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")
                         try {
-                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
-                            Aria2Client.service.executeStringResult(pauseReq)
+                            val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))
+                            ariaRpc.executeStringResult(pauseReq)
                         } catch (_: Exception) {}
                     }
                     WaitingTaskAction.NONE -> {}
@@ -1120,8 +1122,8 @@ class DownloadWorker(
             } else {
                 if (task.status != "paused") {
                     try {
-                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = listOf(rpcToken, task.gid))
-                        Aria2Client.service.executeStringResult(pauseReq)
+                        val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))
+                        ariaRpc.executeStringResult(pauseReq)
                     } catch (_: Exception) {}
                     continue
                 }
@@ -1246,9 +1248,9 @@ class DownloadWorker(
                             val removeResultReq = JsonRpcRequest(
                                 id = UUID.randomUUID().toString(),
                                 method = "aria2.removeDownloadResult",
-                                params = listOf(rpcToken, task.gid)
+                                params = JsonRpcParams.tokenWith(rpcToken, task.gid)
                             )
-                            Aria2Client.service.executeStringResult(removeResultReq)
+                            ariaRpc.executeStringResult(removeResultReq)
                         } catch (_: Exception) {}
                         continue
                     }
@@ -1299,9 +1301,9 @@ class DownloadWorker(
                         }
 
                         Log.w("DownloadWorker", "Duplicate task detected: ${task.gid} (InfoHash: $infoHash)")
-                        val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(rpcToken, 0, 50))
+                        val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(rpcToken, 0, 50))
                         val fullStoppedTasks = try {
-                            Aria2Client.service.tellStopped(fullStoppedReq).body()?.result ?: emptyList()
+                            ariaRpc.tellStopped(fullStoppedReq).body()?.result ?: emptyList()
                         } catch (_: Exception) {
                             emptyList()
                         }
@@ -1340,9 +1342,9 @@ class DownloadWorker(
                             val removeResultReq = JsonRpcRequest(
                                 id = UUID.randomUUID().toString(),
                                 method = "aria2.removeDownloadResult",
-                                params = listOf(rpcToken, task.gid)
+                                params = JsonRpcParams.tokenWith(rpcToken, task.gid)
                             )
-                            Aria2Client.service.executeStringResult(removeResultReq)
+                            ariaRpc.executeStringResult(removeResultReq)
                         } catch (_: Exception) {}
                         repository.updateStatus(
                             task.gid,
@@ -1359,9 +1361,9 @@ class DownloadWorker(
                             val removeResultReq = JsonRpcRequest(
                                 id = UUID.randomUUID().toString(),
                                 method = "aria2.removeDownloadResult",
-                                params = listOf(rpcToken, task.gid)
+                                params = JsonRpcParams.tokenWith(rpcToken, task.gid)
                             )
-                            Aria2Client.service.executeStringResult(removeResultReq)
+                            ariaRpc.executeStringResult(removeResultReq)
                         } catch (_: Exception) {}
                         repository.updateStatus(
                             task.gid,
@@ -1413,9 +1415,9 @@ class DownloadWorker(
             val activeReq = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
                 method = "aria2.tellActive",
-                params = listOf(rpcToken)
+                params = JsonRpcParams.token(rpcToken)
             )
-            Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList()
+            ariaRpc.tellActive(activeReq).body()?.result ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
@@ -1424,9 +1426,9 @@ class DownloadWorker(
             val waitingReq = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
                 method = "aria2.tellWaiting",
-                params = listOf(rpcToken, 0, 50)
+                params = JsonRpcParams.tokenWith(rpcToken, 0, 50)
             )
-            Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList()
+            ariaRpc.tellWaiting(waitingReq).body()?.result ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
@@ -1435,9 +1437,9 @@ class DownloadWorker(
             val stoppedReq = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
                 method = "aria2.tellStopped",
-                params = listOf(rpcToken, 0, 50)
+                params = JsonRpcParams.tokenWith(rpcToken, 0, 50)
             )
-            Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList()
+            ariaRpc.tellStopped(stoppedReq).body()?.result ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
@@ -1606,10 +1608,10 @@ class DownloadWorker(
             Log.w("DownloadWorker", "COOLDOWN: Task ${task.gid} was recently deleted. Forcing removal from engine.")
             try {
                 // Force Remove & Clear Result
-                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, task.gid))
-                Aria2Client.service.executeStringResult(removeReq)
-                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, task.gid))
-                Aria2Client.service.executeStringResult(removeResultReq)
+                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, task.gid))
+                ariaRpc.executeStringResult(removeReq)
+                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, task.gid))
+                ariaRpc.executeStringResult(removeResultReq)
             } catch (_: Exception) {}
             return null
         }
@@ -1664,12 +1666,12 @@ class DownloadWorker(
         
         try {
             // 1. Force Remove/Stop
-            val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, task.gid))
-            Aria2Client.service.executeStringResult(removeReq)
+            val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, task.gid))
+            ariaRpc.executeStringResult(removeReq)
             
             // 2. Clear Result from memory
-            val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, task.gid))
-            Aria2Client.service.executeStringResult(removeResultReq)
+            val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, task.gid))
+            ariaRpc.executeStringResult(removeResultReq)
         } catch (e: Exception) {
             Log.e("DownloadWorker", "Failed to remove orphaned task ${task.gid}", e)
         }
@@ -1916,3 +1918,5 @@ class DownloadWorker(
         } catch (_: Exception) { return 0L }
     }
 }
+
+

@@ -3,6 +3,7 @@ package com.rabbit.downloader
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.rabbit.downloader.util.AppLog
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +25,8 @@ class Aria2ProcessManager(private val context: Context) {
         val userAgent: String,
         val seedRatio: String,
         val seedingEnabled: Boolean,
-        val rpcToken: String
+        val rpcToken: String,
+        val debugMode: Boolean
     )
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -70,14 +72,16 @@ class Aria2ProcessManager(private val context: Context) {
                 userAgent = repository.getSetting("user_agent", "Rabbit/1.0") ?: "Rabbit/1.0",
                 seedRatio = repository.getSetting("seed_ratio", "1.0") ?: "1.0",
                 seedingEnabled = repository.getSetting("seeding_enabled", "false")?.toBoolean() ?: false,
-                rpcToken = repository.getRpcToken()
+                rpcToken = repository.getRpcToken(),
+                debugMode = repository.getSetting("debug_mode", "false")?.toBoolean() ?: false
             )
         }
         val remoteEnabled = settings.remoteEnabled
+        val debugMode = settings.debugMode
 
         if (process != null && isAria2Running()) {
             if (lastStartedRemoteEnabled == remoteEnabled) {
-                Log.d("Aria2", "Process already running with correct settings")
+                AppLog.d("Aria2", "Process already running with correct settings", debugMode)
                 return true
             } else {
                 Log.i("Aria2", "Process running with WRONG remote settings. Restarting...")
@@ -110,7 +114,7 @@ class Aria2ProcessManager(private val context: Context) {
                 Log.i("Aria2", "Copied aria2.conf from assets to ${configFile.absolutePath}")
             } catch (e: Exception) {
                 // If no config in assets, create a minimal one
-                Log.d("Aria2", "No aria2.conf in assets, will use command-line args only")
+                AppLog.d("Aria2", "No aria2.conf in assets, will use command-line args only", debugMode)
             }
         }
 
@@ -137,7 +141,7 @@ class Aria2ProcessManager(private val context: Context) {
             // Add config file if it exists (command-line args will override config file settings)
             if (configFile.exists()) {
                 cmd.add("--conf-path=${configFile.absolutePath}")
-                Log.d("Aria2", "Using config file: ${configFile.absolutePath}")
+                AppLog.d("Aria2", "Using config file: ${configFile.absolutePath}", debugMode)
             }
             
             cmd.addAll(listOf(
@@ -195,7 +199,7 @@ class Aria2ProcessManager(private val context: Context) {
             if (systemDns.isNotEmpty()) {
                 cmd.add("--async-dns=true")
                 cmd.add("--async-dns-server=$systemDns")
-                Log.d("Aria2", "Using DNS Servers (system): $systemDns")
+                AppLog.d("Aria2", "Using DNS Servers (system): $systemDns", debugMode)
             } else {
                 cmd.add("--async-dns=false")
                 Log.w("Aria2", "System DNS not found via getprop; falling back to system resolver (no forced public DNS).")
@@ -225,14 +229,14 @@ class Aria2ProcessManager(private val context: Context) {
             
             process = pb.start()
             val pid = getPid(process!!)
-            Log.d("Aria2", "Started with PID: $pid using LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}")
+            AppLog.d("Aria2", "Started with PID: $pid using LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}", debugMode)
 
             scope.launch {
                 try {
                     process?.inputStream?.bufferedReader()?.use { reader ->
                         var line: String?
                         while (reader.readLine().also { line = it } != null) {
-                            Log.d("Aria2-Native", line ?: "")
+                            AppLog.d("Aria2-Native", line ?: "", debugMode)
                         }
                     }
                 } catch (_: java.io.IOException) {
@@ -266,11 +270,31 @@ class Aria2ProcessManager(private val context: Context) {
         Log.d("Aria2", "Stopping Aria2 process...")
         val current = process ?: return
         current.destroy()
-        val exitedGracefully = try {
-            current.waitFor(1, TimeUnit.SECONDS)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
+        val exitedGracefully = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                current.waitFor(1, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        } else {
+            // API < 26 has no timed waitFor; poll exit state for up to 1 second.
+            var done = false
+            repeat(10) {
+                try {
+                    current.exitValue()
+                    done = true
+                    return@repeat
+                } catch (_: IllegalThreadStateException) {
+                    try {
+                        Thread.sleep(100)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        return@repeat
+                    }
+                }
+            }
+            done
         }
 
         if (!exitedGracefully && isAria2Running()) {

@@ -84,6 +84,14 @@ Use this checklist before release candidates and production builds.
 - [ ] Dashboard list item
 - [ ] Download details progress section
 
+## 5.1 Empty State Layout
+
+- [ ] Active tab empty state top spacing looks intentional on tall screens
+- [ ] Finished tab empty state top spacing looks intentional on tall screens
+- [ ] Active tab empty-state primary button uses compact size
+- [ ] Finished tab empty-state primary button uses compact size
+- [ ] Finished tab empty-state has no `Refresh` text link
+
 ## 6. Notifications
 
 ### 6.1 Active Download Notification
@@ -136,6 +144,14 @@ Use this checklist before release candidates and production builds.
 - [ ] Open details and return to dashboard repeatedly
 - [ ] Verify no crashes, no stuck invalid states, no ghost duplicates
 
+## 10.1 Regression Unit Suite (Local)
+
+- [ ] `com.rabbit.downloader.util.YtdlpUpdatePolicyTest`
+- [ ] `com.rabbit.downloader.util.DownloadStatusTransitionTest`
+- [ ] `com.rabbit.downloader.network.model.JsonRpcParamsTest`
+- [ ] `com.rabbit.downloader.network.AriaRpcServiceTest`
+- [ ] `com.rabbit.downloader.network.AriaTaskSnapshotServiceTest`
+
 ## 11. Performance/Resource Spot Check
 
 - [ ] Memory usage remains stable over repeated actions
@@ -150,4 +166,3 @@ Use this checklist before release candidates and production builds.
 - Device:
 - Overall result: [ ] PASS  [ ] FAIL
 - Notes:
-

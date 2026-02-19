@@ -68,6 +68,7 @@ import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import android.content.ClipData
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -77,6 +78,7 @@ import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.media3.common.Player
 import androidx.compose.ui.viewinterop.AndroidView
@@ -838,6 +840,7 @@ fun SectionHeader(text: String) {
 }
 
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class)
 fun VideoPlayerPreview(
     title: String?,
     thumbnail: String?, 
@@ -880,7 +883,7 @@ fun VideoPlayerPreview(
             }
         } else if (isCompleted && url != null && (url.startsWith("http") || url.startsWith("https")) && 
                   (url.contains(".mp4") || url.contains(".mkv") || url.contains(".webm"))) {
-            android.net.Uri.parse(url)
+            url.toUri()
         } else {
             null
         }
@@ -1364,7 +1367,7 @@ private fun formatSize(bytes: Long): String {
     if (bytes <= 0) return "0.0 B"
     val units = arrayOf("B", "KB", "MB", "GB", "TB")
     val digitGroups = (kotlin.math.log10(bytes.toDouble()) / kotlin.math.log10(1024.0)).toInt()
-    return String.format("%.2f %s", bytes / (1024.0.pow(digitGroups.toDouble())), units[digitGroups])
+    return String.format(Locale.US, "%.2f %s", bytes / (1024.0.pow(digitGroups.toDouble())), units[digitGroups])
 }
 
 private fun shareText(context: Context, text: String) {
@@ -1506,8 +1509,8 @@ fun FormatItem(
             }
             
             format.filesize?.let {
-                val sizeStr = if (it > 1024 * 1024 * 1024) String.format("%.2f GB", it / (1024.0 * 1024 * 1024))
-                              else String.format("%.2f MB", it / (1024.0 * 1024))
+                val sizeStr = if (it > 1024 * 1024 * 1024) String.format(Locale.US, "%.2f GB", it / (1024.0 * 1024 * 1024))
+                              else String.format(Locale.US, "%.2f MB", it / (1024.0 * 1024))
                 
                 Text(
                     text = sizeStr,
@@ -1539,7 +1542,7 @@ private fun formatDuration(seconds: Int): String {
     val h = seconds / 3600
     val m = (seconds % 3600) / 60
     val s = seconds % 60
-    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
 }
 
 @Composable

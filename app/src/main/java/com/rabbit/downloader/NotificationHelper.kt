@@ -1,6 +1,8 @@
 package com.rabbit.downloader
 
+import android.annotation.SuppressLint
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -51,6 +53,20 @@ class NotificationHelper(private val context: Context) {
         } else {
             builder.setSmallIcon(R.drawable.ic_launcher_monochrome)
         }
+    }
+
+    private fun canPostNotifications(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ActivityCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun notifySafely(id: Int, notification: Notification) {
+        if (!canPostNotifications()) return
+        NotificationManagerCompat.from(context).notify(id, notification)
     }
 
     private fun createNotificationChannels() {
@@ -133,6 +149,8 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun showRemoteAccessNotification(ip: String, token: String) {
+        if (!canPostNotifications()) return
+
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -152,7 +170,7 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        NotificationManagerCompat.from(context).notify(REMOTE_NOTIF_ID, builder.build())
+        notifySafely(REMOTE_NOTIF_ID, builder.build())
     }
 
     fun cancelRemoteAccessNotification() {
@@ -241,11 +259,7 @@ class NotificationHelper(private val context: Context) {
 
 
     fun showCompleted(filename: String) {
-        if (ActivityCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (!canPostNotifications()) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -268,7 +282,7 @@ class NotificationHelper(private val context: Context) {
         crc.update(filename.toByteArray())
         val notifId = (crc.value.toInt()) + 2000
 
-        NotificationManagerCompat.from(context).notify(notifId, builder.build())
+        notifySafely(notifId, builder.build())
         
         // Ensure widget is updated when a completion notification is shown
         val widgetIntent = Intent("com.rabbit.downloader.REFRESH_WIDGET")
@@ -278,11 +292,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun showLinkDetectedNotification(url: String) {
-        if (ActivityCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (!canPostNotifications()) return
 
         val intent = Intent(context, MainActivity::class.java).apply {
             action = "com.rabbit.downloader.ADD_DOWNLOAD"
@@ -304,10 +314,12 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        NotificationManagerCompat.from(context).notify(LINK_NOTIF_ID, builder.build())
+        notifySafely(LINK_NOTIF_ID, builder.build())
     }
 
     fun showAccessibilityPrompt() {
+        if (!canPostNotifications()) return
+
         val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
@@ -325,10 +337,12 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        NotificationManagerCompat.from(context).notify(ACCESSIBILITY_PROMPT_ID, builder.build())
+        notifySafely(ACCESSIBILITY_PROMPT_ID, builder.build())
     }
 
     fun showClipboardMonitorSilentNotification() {
+        if (!canPostNotifications()) return
+
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Rabbit Link Monitor")
@@ -341,7 +355,7 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        NotificationManagerCompat.from(context).notify(1005, builder.build())
+        notifySafely(1005, builder.build())
     }
 
     fun getClipboardMonitorForegroundInfo(): ForegroundInfo {

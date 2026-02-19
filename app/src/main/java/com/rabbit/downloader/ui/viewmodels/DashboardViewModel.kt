@@ -2,6 +2,7 @@ package com.rabbit.downloader.ui.viewmodels
 
 import android.app.Application
 import android.net.Uri
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -76,7 +77,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun acceptDisclaimer() {
         val prefs = getApplication<Application>().getSharedPreferences("rabbit_prefs", android.content.Context.MODE_PRIVATE)
-        prefs.edit().putBoolean("disclaimer_accepted", true).apply()
+        prefs.edit { putBoolean("disclaimer_accepted", true) }
         _showDisclaimer.value = false
     }
 

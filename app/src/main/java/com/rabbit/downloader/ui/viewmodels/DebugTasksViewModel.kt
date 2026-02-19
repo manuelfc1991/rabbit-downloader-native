@@ -8,9 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.rabbit.downloader.data.AppDatabase
 import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.data.DownloadRepository
-import com.rabbit.downloader.network.Aria2Client
+import com.rabbit.downloader.network.AriaRpcService
+import com.rabbit.downloader.network.AriaTaskSnapshotService
 import com.rabbit.downloader.network.model.Aria2Task
-import com.rabbit.downloader.network.model.JsonRpcRequest
 import com.rabbit.downloader.service.core.EngineTaskMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +23,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.LinkedHashMap
 import java.util.Locale
-import java.util.UUID
 
 data class DebugRemovalResult(
     val gid: String,
@@ -52,6 +51,8 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _uiState = MutableStateFlow(DebugTasksUiState())
     val uiState: StateFlow<DebugTasksUiState> = _uiState.asStateFlow()
+    private val ariaRpc = AriaRpcService()
+    private val ariaSnapshot = AriaTaskSnapshotService(ariaRpc)
 
     init {
         refresh()
@@ -67,37 +68,10 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                 val dbUrls = dbTasks.map { it.url.trim() }.toSet()
                 val token = "token:${repository.getRpcToken()}"
 
-                val activeReq = JsonRpcRequest(
-                    id = UUID.randomUUID().toString(),
-                    method = "aria2.tellActive",
-                    params = listOf(token)
-                )
-                val waitingReq = JsonRpcRequest(
-                    id = UUID.randomUUID().toString(),
-                    method = "aria2.tellWaiting",
-                    params = listOf(token, 0, 300)
-                )
-                val stoppedReq = JsonRpcRequest(
-                    id = UUID.randomUUID().toString(),
-                    method = "aria2.tellStopped",
-                    params = listOf(token, 0, 300)
-                )
-
-                val active = try {
-                    Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val waiting = try {
-                    Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val stopped = try {
-                    Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
+                val snapshot = ariaSnapshot.fetch(token, waitingLimit = 300, stoppedLimit = 300)
+                val active = snapshot.active
+                val waiting = snapshot.waiting
+                val stopped = snapshot.stopped
 
                 val metadataDiscoveryOrphans = (active + waiting + stopped).filter { task ->
                     !EngineTaskMatcher.isRepresentedInDb(task, dbTasks, dbGids, dbInfoHashes, dbUrls) &&
@@ -142,36 +116,10 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                 val dbUrls = dbTasks.map { it.url.trim() }.toSet()
                 val token = "token:${repository.getRpcToken()}"
 
-                val active = try {
-                    val req = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.tellActive",
-                        params = listOf(token)
-                    )
-                    Aria2Client.service.tellActive(req).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val waiting = try {
-                    val req = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.tellWaiting",
-                        params = listOf(token, 0, 300)
-                    )
-                    Aria2Client.service.tellWaiting(req).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val stopped = try {
-                    val req = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.tellStopped",
-                        params = listOf(token, 0, 300)
-                    )
-                    Aria2Client.service.tellStopped(req).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
+                val snapshot = ariaSnapshot.fetch(token, waitingLimit = 300, stoppedLimit = 300)
+                val active = snapshot.active
+                val waiting = snapshot.waiting
+                val stopped = snapshot.stopped
 
                 val engineOnly = (active + waiting + stopped)
                     .distinctBy { it.gid }
@@ -183,12 +131,7 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                     val notes = attemptNotes.getOrPut(task.gid) { mutableListOf() }
                     try {
                         // Strong removal for active/waiting.
-                        val forceRemoveReq = JsonRpcRequest(
-                            id = UUID.randomUUID().toString(),
-                            method = "aria2.forceRemove",
-                            params = listOf(token, task.gid)
-                        )
-                        Aria2Client.service.executeStringResult(forceRemoveReq)
+                        ariaRpc.executeString("aria2.forceRemove", token, task.gid)
                         notes.add("forceRemove sent")
                     } catch (e: Exception) {
                         notes.add("forceRemove failed: ${e.message ?: "unknown"}")
@@ -196,12 +139,7 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
 
                     try {
                         // Fallback remove call.
-                        val removeReq = JsonRpcRequest(
-                            id = UUID.randomUUID().toString(),
-                            method = "aria2.remove",
-                            params = listOf(token, task.gid)
-                        )
-                        Aria2Client.service.executeStringResult(removeReq)
+                        ariaRpc.executeString("aria2.remove", token, task.gid)
                         notes.add("remove sent")
                     } catch (e: Exception) {
                         notes.add("remove failed: ${e.message ?: "unknown"}")
@@ -209,12 +147,7 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
 
                     try {
                         // Also remove from stopped/result history.
-                        val removeResultReq = JsonRpcRequest(
-                            id = UUID.randomUUID().toString(),
-                            method = "aria2.removeDownloadResult",
-                            params = listOf(token, task.gid)
-                        )
-                        Aria2Client.service.executeStringResult(removeResultReq)
+                        ariaRpc.executeString("aria2.removeDownloadResult", token, task.gid)
                         notes.add("removeDownloadResult sent")
                     } catch (e: Exception) {
                         notes.add("removeDownloadResult failed: ${e.message ?: "unknown"}")
@@ -222,36 +155,10 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                 }
 
                 // Verify which tasks still remain in engine after removal attempts.
-                val activeAfter = try {
-                    val req = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.tellActive",
-                        params = listOf(token)
-                    )
-                    Aria2Client.service.tellActive(req).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val waitingAfter = try {
-                    val req = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.tellWaiting",
-                        params = listOf(token, 0, 300)
-                    )
-                    Aria2Client.service.tellWaiting(req).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                val stoppedAfter = try {
-                    val req = JsonRpcRequest(
-                        id = UUID.randomUUID().toString(),
-                        method = "aria2.tellStopped",
-                        params = listOf(token, 0, 300)
-                    )
-                    Aria2Client.service.tellStopped(req).body()?.result ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
+                val snapshotAfter = ariaSnapshot.fetch(token, waitingLimit = 300, stoppedLimit = 300)
+                val activeAfter = snapshotAfter.active
+                val waitingAfter = snapshotAfter.waiting
+                val stoppedAfter = snapshotAfter.stopped
 
                 val remainingTargetCount = (activeAfter + waitingAfter + stoppedAfter)
                     .map { it.gid }
@@ -303,3 +210,4 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 }
+

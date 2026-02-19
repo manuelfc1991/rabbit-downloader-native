@@ -2,6 +2,8 @@ package com.rabbit.downloader
 
 import android.content.Context
 import com.google.gson.Gson
+import com.rabbit.downloader.data.AppDatabase
+import com.rabbit.downloader.util.YtdlpUpdatePolicy
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
@@ -40,10 +42,46 @@ class YoutubeDLManager(private val context: Context) {
         const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
     }
 
+    private suspend fun isYtdlpAutoUpdateEnabled(): Boolean {
+        return try {
+            YtdlpUpdatePolicy.parseEnabledSetting(
+                AppDatabase.getDatabase(context).appDao().getSetting("ytdlp_auto_update")
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("YoutubeDLManager", "Failed to read ytdlp_auto_update setting", e)
+            false
+        }
+    }
+
+    private suspend fun isDebugModeEnabled(): Boolean {
+        return try {
+            (AppDatabase.getDatabase(context).appDao().getSetting("debug_mode") ?: "false").toBoolean()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun tryAutomaticEngineUpdate(reason: String): Boolean {
+        if (!YtdlpUpdatePolicy.shouldRunAutomaticRecoveryUpdate(isYtdlpAutoUpdateEnabled())) {
+            android.util.Log.i("YoutubeDLManager", "Skipping automatic yt-dlp update ($reason): disabled in settings")
+            return false
+        }
+
+        return try {
+            YoutubeDL.getInstance().updateYoutubeDL(context)
+            android.util.Log.i("YoutubeDLManager", "Automatic yt-dlp update succeeded ($reason)")
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("YoutubeDLManager", "Automatic yt-dlp update failed ($reason)", e)
+            false
+        }
+    }
+
     suspend fun getMetadata(url: String, userAgent: String? = null): VideoMetadata? {
         return withContext(Dispatchers.IO) {
             try {
-                android.util.Log.d("YoutubeDLManager", "Fetching metadata for: $url")
+                val debugMode = isDebugModeEnabled()
+                if (debugMode) android.util.Log.d("YoutubeDLManager", "Fetching metadata for: $url")
                 val request = YoutubeDLRequest(url)
                 request.addOption("--dump-json")
                 request.addOption("--no-playlist")
@@ -70,9 +108,12 @@ class YoutubeDLManager(private val context: Context) {
                         e.message?.contains("bad local file header", ignoreCase = true) == true) {
                         android.util.Log.e("YoutubeDLManager", "Detected YoutubeDL corruption, attempting emergency update...", e)
                         try {
-                            YoutubeDL.getInstance().updateYoutubeDL(context)
-                            // Retry once
-                            YoutubeDL.getInstance().execute(request)
+                            if (tryAutomaticEngineUpdate("metadata-corruption")) {
+                                // Retry once after update.
+                                YoutubeDL.getInstance().execute(request)
+                            } else {
+                                null
+                            }
                         } catch (retryE: Exception) {
                             android.util.Log.e("YoutubeDLManager", "Emergency update or retry failed", retryE)
                             null
@@ -83,10 +124,10 @@ class YoutubeDLManager(private val context: Context) {
                     }
                 }
 
-                android.util.Log.d("YoutubeDLManager", "Response code: ${response?.exitCode}")
+                if (debugMode) android.util.Log.d("YoutubeDLManager", "Response code: ${response?.exitCode}")
                 
                 if (response != null && response.exitCode == 0 && response.out.isNotBlank()) {
-                    parseMetadata(response.out)
+                    parseMetadata(response.out, debugMode)
                 } else {
                     if (response != null) {
                         android.util.Log.e("YoutubeDLManager", "yt-dlp failed with exit code ${response.exitCode}. Error: ${response.err}")
@@ -100,7 +141,7 @@ class YoutubeDLManager(private val context: Context) {
         }
     }
 
-    private fun parseMetadata(json: String): VideoMetadata? {
+    private fun parseMetadata(json: String, debugMode: Boolean = false): VideoMetadata? {
         return try {
             @Suppress("UNCHECKED_CAST")
             val map = gson.fromJson(json, Map::class.java) as Map<String, Any>
@@ -173,7 +214,9 @@ class YoutubeDLManager(private val context: Context) {
                 !(it.note?.contains("storyboard", ignoreCase = true) ?: false)
             } ?: emptyList()
             
-            android.util.Log.d("YoutubeDLManager", "Parsed ${formats.size} formats. First few: ${formats.take(3).map { "${it.resolution} (${it.protocol})" }}")
+            if (debugMode) {
+                android.util.Log.d("YoutubeDLManager", "Parsed ${formats.size} formats. First few: ${formats.take(3).map { "${it.resolution} (${it.protocol})" }}")
+            }
 
             VideoMetadata(title, thumbnail, duration, formats)
         } catch (e: Exception) {
@@ -234,6 +277,7 @@ class YoutubeDLManager(private val context: Context) {
                 // Fetch User-Agent from settings or fallback to default
                 val appDao = com.rabbit.downloader.data.AppDatabase.getDatabase(context).appDao()
                 val ua = appDao.getSetting("user_agent") ?: DEFAULT_USER_AGENT
+                val debugMode = (appDao.getSetting("debug_mode") ?: "false").toBoolean()
                 request.addOption("--user-agent", ua)
                 
                 // Removed explicit player-client to ensure consistency with metadata fetching.
@@ -243,7 +287,7 @@ class YoutubeDLManager(private val context: Context) {
                 if (useAria2) {
                     val aria2Path = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so").absolutePath
                     if (File(aria2Path).exists()) {
-                        android.util.Log.d("YoutubeDLManager", "Turbo Mode enabled: using aria2c at $aria2Path")
+                        if (debugMode) android.util.Log.d("YoutubeDLManager", "Turbo Mode enabled: using aria2c at $aria2Path")
                         // Use both legacy and modern options to ensure aria2c is picked up for fragments
                         request.addOption("--external-downloader", aria2Path)
                         request.addOption("--downloader", "dash,m3u8,http,ftp,rtmp,http_dash_segments:$aria2Path")
@@ -269,7 +313,7 @@ class YoutubeDLManager(private val context: Context) {
                         
                         // Pass args for both standard and modern downloader options
                         val argsString = ariaArgs.joinToString(" ")
-                        android.util.Log.d("YoutubeDLManager", "Aria2 Arguments: $argsString")
+                        if (debugMode) android.util.Log.d("YoutubeDLManager", "Aria2 Arguments: $argsString")
                         request.addOption("--downloader-args", "aria2c:$argsString")
                         request.addOption("--external-downloader-args", "aria2c:$argsString")
                     }
@@ -308,23 +352,26 @@ class YoutubeDLManager(private val context: Context) {
                         
                         android.util.Log.w("YoutubeDLManager", "Detected 403 or signature error, attempting emergency engine update...")
                         try {
-                            YoutubeDL.getInstance().updateYoutubeDL(context)
-                            android.util.Log.i("YoutubeDLManager", "Engine updated successfully, retrying download...")
-                            
-                            // Retry execution once after update
-                            YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
-                                currentPhase = detectPhase(line, currentPhase)
-                                if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:") || line.contains("[Merger]")) {
-                                    var finalProgress = progress
-                                    if (finalProgress <= 0f) {
-                                        finalProgress = parsePercentage(line) ?: progress
+                            if (tryAutomaticEngineUpdate("download-403-or-signature")) {
+                                android.util.Log.i("YoutubeDLManager", "Engine updated successfully, retrying download...")
+                                
+                                // Retry execution once after update.
+                                YoutubeDL.getInstance().execute(request, processId) { progress, etaInSeconds, line -> 
+                                    currentPhase = detectPhase(line, currentPhase)
+                                    if (line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:") || line.contains("[Merger]")) {
+                                        var finalProgress = progress
+                                        if (finalProgress <= 0f) {
+                                            finalProgress = parsePercentage(line) ?: progress
+                                        }
+                                        
+                                        val speed = parseSpeed(line)
+                                        val totalSize = parseSize(line)
+                                        val downloadedSize = parseDownloadedSize(line)
+                                        onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize, currentPhase)
                                     }
-                                    
-                                    val speed = parseSpeed(line)
-                                    val totalSize = parseSize(line)
-                                    val downloadedSize = parseDownloadedSize(line)
-                                    onProgress(finalProgress, etaInSeconds, speed, totalSize, downloadedSize, currentPhase)
                                 }
+                            } else {
+                                throw e
                             }
                         } catch (retryE: Exception) {
                             android.util.Log.e("YoutubeDLManager", "Retry after engine update failed", retryE)
@@ -341,9 +388,7 @@ class YoutubeDLManager(private val context: Context) {
                 if (e.message?.contains("ZipImportError", ignoreCase = true) == true || 
                     e.message?.contains("bad local file header", ignoreCase = true) == true) {
                     android.util.Log.e("YoutubeDLManager", "Detected corruption during download, attempting emergency update...", e)
-                    try {
-                        YoutubeDL.getInstance().updateYoutubeDL(context)
-                    } catch (_: Exception) {}
+                    tryAutomaticEngineUpdate("download-corruption")
                 }
                 throw e
             }

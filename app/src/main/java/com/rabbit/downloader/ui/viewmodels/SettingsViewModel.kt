@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.core.content.ContextCompat
-import com.rabbit.downloader.network.Aria2Client
-import com.rabbit.downloader.network.model.JsonRpcRequest
+import androidx.core.content.edit
+import com.rabbit.downloader.network.AriaRpcService
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -79,6 +79,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private val ariaRpc = AriaRpcService()
 
     // Maintenance Dialogs
     private val _showClearPartialsDialog = MutableStateFlow(false)
@@ -393,12 +394,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             // 5) Aria2 RPC reachability
             val ariaOk = try {
                 val token = "token:${repository.getRpcToken()}"
-                val req = JsonRpcRequest(
-                    id = java.util.UUID.randomUUID().toString(),
-                    method = "aria2.getVersion",
-                    params = listOf(token)
-                )
-                val resp = Aria2Client.service.getVersion(req)
+                val resp = ariaRpc.getVersion(token)
                 resp.isSuccessful && resp.body()?.result != null
             } catch (_: Exception) {
                 false
@@ -445,7 +441,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             if (success) {
                 Toast.makeText(getApplication(), "Engine updated to latest version!", Toast.LENGTH_SHORT).show()
                 val prefs = getApplication<Application>().getSharedPreferences("app_prefs", Application.MODE_PRIVATE)
-                prefs.edit().putLong("youtube_dl_last_update", System.currentTimeMillis()).apply()
+                prefs.edit { putLong("youtube_dl_last_update", System.currentTimeMillis()) }
                 // Refresh versions after update
                 fetchEngineVersions()
             } else {
@@ -464,8 +460,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             // 2. Fetch aria2 version
             val aria2Ver = try {
                 val token = "token:${repository.getRpcToken()}"
-                val req = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.getVersion", params = listOf(token))
-                val resp = Aria2Client.service.getVersion(req)
+                val resp = ariaRpc.getVersion(token)
                 if (resp.isSuccessful) {
                     resp.body()?.result?.version ?: "1.36.0" // Fallback if binary is running but RPC call fails
                 } else "1.36.0"
@@ -599,14 +594,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 // Get all known GIDs from Aria2
                 val knownFiles = mutableSetOf<String>()
                 try {
-                    val activeReq = JsonRpcRequest(id = "cleanup_active", method = "aria2.tellActive", params = listOf(token))
-                    val activeResp = Aria2Client.service.tellActive(activeReq)
-                    
-                    val waitingReq = JsonRpcRequest(id = "cleanup_waiting", method = "aria2.tellWaiting", params = listOf(token, 0, 1000))
-                    val waitingResp = Aria2Client.service.tellWaiting(waitingReq)
-                    
-                    val stoppedReq = JsonRpcRequest(id = "cleanup_stopped", method = "aria2.tellStopped", params = listOf(token, 0, 1000))
-                    val stoppedResp = Aria2Client.service.tellStopped(stoppedReq)
+                    val activeResp = ariaRpc.tellActive(token)
+                    val waitingResp = ariaRpc.tellWaiting(token, 0, 1000)
+                    val stoppedResp = ariaRpc.tellStopped(token, 0, 1000)
                     
                     val allTasks = (activeResp.body()?.result ?: emptyList()) +
                                    (waitingResp.body()?.result ?: emptyList()) +
@@ -673,15 +663,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 
                 // 1. Stop and remove all Aria2 tasks
                 try {
-                    val purgeReq = JsonRpcRequest(id = "nuke_purge", method = "aria2.purgeDownloadResult", params = listOf(token))
-                    Aria2Client.service.executeStringResult(purgeReq)
-                    
-                    val activeReq = JsonRpcRequest(id = "nuke_active", method = "aria2.tellActive", params = listOf(token))
-                    val activeResp = Aria2Client.service.tellActive(activeReq)
+                    ariaRpc.executeString("aria2.purgeDownloadResult", token)
+                    val activeResp = ariaRpc.tellActive(token)
                     
                     activeResp.body()?.result?.forEach { task ->
-                        val removeReq = JsonRpcRequest(id = "nuke_remove_${task.gid}", method = "aria2.forceRemove", params = listOf(token, task.gid))
-                        Aria2Client.service.executeStringResult(removeReq)
+                        ariaRpc.executeString("aria2.forceRemove", token, task.gid)
                     }
                 } catch (e: Exception) {
                     Log.e("SettingsVM", "Error stopping Aria2 tasks", e)
@@ -742,3 +728,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 }
+

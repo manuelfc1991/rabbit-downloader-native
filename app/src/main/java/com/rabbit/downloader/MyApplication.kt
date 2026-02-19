@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.content.edit
 import androidx.core.content.ContextCompat
 import com.rabbit.downloader.data.AppDatabase
+import com.rabbit.downloader.util.YtdlpUpdatePolicy
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
@@ -36,24 +37,26 @@ class MyApplication : Application() {
         appScope.launch(Dispatchers.IO) {
             try {
                 val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
-                val autoUpdate = (AppDatabase.getDatabase(this@MyApplication).appDao().getSetting("ytdlp_auto_update") ?: "false").toBoolean()
+                val autoUpdate = YtdlpUpdatePolicy.parseEnabledSetting(
+                    AppDatabase.getDatabase(this@MyApplication).appDao().getSetting("ytdlp_auto_update")
+                )
                 
-                if (autoUpdate) {
-                    val lastUpdate = prefs.getLong("youtube_dl_last_update", 0L)
-                    val now = System.currentTimeMillis()
-                    
-                    // Only update once every 12 hours to reduce corruption risk and startup time
-                    if (now - lastUpdate > 12 * 60 * 60 * 1000L) {
-                        try {
-                            YoutubeDL.getInstance().updateYoutubeDL(this@MyApplication)
-                            prefs.edit { putLong("youtube_dl_last_update", now) }
-                            Log.d("MyApplication", "YoutubeDL updated successfully")
-                        } catch (e: Exception) {
-                            Log.e("MyApplication", "Failed to update YoutubeDL", e)
-                        }
+                val lastUpdate = prefs.getLong("youtube_dl_last_update", 0L)
+                val now = System.currentTimeMillis()
+                if (YtdlpUpdatePolicy.shouldRunStartupAutoUpdate(autoUpdate, lastUpdate, now)) {
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(this@MyApplication)
+                        prefs.edit { putLong("youtube_dl_last_update", now) }
+                        Log.d("MyApplication", "YoutubeDL updated successfully")
+                    } catch (e: Exception) {
+                        Log.e("MyApplication", "Failed to update YoutubeDL", e)
                     }
                 } else {
-                    Log.d("MyApplication", "yt-dlp auto-update is disabled in settings")
+                    if (!autoUpdate) {
+                        Log.d("MyApplication", "yt-dlp auto-update is disabled in settings")
+                    } else {
+                        Log.d("MyApplication", "Skipping yt-dlp startup update: interval not reached yet")
+                    }
                 }
             } catch (e: Exception) {
                 Log.e("MyApplication", "failed to initialize youtubedl-android update logic", e)

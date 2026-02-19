@@ -2,12 +2,15 @@ package com.rabbit.downloader.data
 
 import androidx.work.*
 import com.rabbit.downloader.service.DownloadWorker
-import com.rabbit.downloader.network.Aria2Client
+import com.rabbit.downloader.network.AriaRpcService
+import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import com.rabbit.downloader.util.DownloadStatusTransition
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 class DownloadRepository(private val appDao: AppDao, private val context: android.content.Context) {
+    private val ariaRpc = AriaRpcService()
 
     companion object {
         // Cooldown for GIDs that were manually deleted to prevent them from being "discovered" as new remote tasks
@@ -95,8 +98,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         val targetGid = current.gid
         val targetUrl = current.url
         val recentlyEdited = (System.currentTimeMillis() - current.lastManualAction) < 30000L
-        val isFinalState = current.status == "Completed" || current.status == "Seeding"
-        val isActiveState = status == "Downloading" || status == "Starting" || status == "Pending" || status.startsWith("Waiting")
+        val isFinalState = DownloadStatusTransition.isTerminal(current.status)
+        val isActiveState = DownloadStatusTransition.isActiveOrWaiting(status)
 
         if (progress != null) {
             // Safe Progress Logic: Only update if progress increased or reached 100%
@@ -108,7 +111,13 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             // Safeguard: Prevent "status downgrading" from final states back to active states
             // This protects against various race conditions in progress parsing.
             // Exception: allow a manual/intentional restart (recently edited, reset, or explicit progress drop with status change).
-            val allowFinalToActive = isFinalState && isActiveState && (recentlyEdited || isReset || (progress < 100f && statusChanged))
+            val allowFinalToActive = DownloadStatusTransition.canTransition(
+                from = current.status,
+                to = status,
+                recentlyEdited = recentlyEdited,
+                isReset = isReset,
+                progressDroppingWithStatusChange = progress < 100f && statusChanged
+            )
             if (isFinalState && isActiveState && !allowFinalToActive) {
                 return
             }
@@ -224,9 +233,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             val request = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
                 method = "aria2.changeOption",
-                params = listOf(token, gid, options)
+                params = JsonRpcParams.tokenWith(token, gid, options)
             )
-            Aria2Client.service.changeOption(request)
+            ariaRpc.changeOption(request)
         } catch (e: Exception) {
             android.util.Log.e("DownloadRepository", "Failed to apply speed options to $gid", e)
         }
@@ -402,8 +411,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             var children: List<String>? = null
             
             try {
-                val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
-                val statusResp = Aria2Client.service.tellStatus(statusReq)
+                val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))
+                val statusResp = ariaRpc.tellStatus(statusReq)
                 val task = statusResp.body()?.result
                 
                 if (task != null) {
@@ -415,14 +424,14 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
             // 1. Try to remove from active/waiting/paused list
             try {
-                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, gid))
-                Aria2Client.service.executeStringResult(removeReq)
+                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, gid))
+                ariaRpc.executeStringResult(removeReq)
             } catch (_: Exception) {}
             
             // 2. Also try to remove from stopped/completed list (ignore errors if it wasn't there)
             try {
-                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, gid))
-                Aria2Client.service.executeStringResult(removeResultReq)
+                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, gid))
+                ariaRpc.executeStringResult(removeResultReq)
             } catch (_: Exception) {}
             
             // 3. REMOVE CHILDREN (If we just deleted a metadata/magnet task)
@@ -432,10 +441,10 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 // Using removeAria2Download recursively is safe as long as no cycles.
                 // But simple removal is safer to avoid infinite loops if cycle exists.
                 try {
-                    val removeChildReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, childGid))
-                    Aria2Client.service.executeStringResult(removeChildReq)
-                    val removeChildResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, childGid))
-                    Aria2Client.service.executeStringResult(removeChildResultReq)
+                    val removeChildReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, childGid))
+                    ariaRpc.executeStringResult(removeChildReq)
+                    val removeChildResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, childGid))
+                    ariaRpc.executeStringResult(removeChildResultReq)
                 } catch (e: Exception) {
                      android.util.Log.e("DownloadRepository", "Failed to remove child $childGid", e)
                 }
@@ -558,8 +567,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             var recoveredSelection: String? = null
 
             try {
-                val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = listOf(token, gid))
-                val statusResp = Aria2Client.service.tellStatus(statusReq)
+                val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))
+                val statusResp = ariaRpc.tellStatus(statusReq)
                 val task = statusResp.body()?.result
 
                 if (task != null) {
@@ -627,15 +636,15 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             // 2. Proactive Cleanup: Remove if ACTIVE (seeding) OR STOPPED (result)
             try {
                 // Try stop first if active
-                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = listOf(token, gid))
-                Aria2Client.service.executeStringResult(removeReq)
+                val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, gid))
+                ariaRpc.executeStringResult(removeReq)
                 android.util.Log.d("DownloadRepository", "Removed active task $gid before restart")
             } catch (_: Exception) {}
 
             try {
                 // Then remove result
-                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, gid))
-                Aria2Client.service.executeStringResult(removeResultReq)
+                val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, gid))
+                ariaRpc.executeStringResult(removeResultReq)
                 android.util.Log.d("DownloadRepository", "Removed stopped result $gid before restart")
             } catch (_: Exception) {}
             
@@ -661,9 +670,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 val addTorrentReq = JsonRpcRequest(
                     id = UUID.randomUUID().toString(),
                     method = "aria2.addTorrent",
-                    params = listOf(token, b64Data, emptyList<String>(), options)
+                    params = JsonRpcParams.tokenWith(token, b64Data, emptyList<String>(), options)
                 )
-                val resp = Aria2Client.service.executeStringResult(addTorrentReq)
+                val resp = ariaRpc.executeStringResult(addTorrentReq)
                 if (resp.isSuccessful) newGid = resp.body()?.result
                 else android.util.Log.e("DownloadRepository", "addTorrent failed: ${resp.code()} ${resp.errorBody()?.string()}")
             } else {
@@ -671,9 +680,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 val addUriReq = JsonRpcRequest(
                     id = UUID.randomUUID().toString(), 
                     method = "aria2.addUri", 
-                    params = listOf(token, listOf(validUri), options)
+                    params = JsonRpcParams.tokenWith(token, listOf(validUri), options)
                 )
-                val resp = Aria2Client.service.executeStringResult(addUriReq)
+                val resp = ariaRpc.executeStringResult(addUriReq)
                 if (resp.isSuccessful) newGid = resp.body()?.result
                 else android.util.Log.e("DownloadRepository", "addUri failed: ${resp.code()} ${resp.errorBody()?.string()}")
             }
@@ -701,8 +710,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         try {
             // Fetch recent stopped tasks (Metadata usually finishes and stays in stopped)
             // Fetching 50 should be enough for recent history.
-            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = listOf(token, 0, 300))
-            val response = Aria2Client.service.tellStopped(stoppedReq)
+            val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 300))
+            val response = ariaRpc.tellStopped(stoppedReq)
             
             if (response.isSuccessful) {
                 val stoppedTasks = response.body()?.result ?: emptyList()
@@ -710,8 +719,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 
                 if (parentTask != null) {
                     android.util.Log.i("DownloadRepository", "Found parent metadata task ${parentTask.gid} for child $childGid. Deleting parent...")
-                    val removeParentReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = listOf(token, parentTask.gid))
-                    Aria2Client.service.executeStringResult(removeParentReq)
+                    val removeParentReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, parentTask.gid))
+                    ariaRpc.executeStringResult(removeParentReq)
                 }
             }
         } catch (e: Exception) {
@@ -759,4 +768,6 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         return newToken
     }
 }
+
+
 

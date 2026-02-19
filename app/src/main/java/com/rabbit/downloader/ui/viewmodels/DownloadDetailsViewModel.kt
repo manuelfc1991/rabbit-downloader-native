@@ -13,6 +13,7 @@ import com.rabbit.downloader.YoutubeDLManager
 import com.rabbit.downloader.VideoMetadata
 import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.Aria2Task
+import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -164,10 +165,10 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             val request = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
                 method = "aria2.tellStatus",
-                params = listOf(token, gid)
+                params = JsonRpcParams.tokenWith(token, gid)
             )
             val response = Aria2Client.service.tellStatus(request)
-                if (response.isSuccessful) {
+            if (response.isSuccessful) {
                 val task = response.body()?.result
                 
                 // Clear persistent staged selections that have been confirmed/synced by the engine
@@ -430,7 +431,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                             val request = JsonRpcRequest(
                                 id = UUID.randomUUID().toString(),
                                 method = "aria2.changeOption",
-                                params = listOf(token, gid, mapOf("select-file" to newSelectionString))
+                                params = JsonRpcParams.tokenWith(token, gid, mapOf("select-file" to newSelectionString))
                             )
                             val response = Aria2Client.service.changeOption(request)
                             if (response.isSuccessful) {
@@ -483,7 +484,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                     val request = JsonRpcRequest(
                         id = UUID.randomUUID().toString(),
                         method = "aria2.changeOption",
-                        params = listOf(token, gid, mapOf("sequential-download" to value))
+                        params = JsonRpcParams.tokenWith(token, gid, mapOf("sequential-download" to value))
                     )
                     val response = Aria2Client.service.changeOption(request)
                     if (!response.isSuccessful) {
@@ -528,4 +529,5 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 }
+
 

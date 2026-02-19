@@ -30,6 +30,13 @@ Use this before every release build.
 - [ ] Waiting color is orange in Dashboard
 - [ ] Waiting color is orange in Details
 
+## Empty State UI
+- [ ] Active tab empty state has balanced top spacing (not too high, not pinned to top)
+- [ ] Finished tab empty state has balanced top spacing (matches active style)
+- [ ] Active tab main button appears compact/smaller
+- [ ] Finished tab main button appears compact/smaller
+- [ ] Finished tab does not show a `Refresh` link in empty state
+
 ## Notifications
 - [ ] Active progress notification updates during download
 - [ ] Waiting notification shown when queued/no active transfer
@@ -48,4 +55,3 @@ Use this before every release build.
 - [ ] PASS
 - [ ] FAIL
 - Notes:
-

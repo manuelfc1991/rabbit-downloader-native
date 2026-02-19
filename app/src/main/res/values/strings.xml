@@ -1,4 +1,12 @@
 <resources>
     <string name="app_name">Rabbit</string>
     <string name="accessibility_description">Enables "Auto-Link Detection" to instantly detect download links when you copy them. NO DATA IS COLLECTED OR TRANSMITTED. All processing happens locally on your device.</string>
+    <string name="widget_logo_desc">Rabbit logo</string>
+    <string name="widget_active_downloads">Active Downloads</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_no_active_downloads">No active downloads</string>
+    <string name="widget_empty_icon_desc">Empty downloads icon</string>
+    <string name="widget_sample_title">Download Title</string>
+    <string name="widget_sample_speed">0.0 KB/s</string>
+    <string name="widget_sample_progress">45%</string>
 </resources>

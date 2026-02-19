@@ -471,7 +471,6 @@ fun DashboardScreen(navController: NavController) {
                 onDelete = { downloadToDelete = it },
                 onAddLink = { navController.navigate(Screen.AddDownload.route) },
                 onImportTorrent = { torrentFilePicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
-                onRefresh = { viewModel.refreshEngine() },
                 onGoToActive = {
                     viewModel.onTabSelected(0)
                     coroutineScope.launch { pagerState.animateScrollToPage(0) }
@@ -495,7 +494,6 @@ fun DownloadListContent(
     onDelete: (Download) -> Unit,
     onAddLink: () -> Unit,
     onImportTorrent: () -> Unit,
-    onRefresh: () -> Unit,
     onGoToActive: () -> Unit,
     onNavigateDetails: (Int) -> Unit,
     hapticEnabled: Boolean
@@ -515,9 +513,9 @@ fun DownloadListContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 24.dp),
+                .padding(start = 28.dp, end = 28.dp, top = 32.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Top
         ) {
             Box(
                 modifier = Modifier
@@ -556,13 +554,13 @@ fun DownloadListContent(
                 Button(
                     onClick = onAddLink,
                     modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(46.dp),
+                        .fillMaxWidth(0.62f)
+                        .height(40.dp),
                     shape = RoundedCornerShape(50)
                 ) {
-                    Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Link", fontSize = 15.sp)
+                    Text("Add Link", fontSize = 14.sp)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 TextButton(onClick = onImportTorrent) { Text("Import .torrent file") }
@@ -570,16 +568,14 @@ fun DownloadListContent(
                 Button(
                     onClick = onGoToActive,
                     modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(46.dp),
+                        .fillMaxWidth(0.62f)
+                        .height(40.dp),
                     shape = RoundedCornerShape(50)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Go to Active", fontSize = 15.sp)
+                    Text("Go to Active", fontSize = 14.sp)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(onClick = onRefresh) { Text("Refresh") }
             }
         }
     } else {

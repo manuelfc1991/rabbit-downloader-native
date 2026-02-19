@@ -54,8 +54,36 @@ gradle :app:testPlayDebugUnitTest --no-daemon
 gradle :app:assemblePlayRelease --no-daemon
 ```
 
+## GitHub Release Validation
+```bash
+gradle :app:assembleGithubRelease --no-daemon
+gradle :app:lintGithubRelease --no-daemon
+```
+
+## Targeted Unit Test (yt-dlp Update Policy)
+```bash
+gradle :app:testPlayDebugUnitTest --tests "com.rabbit.downloader.util.YtdlpUpdatePolicyTest" --no-daemon
+```
+
+## Regression Suite (Policy + RPC Safety)
+```bash
+gradle :app:testPlayDebugUnitTest --tests "com.rabbit.downloader.util.YtdlpUpdatePolicyTest" --tests "com.rabbit.downloader.util.DownloadStatusTransitionTest" --tests "com.rabbit.downloader.network.model.JsonRpcParamsTest" --tests "com.rabbit.downloader.network.AriaRpcServiceTest" --tests "com.rabbit.downloader.network.AriaTaskSnapshotServiceTest" --no-daemon
+```
+
 ## Useful Diagnostics
 ```bash
 gradle :app:tasks --all
 gradle --version
+```
+
+## Install APK + Continuous Logcat (PowerShell)
+```powershell
+adb install -r "C:\\Users\\hplap\\Desktop\\Rabbit\\Downloader\\app\\build\\outputs\\apk\\github\\release\\app-github-release.apk"
+
+$pkg='com.rabbit.downloader'; while ($true) { $appPid=(adb shell pidof $pkg 2>$null).Trim(); if ($appPid) { adb logcat --pid=$appPid -v time } else { Write-Host "Waiting for $pkg..."; Start-Sleep 2 } }
+```
+
+## Focused yt-dlp/Update Logcat (PowerShell)
+```powershell
+$pkg='com.rabbit.downloader'; while ($true) { $appPid=(adb shell pidof $pkg 2>$null).Trim(); if ($appPid) { adb logcat --pid=$appPid -v time | Select-String -Pattern 'YoutubeDLManager|MyApplication|updateYoutubeDL|ytdlp_auto_update|Skipping automatic yt-dlp update' } else { Write-Host "Waiting for $pkg..."; Start-Sleep 2 } }
 ```

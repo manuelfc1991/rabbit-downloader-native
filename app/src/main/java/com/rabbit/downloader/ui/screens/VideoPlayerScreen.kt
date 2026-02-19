@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavController
+import androidx.core.net.toUri
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -54,7 +55,7 @@ fun VideoPlayerScreen(
         val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context, httpDataSourceFactory)
 
         ExoPlayer.Builder(context).build().apply {
-            val uri = android.net.Uri.parse(url)
+            val uri = url.toUri()
             val mediaItemBuilder = MediaItem.Builder()
                 .setUri(uri)
                 .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(title).build())

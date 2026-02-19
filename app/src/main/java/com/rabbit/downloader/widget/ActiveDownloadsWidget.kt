@@ -6,8 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.RemoteViews
+import androidx.core.net.toUri
 import com.rabbit.downloader.MainActivity
 import com.rabbit.downloader.R
 
@@ -45,7 +45,7 @@ class ActiveDownloadsWidget : AppWidgetProvider() {
         // provide the views for this collection.
         val intent = Intent(context, WidgetService::class.java).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+            data = toUri(Intent.URI_INTENT_SCHEME).toUri()
         }
         @Suppress("DEPRECATION")
         views.setRemoteAdapter(R.id.widget_list, intent)
