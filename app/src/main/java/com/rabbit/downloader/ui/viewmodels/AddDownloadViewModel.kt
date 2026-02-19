@@ -83,6 +83,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     val hapticEnabled: StateFlow<Boolean> = _hapticEnabled.asStateFlow()
     private var metadataDiscoveryGid: String? = null
     private var metadataDiscoveryInfoHash: String? = null
+    private var metadataDiscoveryTempDir: File? = null
 
     init {
         val database = AppDatabase.getDatabase(application)
@@ -431,11 +432,13 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private suspend fun fetchTorrentMetadata(url: String) {
         withContext(Dispatchers.IO) {
+            var cleanupToken: String? = null
             try {
                 Log.d("AddDownloadVM", "Start fetchTorrentMetadata for $url")
                 _error.value = null
                 metadataDiscoveryGid = null
                 metadataDiscoveryInfoHash = null
+                metadataDiscoveryTempDir = null
                 _torrentMetadata.value = null
                 _torrentFiles.value = emptyList()
                 _selectedTorrentFileIndices.value = emptySet()
@@ -450,21 +453,33 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 }
 
                 val token = "token:${repository.getRpcToken()}"
+                cleanupToken = token
                 
                 // Add magnet/torrent paused to get metadata
                 val options = mutableMapOf<String, String>()
                 options["bt-save-metadata"] = "true"
-                options["pause"] = "false" // Force start metadata fetching
+                // For metadata discovery, avoid stale/corrupt *.aria2 collisions from prior attempts.
+                options["allow-overwrite"] = "true"
+                options["remove-control-file"] = "true"
+                options["auto-file-renaming"] = "false"
+                options["pause"] = "false" // Magnet discovery needs to run to resolve metadata.
                 
                 // Base download directory logic
                 val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 val rabbitDir = java.io.File(baseDir, "Rabbit")
                 if (!rabbitDir.exists()) rabbitDir.mkdirs()
-                options["dir"] = rabbitDir.absolutePath
+                val tempRoot = File(rabbitDir, ".metadata_discovery")
+                if (!tempRoot.exists()) tempRoot.mkdirs()
+                val tempDir = File(tempRoot, java.util.UUID.randomUUID().toString())
+                if (!tempDir.exists()) tempDir.mkdirs()
+                metadataDiscoveryTempDir = tempDir
+                options["dir"] = tempDir.absolutePath
 
                 var gid: String? = null
                 
                 if (url.startsWith("content://") || url.startsWith("file://")) {
+                    // Local .torrent files already contain metadata; keep task paused to avoid touching old segment state.
+                    options["pause"] = "true"
                     val uri = url.toUri()
                     val content = withContext(Dispatchers.IO) {
                          try {
@@ -632,16 +647,35 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
                 
-                // Cleanup temp task
-                cleanupDiscoveryTask(token, gid)
-
                 if (!metadataFound) {
                     _error.value = "Metadata discovery timed out. Ensure peers are available."
                 }
 
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _error.value = "Torrent error: ${e.message}"
             } finally {
+                val tokenForCleanup = cleanupToken
+                val gidForCleanup = metadataDiscoveryGid
+                if (!tokenForCleanup.isNullOrBlank() && !gidForCleanup.isNullOrBlank()) {
+                    withContext(NonCancellable) {
+                        cleanupDiscoveryTask(tokenForCleanup, gidForCleanup)
+                    }
+                    metadataDiscoveryGid = null
+                }
+                val tempDir = metadataDiscoveryTempDir
+                if (tempDir != null) {
+                    withContext(NonCancellable) {
+                        try {
+                            if (tempDir.exists()) tempDir.deleteRecursively()
+                            val parent = tempDir.parentFile
+                            if (parent != null && parent.exists() && parent.listFiles().isNullOrEmpty()) {
+                                parent.delete()
+                            }
+                        } catch (_: Exception) { }
+                    }
+                    metadataDiscoveryTempDir = null
+                }
                 _isFetching.value = false
             }
         }

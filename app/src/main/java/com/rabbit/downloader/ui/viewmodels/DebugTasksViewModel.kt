@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.rabbit.downloader.data.AppDatabase
+import com.rabbit.downloader.data.AppDao
 import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.data.DownloadRepository
 import com.rabbit.downloader.network.AriaRpcService
@@ -44,9 +45,12 @@ data class DebugTasksUiState(
 )
 
 class DebugTasksViewModel(application: Application) : AndroidViewModel(application) {
+    private val appDao: AppDao by lazy {
+        AppDatabase.getDatabase(application).appDao()
+    }
+
     private val repository: DownloadRepository by lazy {
-        val database = AppDatabase.getDatabase(application)
-        DownloadRepository(database.appDao(), application)
+        DownloadRepository(appDao, application)
     }
 
     private val _uiState = MutableStateFlow(DebugTasksUiState())
@@ -198,6 +202,141 @@ class DebugTasksViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         }
+    }
+
+    fun generateDemoData() {
+        if (_uiState.value.isLoading) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            try {
+                clearDemoDataInternal()
+                val now = System.currentTimeMillis()
+                val demoRows = listOf(
+                    Download(
+                        url = "https://example.com/ubuntu-24.04.iso",
+                        title = "Ubuntu-24.04-desktop-amd64.iso",
+                        status = "Downloading",
+                        progress = 43.6f,
+                        engine = "yt-dlp",
+                        downloadSpeed = "12.4 MB/s",
+                        uploadSpeed = "0 KB/s",
+                        eta = "00:08:21",
+                        fileSize = "5.6 GB",
+                        downloadedSize = "2.4 GB",
+                        source = "Demo",
+                        timestamp = now - 1_000
+                    ),
+                    Download(
+                        url = "https://example.com/sample-video-1080p.mp4",
+                        title = "Sample.Video.1080p.mp4",
+                        status = "Paused",
+                        progress = 62.2f,
+                        engine = "yt-dlp",
+                        downloadSpeed = "0 KB/s",
+                        uploadSpeed = "0 KB/s",
+                        eta = "--",
+                        fileSize = "1.2 GB",
+                        downloadedSize = "746 MB",
+                        source = "Demo",
+                        timestamp = now - 2_000
+                    ),
+                    Download(
+                        url = "magnet:?xt=urn:btih:1111111111111111111111111111111111111111",
+                        title = "Open.Film.Sample.1080p.x264",
+                        status = "Waiting",
+                        progress = 0f,
+                        engine = "yt-dlp",
+                        downloadSpeed = "0 KB/s",
+                        uploadSpeed = "0 KB/s",
+                        eta = "--",
+                        fileSize = "8.4 GB",
+                        downloadedSize = "0 B",
+                        source = "Demo",
+                        timestamp = now - 3_000
+                    ),
+                    Download(
+                        url = "https://example.com/flutter-course.zip",
+                        title = "Flutter.Course.Archive.zip",
+                        status = "Error",
+                        progress = 12.1f,
+                        engine = "yt-dlp",
+                        downloadSpeed = "0 KB/s",
+                        uploadSpeed = "0 KB/s",
+                        eta = "Network timeout",
+                        fileSize = "3.1 GB",
+                        downloadedSize = "375 MB",
+                        source = "Demo",
+                        timestamp = now - 4_000
+                    ),
+                    Download(
+                        url = "https://example.com/sample-clip-4k.mp4",
+                        title = "Sample.Clip.4K.HEVC.mp4",
+                        status = "Completed",
+                        progress = 100f,
+                        engine = "yt-dlp",
+                        downloadSpeed = "0 KB/s",
+                        uploadSpeed = "0 KB/s",
+                        eta = "Done",
+                        fileSize = "2.0 GB",
+                        downloadedSize = "2.0 GB",
+                        source = "Demo",
+                        timestamp = now - 5_000
+                    ),
+                    Download(
+                        url = "magnet:?xt=urn:btih:2222222222222222222222222222222222222222",
+                        title = "Fedora.Workstation.41.iso",
+                        status = "Seeding",
+                        progress = 100f,
+                        engine = "yt-dlp",
+                        downloadSpeed = "0 KB/s",
+                        uploadSpeed = "2.3 MB/s",
+                        eta = "Seeding",
+                        fileSize = "2.3 GB",
+                        downloadedSize = "2.3 GB",
+                        source = "Demo",
+                        timestamp = now - 6_000
+                    )
+                )
+
+                demoRows.forEach { appDao.insertDownload(it) }
+                repository.notifyWidget()
+                refresh()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(getApplication(), "Demo data generated", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = e.message ?: "Failed to generate demo data"
+                )
+            }
+        }
+    }
+
+    fun clearDemoData() {
+        if (_uiState.value.isLoading) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            try {
+                val removed = clearDemoDataInternal()
+                repository.notifyWidget()
+                refresh()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(getApplication(), "Cleared $removed demo item(s)", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = e.message ?: "Failed to clear demo data"
+                )
+            }
+        }
+    }
+
+    private suspend fun clearDemoDataInternal(): Int {
+        val demoItems = appDao.getAllDownloadsSync().filter { it.source == "Demo" }
+        demoItems.forEach { appDao.deleteDownloadById(it.id) }
+        return demoItems.size
     }
 
     class Factory(private val application: Application) : ViewModelProvider.Factory {

@@ -11,6 +11,12 @@ import java.util.UUID
 
 class DownloadRepository(private val appDao: AppDao, private val context: android.content.Context) {
     private val ariaRpc = AriaRpcService()
+    private data class TorrentCleanupSnapshot(
+        val filePaths: Set<String> = emptySet(),
+        val infoHashes: Set<String> = emptySet(),
+        val dirPath: String? = null,
+        val torrentName: String? = null
+    )
 
     companion object {
         // Cooldown for GIDs that were manually deleted to prevent them from being "discovered" as new remote tasks
@@ -268,9 +274,21 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     suspend fun deleteDownload(gid: String, deleteFile: Boolean = false) {
         val download = appDao.getDownloadByGid(gid)
         if (download != null) {
+            val shouldAutoCleanupCancelledTorrent =
+                download.engine == "aria2" &&
+                    isTorrentLike(download) &&
+                    !isTerminalKeepDataStatus(download.status) &&
+                    !deleteFile
+            val cleanupSnapshot = if (shouldAutoCleanupCancelledTorrent && !download.gid.isNullOrBlank()) {
+                captureTorrentCleanupSnapshot(download.gid)
+            } else null
+
             if (download.engine == "aria2") {
                 removeAria2Download(gid)
                 cleanupTorrentMetadataFiles(download)
+            }
+            if (shouldAutoCleanupCancelledTorrent) {
+                cleanupCancelledTorrentArtifacts(download, cleanupSnapshot)
             }
             if (deleteFile) {
                 performFileDeletion(download)
@@ -284,11 +302,23 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     suspend fun deleteDownloadById(id: Int, deleteFile: Boolean = false) {
         val download = appDao.getDownloadById(id)
         if (download != null) {
+            val shouldAutoCleanupCancelledTorrent =
+                download.engine == "aria2" &&
+                    isTorrentLike(download) &&
+                    !isTerminalKeepDataStatus(download.status) &&
+                    !deleteFile
+            val cleanupSnapshot = if (shouldAutoCleanupCancelledTorrent && !download.gid.isNullOrBlank()) {
+                captureTorrentCleanupSnapshot(download.gid)
+            } else null
+
             if (!download.gid.isNullOrBlank() && download.engine == "aria2") {
                 removeAria2Download(download.gid)
             }
             if (download.engine == "aria2") {
                 cleanupTorrentMetadataFiles(download)
+            }
+            if (shouldAutoCleanupCancelledTorrent) {
+                cleanupCancelledTorrentArtifacts(download, cleanupSnapshot)
             }
             if (deleteFile) {
                 performFileDeletion(download)
@@ -399,6 +429,93 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             }
         } catch (e: Exception) {
             android.util.Log.e("DownloadRepository", "Failed to cleanup torrent metadata files", e)
+        }
+    }
+
+    private fun isTorrentLike(download: Download): Boolean {
+        return !download.infoHash.isNullOrBlank() ||
+            !download.torrentData.isNullOrBlank() ||
+            download.url.startsWith("magnet:", ignoreCase = true) ||
+            download.url.contains(".torrent", ignoreCase = true)
+    }
+
+    private fun isTerminalKeepDataStatus(status: String?): Boolean {
+        return status == "Completed" || status == "Seeding"
+    }
+
+    private suspend fun captureTorrentCleanupSnapshot(gid: String): TorrentCleanupSnapshot? {
+        return try {
+            val token = "token:${getRpcToken()}"
+            val req = JsonRpcRequest(
+                id = UUID.randomUUID().toString(),
+                method = "aria2.tellStatus",
+                params = JsonRpcParams.tokenWith(token, gid)
+            )
+            val task = ariaRpc.tellStatus(req).body()?.result ?: return null
+            TorrentCleanupSnapshot(
+                filePaths = task.files.orEmpty().map { it.path }.filter { it.isNotBlank() }.toSet(),
+                infoHashes = listOfNotNull(task.infoHash).toSet(),
+                dirPath = task.dir,
+                torrentName = task.bittorrent?.info?.name
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun cleanupCancelledTorrentArtifacts(download: Download, snapshot: TorrentCleanupSnapshot?) {
+        try {
+            val candidatePaths = linkedSetOf<String>()
+            snapshot?.filePaths?.forEach { candidatePaths.add(it) }
+            if (!download.filePath.isNullOrBlank()) {
+                candidatePaths.add(download.filePath)
+            }
+
+            candidatePaths.forEach { path ->
+                val f = java.io.File(path)
+                if (!f.exists()) return@forEach
+                if (f.isDirectory) {
+                    f.deleteRecursively()
+                } else {
+                    f.delete()
+                    java.io.File("${f.absolutePath}.aria2").also { if (it.exists()) it.delete() }
+                }
+            }
+
+            val hashFromMagnet = if (download.url.startsWith("magnet:", ignoreCase = true)) {
+                download.url.substringAfter("btih:", "").substringBefore("&").ifBlank { null }
+            } else {
+                null
+            }
+            val knownHashes = linkedSetOf<String>()
+            listOfNotNull(download.infoHash, hashFromMagnet).forEach { hash ->
+                knownHashes.add(hash.lowercase())
+                knownHashes.add(hash.uppercase())
+            }
+            snapshot?.infoHashes?.forEach { hash ->
+                knownHashes.add(hash.lowercase())
+                knownHashes.add(hash.uppercase())
+            }
+
+            val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val rabbitDir = java.io.File(baseDir, "Rabbit")
+            if (rabbitDir.exists()) {
+                knownHashes.forEach { hash ->
+                    val torrentFile = java.io.File(rabbitDir, "$hash.torrent")
+                    if (torrentFile.exists()) torrentFile.delete()
+                }
+            }
+
+            val dirPath = snapshot?.dirPath
+            val torrentName = snapshot?.torrentName ?: download.title
+            if (!dirPath.isNullOrBlank() && !torrentName.isNullOrBlank()) {
+                val root = java.io.File(dirPath, torrentName)
+                if (root.exists()) {
+                    if (root.isDirectory) root.deleteRecursively() else root.delete()
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("DownloadRepository", "Failed to cleanup cancelled torrent artifacts", e)
         }
     }
 
