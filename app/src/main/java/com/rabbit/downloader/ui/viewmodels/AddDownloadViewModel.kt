@@ -690,6 +690,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
             }
             try {
                 withContext(NonCancellable) {
+                    val isTorrentLike = url.startsWith("magnet:", ignoreCase = true) ||
+                        url.contains(".torrent", ignoreCase = true) ||
+                        url.startsWith("content://", ignoreCase = true) ||
+                        url.startsWith("file://", ignoreCase = true)
+                    val treatAsVideo = isVideo && !isTorrentLike
+
                     // Check for duplicates
                     val existing = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
                     
@@ -744,7 +750,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                     val rabbitDir = java.io.File(baseDir, "Rabbit")
                     
-                    if (isVideo) {
+                    if (treatAsVideo) {
                         val meta = _metadata.value
                         val title = meta?.title ?: "Video Download"
                         
@@ -815,10 +821,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                         val finalTitle = if (!extractedTitle.isNullOrBlank()) {
                             extractedTitle
+                        } else if (isTorrentLike || url.startsWith("magnet:")) {
+                            "Magnet Download: Fetching Metadata..."
                         } else if (isLikelyVideo) {
                             "Video Download (Pending)"
-                        } else if (url.startsWith("magnet:")) {
-                            "Magnet Download: Fetching Metadata..."
                         } else {
                             "File Download"
                         }
@@ -850,7 +856,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         val hasExtension = extractedTitle?.contains(".") == true
                         val forceAria = hasExtension && !isLikelyVideo
 
-                        val useYtDlp = isLikelyVideo && !forceAria
+                        val useYtDlp = !isTorrentLike && isLikelyVideo && !forceAria
                         Log.d("AddDownloadVM", "Inserting general download: $finalTitle (engine=${if (useYtDlp) "yt-dlp" else "aria2"})")
                         repository.insertDownload(
                             Download(

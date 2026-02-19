@@ -1,16 +1,10 @@
 <en-IN>
-- Fixed critical Aria2 engine crash caused by invalid connection limits.
-- Improved progress accuracy and stability for torrent downloads.
-- Rebranded "Pro Console" to a high-performance "Console" interface.
-- Added a visibility toggle in Settings to show/hide the Console menu.
-- Rebranded "Rabbit Magic" to professional "Auto-Link Detection".
-- Enhanced Auto-Link Detection with real-time status updates on return.
-- Added a robust HTTPS fallback for the web dashboard to ensure 100% connectivity.
-- Optimized the dashboard layout and resolved internal code warnings.
-- Improved overall Remote Access stability.
-- Added a global haptic feedback toggle in Settings for a personalized tactile experience.
-- Redesigned the "Create Reminder" dialog with a premium Material 3 interface and intuitive selection flow.
-- Improved app widget synchronization to ensure accurate real-time download progress.
-- Resolved "UnrecognizedInputFormatException" in the video player to enhance media playback reliability.
-- Optimized the video detail page by hiding resolution selections for unsupported file types.
+- Improved download engine stability and progress accuracy.
+- Updated console experience with streamlined settings.
+- Enhanced auto-link detection reliability.
+- Strengthened remote access connectivity and dashboard performance.
+- Added new settings and UX refinements across the app.
+- Updated reminder flow with a refreshed Material 3 design.
+- Improved widget sync for real-time updates.
+- Improved media playback compatibility and UI behavior.
 </en-IN>
