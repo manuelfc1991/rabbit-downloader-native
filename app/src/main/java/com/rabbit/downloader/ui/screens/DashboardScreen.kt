@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
@@ -70,8 +71,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DashboardScreen(navController: NavController) {
     val context = LocalContext.current
@@ -688,6 +690,7 @@ fun DownloadListContent(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun DownloadItemCard(
     download: Download,
     onActionClick: (String) -> Unit,
@@ -725,7 +728,11 @@ fun DownloadItemCard(
                 else -> Color.Gray
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = download.status ?: "Pending",
                     style = MaterialTheme.typography.bodySmall,
@@ -750,7 +757,7 @@ fun DownloadItemCard(
                 }
 
                 Text(
-                    text = " • ${String.format(java.util.Locale.US, "%.1f", download.progress)}%",
+                    text = "${String.format(java.util.Locale.US, "%.1f", download.progress)}%",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -761,20 +768,20 @@ fun DownloadItemCard(
                     
                     if (download.status == "Seeding") {
                         Text(
-                            text = " • ↑ $upSpeed",
+                            text = "↑ $upSpeed",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     } else if (dlSpeed != "0.00 B/s" && dlSpeed != "0.00 KB/s" && dlSpeed != "0.00 MB/s") {
                         Text(
-                            text = " • ↓ $dlSpeed",
+                            text = "↓ $dlSpeed",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                         // Show upload too if it's significant
                         if (upSpeed != "0.00 B/s" && upSpeed != "0.00 KB/s" && upSpeed != "0.00 MB/s") {
                             Text(
-                                text = " ↑ $upSpeed",
+                                text = "↑ $upSpeed",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -783,7 +790,6 @@ fun DownloadItemCard(
                 }
                 
                 if (download.isSequential) {
-                    Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(4.dp)
@@ -800,7 +806,6 @@ fun DownloadItemCard(
                 }
 
                 // Source Tag
-                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     color = if (download.source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
                             else MaterialTheme.colorScheme.surfaceVariant,
