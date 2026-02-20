@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -22,16 +23,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Divider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.rabbit.downloader.ui.viewmodels.TorrentDiagnosticsTaskRow
@@ -47,6 +52,16 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
         factory = TorrentDiagnosticsViewModel.Factory(app)
     )
     val uiState by viewModel.uiState.collectAsState()
+
+    val riskScore = buildRiskScore(
+        internetValidated = uiState.internetValidated,
+        rpcReachable = uiState.rpcReachable,
+        totalTorrentTasks = uiState.totalTorrentTasks,
+        activeTorrentTasks = uiState.activeTorrentTasks,
+        totalConnections = uiState.totalConnections,
+        totalDownloadSpeed = uiState.totalDownloadSpeed,
+        hints = uiState.hints
+    )
 
     Scaffold(
         topBar = {
@@ -89,13 +104,22 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
             }
 
             item {
+                HealthCard(
+                    riskScore = riskScore,
+                    rpcReachable = uiState.rpcReachable,
+                    internetValidated = uiState.internetValidated,
+                    lastUpdated = uiState.lastUpdated.ifBlank { "--" }
+                )
+            }
+
+            item {
                 StatCard(
                     title = "Network",
-                    lines = listOf(
-                        "Internet validated: ${uiState.internetValidated}",
-                        "Transport: ${uiState.transportLabel}",
-                        "Metered: ${uiState.networkMetered}",
-                        "Wi-Fi only setting: ${uiState.wifiOnlyEnabled}"
+                    entries = listOf(
+                        "Transport" to uiState.transportLabel,
+                        "Internet" to yesNo(uiState.internetValidated, "Validated", "Not validated"),
+                        "Metered" to yesNo(uiState.networkMetered, "Yes", "No"),
+                        "Wi-Fi only" to yesNo(uiState.wifiOnlyEnabled)
                     )
                 )
             }
@@ -103,11 +127,11 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
             item {
                 StatCard(
                     title = "Engine",
-                    lines = listOf(
-                        "RPC reachable: ${uiState.rpcReachable}",
-                        "DHT: ${uiState.dhtEnabled}",
-                        "DHT6: ${uiState.dht6Enabled}",
-                        "Configured trackers: ${uiState.trackerCountConfigured}"
+                    entries = listOf(
+                        "RPC reachable" to yesNo(uiState.rpcReachable),
+                        "DHT" to uiState.dhtEnabled.uppercase(Locale.US),
+                        "DHT6" to uiState.dht6Enabled.uppercase(Locale.US),
+                        "Configured trackers" to uiState.trackerCountConfigured.toString()
                     )
                 )
             }
@@ -115,12 +139,11 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
             item {
                 StatCard(
                     title = "Torrent Snapshot",
-                    lines = listOf(
-                        "Total torrent tasks: ${uiState.totalTorrentTasks}",
-                        "Active/waiting torrents: ${uiState.activeTorrentTasks}",
-                        "Total peer connections: ${uiState.totalConnections}",
-                        "Aggregate download speed: ${formatSpeed(uiState.totalDownloadSpeed)}",
-                        "Last updated: ${uiState.lastUpdated.ifBlank { "--" }}"
+                    entries = listOf(
+                        "Total torrents" to uiState.totalTorrentTasks.toString(),
+                        "Active/waiting" to uiState.activeTorrentTasks.toString(),
+                        "Peer connections" to uiState.totalConnections.toString(),
+                        "Download speed" to formatSpeed(uiState.totalDownloadSpeed)
                     )
                 )
             }
@@ -134,11 +157,19 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Hints", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         uiState.hints.forEach { hint ->
-                            Text("• $hint", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                "• $hint",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         uiState.errorMessage?.let {
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text("Error: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            Text(
+                                "Error: $it",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
@@ -152,15 +183,96 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
                 )
             }
 
-            items(uiState.tasks, key = { it.gid }) { task ->
-                TaskRowCard(task = task)
+            if (uiState.tasks.isEmpty() && !uiState.isLoading) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        )
+                    ) {
+                        Text(
+                            text = "No torrent tasks found. Start a magnet or .torrent download, then refresh.",
+                            modifier = Modifier.padding(14.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            } else {
+                items(uiState.tasks, key = { it.gid }) { task ->
+                    TaskRowCard(task = task)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatCard(title: String, lines: List<String>) {
+private fun HealthCard(
+    riskScore: Int,
+    rpcReachable: Boolean,
+    internetValidated: Boolean,
+    lastUpdated: String
+) {
+    val statusLabel = when {
+        riskScore >= 5 -> "Critical"
+        riskScore >= 3 -> "Needs Attention"
+        else -> "Healthy"
+    }
+    val statusColor = when (statusLabel) {
+        "Critical" -> MaterialTheme.colorScheme.errorContainer
+        "Needs Attention" -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val statusOnColor = when (statusLabel) {
+        "Critical" -> MaterialTheme.colorScheme.onErrorContainer
+        "Needs Attention" -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Overall Health",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        "Last updated: $lastUpdated",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Surface(
+                    color = statusColor,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = statusLabel,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusOnColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Text(
+                text = "RPC ${yesNo(rpcReachable, "OK", "Fail")} • Internet ${yesNo(internetValidated, "OK", "Fail")} • Risk score $riskScore",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, entries: List<Pair<String, String>>) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
@@ -168,8 +280,22 @@ private fun StatCard(title: String, lines: List<String>) {
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            lines.forEach { line ->
-                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+            entries.forEach { (label, value) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -177,24 +303,80 @@ private fun StatCard(title: String, lines: List<String>) {
 
 @Composable
 private fun TaskRowCard(task: TorrentDiagnosticsTaskRow) {
+    val statusLabel = task.status.lowercase(Locale.US)
+    val statusContainer = when (statusLabel) {
+        "active" -> MaterialTheme.colorScheme.primaryContainer
+        "waiting", "paused" -> MaterialTheme.colorScheme.tertiaryContainer
+        "complete" -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val statusContent = when (statusLabel) {
+        "active" -> MaterialTheme.colorScheme.onPrimaryContainer
+        "waiting", "paused" -> MaterialTheme.colorScheme.onTertiaryContainer
+        "complete" -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    task.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    color = statusContainer,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = task.status.uppercase(Locale.US),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusContent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             Text(
-                task.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                "GID ${task.gid}",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text("Status: ${task.status} • GID: ${task.gid}", style = MaterialTheme.typography.bodySmall)
-            Text(
-                "Peers: ${task.connections} • Seeders: ${task.seeders} • DL: ${formatSpeed(task.downloadSpeed)} • Trackers: ${task.trackers}",
-                style = MaterialTheme.typography.bodySmall
-            )
+
+            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Peers ${task.connections}", style = MaterialTheme.typography.bodySmall)
+                Text("Seeders ${task.seeders}", style = MaterialTheme.typography.bodySmall)
+                Text("Trackers ${task.trackers}", style = MaterialTheme.typography.bodySmall)
+                Text(formatSpeed(task.downloadSpeed), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            }
+
+            if (task.downloadSpeed <= 0L && (statusLabel == "active" || statusLabel == "waiting")) {
+                Text(
+                    text = "No active download speed. Check trackers and peer availability.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             if (!task.errorCode.isNullOrBlank() || !task.errorMessage.isNullOrBlank()) {
+                Divider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
                 Text(
                     "Error ${task.errorCode ?: "-"}: ${task.errorMessage ?: "Unknown"}",
                     style = MaterialTheme.typography.bodySmall,
@@ -203,6 +385,28 @@ private fun TaskRowCard(task: TorrentDiagnosticsTaskRow) {
             }
         }
     }
+}
+
+private fun buildRiskScore(
+    internetValidated: Boolean,
+    rpcReachable: Boolean,
+    totalTorrentTasks: Int,
+    activeTorrentTasks: Int,
+    totalConnections: Int,
+    totalDownloadSpeed: Long,
+    hints: List<String>
+): Int {
+    var score = 0
+    if (!internetValidated) score += 2
+    if (!rpcReachable) score += 3
+    if (totalTorrentTasks > 0 && activeTorrentTasks > 0 && totalConnections == 0) score += 2
+    if (totalTorrentTasks > 0 && activeTorrentTasks > 0 && totalDownloadSpeed <= 0L) score += 1
+    if (hints.any { it.contains("error", ignoreCase = true) }) score += 1
+    return score
+}
+
+private fun yesNo(value: Boolean, whenTrue: String = "Yes", whenFalse: String = "No"): String {
+    return if (value) whenTrue else whenFalse
 }
 
 private fun formatSpeed(bytesPerSec: Long): String {
