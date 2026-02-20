@@ -21,7 +21,10 @@ import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.Aria2File
 import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import com.rabbit.downloader.util.TorrentNetworkDefaults
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.widget.Toast
 import android.provider.OpenableColumns
@@ -455,200 +458,195 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 val token = "token:${repository.getRpcToken()}"
                 cleanupToken = token
                 
-                // Add magnet/torrent paused to get metadata
-                val options = mutableMapOf<String, String>()
-                options["bt-save-metadata"] = "true"
-                // For metadata discovery, avoid stale/corrupt *.aria2 collisions from prior attempts.
-                options["allow-overwrite"] = "true"
-                options["remove-control-file"] = "true"
-                options["auto-file-renaming"] = "false"
-                options["pause"] = "false" // Magnet discovery needs to run to resolve metadata.
-                
+                val mobileCompat = (repository.getSetting("mobile_torrent_compat_mode", "false") ?: "false").toBoolean()
+                val autoFallback = (repository.getSetting("auto_torrent_fallback_mode", "true") ?: "true").toBoolean()
+                val canFallback = autoFallback && !url.startsWith("content://") && !url.startsWith("file://")
+
                 // Base download directory logic
                 val baseDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
                 val rabbitDir = java.io.File(baseDir, "Rabbit")
                 if (!rabbitDir.exists()) rabbitDir.mkdirs()
                 val tempRoot = File(rabbitDir, ".metadata_discovery")
                 if (!tempRoot.exists()) tempRoot.mkdirs()
-                val tempDir = File(tempRoot, java.util.UUID.randomUUID().toString())
-                if (!tempDir.exists()) tempDir.mkdirs()
-                metadataDiscoveryTempDir = tempDir
-                options["dir"] = tempDir.absolutePath
 
-                var gid: String? = null
-                
-                if (url.startsWith("content://") || url.startsWith("file://")) {
-                    // Local .torrent files already contain metadata; keep task paused to avoid touching old segment state.
-                    options["pause"] = "true"
-                    val uri = url.toUri()
-                    val content = withContext(Dispatchers.IO) {
-                         try {
-                             getApplication<android.app.Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                         } catch (_: Exception) { null }
-                    }
-                    if (content != null) {
-                        val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
-                        val addTorrentReq = JsonRpcRequest(
-                            id = java.util.UUID.randomUUID().toString(),
-                            method = "aria2.addTorrent",
-                            params = JsonRpcParams.tokenWith(token, base64, emptyList<String>(), options)
-                        )
-                        val addResp = Aria2Client.service.executeStringResult(addTorrentReq)
-                        if (addResp.isSuccessful) gid = addResp.body()?.result
-                    }
-                } else {
-                    val addReq = JsonRpcRequest(
-                        id = java.util.UUID.randomUUID().toString(),
-                        method = "aria2.addUri",
-                        params = JsonRpcParams.tokenWith(token, listOf(url), options)
-                    )
-                    Log.d("AddDownloadVM", "Adding magnet/torrent to Aria2...")
-                    val addResp = Aria2Client.service.executeStringResult(addReq)
-                    Log.d("AddDownloadVM", "Aria2 add response code: ${addResp.code()}")
-                    if (addResp.isSuccessful) {
-                        gid = addResp.body()?.result
-                        Log.d("AddDownloadVM", "Aria2 add success, GID: $gid")
-                    } else {
-                        Log.e("AddDownloadVM", "Aria2 add failed: ${addResp.errorBody()?.string()}")
-                    }
-                }
-
-                if (gid == null) {
-                    _error.value = "Failed to add torrent metadata task"
-                    _isFetching.value = false
-                    return@withContext
-                }
-                metadataDiscoveryGid = gid
-                
                 var metadataFound = false
-                var attempts = 0
-                val maxAttempts = 90 // 90 seconds for slower magnet metadata discovery
-                
-                while (!metadataFound && attempts < maxAttempts && isActive) {
-                    delay(2000) // 2 second delay for magnet metadata
-                    attempts += 2
-                    val currentGid = gid ?: break
-                    
-                    val statusReq = JsonRpcRequest(
-                        id = java.util.UUID.randomUUID().toString(),
-                        method = "aria2.tellStatus",
-                        params = JsonRpcParams.tokenGid(token, currentGid)
-                    )
-                    
-                    val statusResp = Aria2Client.service.tellStatus(statusReq)
-                    if (!statusResp.isSuccessful) {
-                        Log.e("AddDownloadVM", "tellStatus failed for $gid: ${statusResp.errorBody()?.string()}")
-                        continue
+                var usedFallback = false
+                var lastError: String? = null
+
+                val attempts = if (canFallback) listOf(false, true) else listOf(false)
+                for (useFallbackProfile in attempts) {
+                    if (metadataFound || !isActive) break
+                    usedFallback = useFallbackProfile
+
+                    val options = mutableMapOf<String, String>()
+                    options["bt-save-metadata"] = "true"
+                    options["allow-overwrite"] = "true"
+                    options["remove-control-file"] = "true"
+                    options["auto-file-renaming"] = "false"
+                    options["pause"] = "false"
+
+                    if (useFallbackProfile) {
+                        TorrentNetworkDefaults.applyHttpFallbackTo(options)
+                    } else if (mobileCompat && isCellularNetworkActive()) {
+                        TorrentNetworkDefaults.applyMobileCompatTo(options)
+                    } else {
+                        TorrentNetworkDefaults.applyTo(options)
                     }
-                    val task = statusResp.body()?.result ?: continue
 
-                    if (task.status == "error") {
-                        // Common case: infohash already registered in aria2. Rebind to existing task.
-                        if (task.errorCode == "12") {
-                            val infoHash = task.infoHash
-                            Log.w("AddDownloadVM", "Metadata task $gid errorCode=12 (duplicate). infoHash=$infoHash")
-                            if (!infoHash.isNullOrBlank()) {
-                                val existingGid = findExistingTaskGidByInfoHash(token, infoHash)
-                                if (!existingGid.isNullOrBlank()) {
-                                    gid = existingGid
-                                    metadataDiscoveryInfoHash = infoHash
-                                    metadataDiscoveryGid = existingGid
-                                    Log.i("AddDownloadVM", "Rebound metadata discovery to existing GID $existingGid")
-                                    continue
-                                }
-                            }
-                        }
+                    val tempDir = File(tempRoot, java.util.UUID.randomUUID().toString())
+                    if (!tempDir.exists()) tempDir.mkdirs()
+                    metadataDiscoveryTempDir = tempDir
+                    options["dir"] = tempDir.absolutePath
 
-                        val msg = task.errorMessage ?: "Metadata discovery failed"
-                        Log.e("AddDownloadVM", "Metadata task $gid failed: ${task.errorCode} $msg")
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(getApplication(), msg, Toast.LENGTH_SHORT).show()
+                    var gid: String? = null
+                    if (url.startsWith("content://") || url.startsWith("file://")) {
+                        options["pause"] = "true"
+                        val uri = url.toUri()
+                        val content = withContext(Dispatchers.IO) {
+                            try {
+                                getApplication<android.app.Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            } catch (_: Exception) { null }
                         }
+                        if (content != null) {
+                            val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
+                            val addTorrentReq = JsonRpcRequest(
+                                id = java.util.UUID.randomUUID().toString(),
+                                method = "aria2.addTorrent",
+                                params = JsonRpcParams.tokenWith(token, base64, emptyList<String>(), options)
+                            )
+                            val addResp = Aria2Client.service.executeStringResult(addTorrentReq)
+                            if (addResp.isSuccessful) gid = addResp.body()?.result
+                        }
+                    } else {
+                        val addReq = JsonRpcRequest(
+                            id = java.util.UUID.randomUUID().toString(),
+                            method = "aria2.addUri",
+                            params = JsonRpcParams.tokenWith(token, listOf(url), options)
+                        )
+                        Log.d("AddDownloadVM", "Adding magnet/torrent to Aria2 (fallback=$useFallbackProfile)...")
+                        val addResp = Aria2Client.service.executeStringResult(addReq)
+                        if (addResp.isSuccessful) {
+                            gid = addResp.body()?.result
+                        } else {
+                            lastError = "Failed to add metadata task"
+                            try { lastError = addResp.errorBody()?.string() ?: lastError } catch (_: Exception) {}
+                        }
+                    }
+
+                    if (gid == null) {
+                        cleanupDiscoveryTask(token, gid)
+                        if (tempDir.exists()) tempDir.deleteRecursively()
+                        metadataDiscoveryTempDir = null
+                        if (!useFallbackProfile && canFallback) continue
                         break
                     }
-                    
-                    // Force unpause if it somehow got paused (engine global state or worker interference)
-                    if (task.status == "paused") {
-                        Log.i("AddDownloadVM", "Discovery task $currentGid is paused. Unpausing...")
-                        try {
-                            val unpauseReq = JsonRpcRequest(
-                                id = java.util.UUID.randomUUID().toString(),
-                                method = "aria2.unpause",
-                                params = JsonRpcParams.tokenGid(token, currentGid)
-                            )
-                            Aria2Client.service.executeStringResult(unpauseReq)
-                        } catch (_: Exception) { /* Ignore unpause errors */ }
-                    }
-                    
-                    Log.d("AddDownloadVM", "Metadata-Task status for $gid: ${task.status}, followedBy: ${task.followedBy}")
-                    
-                    val followedBy = task.followedBy
-                    if (!followedBy.isNullOrEmpty()) {
-                        val childGid = followedBy.first()
-                        val childStatusReq = JsonRpcRequest(
+
+                    metadataDiscoveryGid = gid
+                    var elapsed = 0
+                    val maxSeconds = if (useFallbackProfile) 210 else 90
+                    while (!metadataFound && elapsed < maxSeconds && isActive) {
+                        delay(2000)
+                        elapsed += 2
+                        val currentGid = gid ?: break
+
+                        val statusReq = JsonRpcRequest(
                             id = java.util.UUID.randomUUID().toString(),
                             method = "aria2.tellStatus",
-                            params = JsonRpcParams.tokenGid(token, childGid)
+                            params = JsonRpcParams.tokenGid(token, currentGid)
                         )
-                        val childStatusResp = Aria2Client.service.tellStatus(childStatusReq)
-                        val childTask = childStatusResp.body()?.result
-                        
-                        // Ensure we actually have file info before stopping
-                        if (childTask != null && !childTask.files.isNullOrEmpty()) {
-                            val files = childTask.files
-                            val realFiles = files.filterNot { isMetadataPlaceholder(it) }
-                            val length = childTask.totalLength.toLongOrNull() ?: 0L
-                            val infoName = childTask.bittorrent?.info?.name ?: task.bittorrent?.info?.name
-                            val hasRealFiles = realFiles.isNotEmpty()
-                            val hasRealSize = length > 0L
+                        val statusResp = Aria2Client.service.tellStatus(statusReq)
+                        if (!statusResp.isSuccessful) {
+                            continue
+                        }
+                        val task = statusResp.body()?.result ?: continue
 
-                            if (hasRealFiles && (infoName != null || hasRealSize)) {
-                                val torrentName = infoName ?: _extractedName.value ?: "Torrent Download"
-                                Log.i("AddDownloadVM", "Successfully discovered magnet metadata from child $childGid")
-                                metadataDiscoveryInfoHash = childTask.infoHash ?: task.infoHash
+                        if (task.status == "error") {
+                            if (task.errorCode == "12") {
+                                val infoHash = task.infoHash
+                                if (!infoHash.isNullOrBlank()) {
+                                    val existingGid = findExistingTaskGidByInfoHash(token, infoHash)
+                                    if (!existingGid.isNullOrBlank()) {
+                                        gid = existingGid
+                                        metadataDiscoveryInfoHash = infoHash
+                                        metadataDiscoveryGid = existingGid
+                                        continue
+                                    }
+                                }
+                            }
+                            lastError = task.errorMessage ?: "Metadata discovery failed"
+                            break
+                        }
+
+                        if (task.status == "paused") {
+                            try {
+                                val unpauseReq = JsonRpcRequest(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    method = "aria2.unpause",
+                                    params = JsonRpcParams.tokenGid(token, currentGid)
+                                )
+                                Aria2Client.service.executeStringResult(unpauseReq)
+                            } catch (_: Exception) { }
+                        }
+
+                        val followedBy = task.followedBy
+                        if (!followedBy.isNullOrEmpty()) {
+                            val childGid = followedBy.first()
+                            val childStatusReq = JsonRpcRequest(
+                                id = java.util.UUID.randomUUID().toString(),
+                                method = "aria2.tellStatus",
+                                params = JsonRpcParams.tokenGid(token, childGid)
+                            )
+                            val childTask = Aria2Client.service.tellStatus(childStatusReq).body()?.result
+                            if (childTask != null && !childTask.files.isNullOrEmpty()) {
+                                val realFiles = childTask.files.filterNot { isMetadataPlaceholder(it) }
+                                val length = childTask.totalLength.toLongOrNull() ?: 0L
+                                val infoName = childTask.bittorrent?.info?.name ?: task.bittorrent?.info?.name
+                                if (realFiles.isNotEmpty() && (infoName != null || length > 0L)) {
+                                    val torrentName = infoName ?: _extractedName.value ?: "Torrent Download"
+                                    metadataDiscoveryInfoHash = childTask.infoHash ?: task.infoHash
+                                    _torrentFiles.value = realFiles
+                                    _selectedTorrentFileIndices.value = realFiles.map { it.index }.toSet()
+                                    _torrentMetadata.value = TorrentMetadata(
+                                        name = torrentName,
+                                        totalSize = length,
+                                        fileCount = realFiles.size
+                                    )
+                                    metadataFound = true
+                                }
+                            }
+                        } else {
+                            val realFiles = (task.files ?: emptyList()).filterNot { isMetadataPlaceholder(it) }
+                            val totalLength = task.totalLength.toLongOrNull() ?: 0L
+                            val infoName = task.bittorrent?.info?.name
+                            if (realFiles.isNotEmpty() && (infoName != null || totalLength > 0L)) {
+                                val taskName = infoName ?: _extractedName.value ?: "Torrent Download"
+                                metadataDiscoveryInfoHash = task.infoHash
                                 _torrentFiles.value = realFiles
                                 _selectedTorrentFileIndices.value = realFiles.map { it.index }.toSet()
                                 _torrentMetadata.value = TorrentMetadata(
-                                    name = torrentName,
-                                    totalSize = length,
+                                    name = taskName,
+                                    totalSize = totalLength,
                                     fileCount = realFiles.size
                                 )
                                 metadataFound = true
-
-                                // Cleanup child task
-                                try {
-                                    val removeChildReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenGid(token, childGid))
-                                    Aria2Client.service.executeStringResult(removeChildReq)
-                                    val removeChildResReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenGid(token, childGid))
-                                    Aria2Client.service.executeStringResult(removeChildResReq)
-                                } catch (_: Exception) { /* Ignore cleanup errors */ }
                             }
                         }
-                    } else {
-                         val files = task.files ?: emptyList()
-                         val realFiles = files.filterNot { isMetadataPlaceholder(it) }
-                         val hasRealFiles = realFiles.isNotEmpty()
-                         val totalLength = task.totalLength.toLongOrNull() ?: 0L
-                         val infoName = task.bittorrent?.info?.name
-                         if (hasRealFiles && (infoName != null || totalLength > 0L)) {
-                             // Magnet metadata found in the same task (less common but possible)
-                             val taskName = infoName ?: _extractedName.value ?: "Torrent Download"
-                             Log.i("AddDownloadVM", "Successfully discovered magnet metadata in original task $gid")
-                             metadataDiscoveryInfoHash = task.infoHash
-                             _torrentFiles.value = realFiles
-                             _selectedTorrentFileIndices.value = realFiles.map { it.index }.toSet()
-                             _torrentMetadata.value = TorrentMetadata(
-                                 name = taskName,
-                                 totalSize = totalLength,
-                                 fileCount = realFiles.size
-                             )
-                             metadataFound = true
-                         }
+                    }
+
+                    if (!metadataFound) {
+                        cleanupDiscoveryTask(token, gid)
+                        metadataDiscoveryGid = null
+                        if (tempDir.exists()) tempDir.deleteRecursively()
+                        metadataDiscoveryTempDir = null
                     }
                 }
-                
+
                 if (!metadataFound) {
-                    _error.value = "Metadata discovery timed out. Ensure peers are available."
+                    _error.value = if (usedFallback) {
+                        "Metadata discovery failed after fallback retry. ${lastError ?: "Ensure peers/trackers are available."}"
+                    } else {
+                        "Metadata discovery timed out. Network may block torrent traffic (UDP/DHT/trackers)."
+                    }
                 }
 
             } catch (e: Exception) {
@@ -678,6 +676,17 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 }
                 _isFetching.value = false
             }
+        }
+    }
+
+    private fun isCellularNetworkActive(): Boolean {
+        return try {
+            val cm = getApplication<Application>()
+                .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        } catch (_: Exception) {
+            false
         }
     }
 

@@ -47,6 +47,8 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
     private val _useAria2ForYtdlp = MutableStateFlow(true)
     val useAria2ForYtdlp: StateFlow<Boolean> = _useAria2ForYtdlp.asStateFlow()
+    private val _taskPriority = MutableStateFlow("Normal")
+    val taskPriority: StateFlow<String> = _taskPriority.asStateFlow()
 
     // Staged UI state for file selections: gid_fileIndex -> isSelected
     private val stagedSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
@@ -81,6 +83,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             _download.value = d
             
             if (d != null) {
+                _taskPriority.value = repository.getTaskPriority(d.id)
                 if (d.engine == "yt-dlp") {
                     launch { fetchVideoMetadata(d) }
                 } else if (d.engine == "aria2") {
@@ -361,6 +364,14 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         }
         
         stagedSelections.value = newStaged
+    }
+
+    fun updateTaskPriority(priority: String) {
+        val current = _download.value ?: return
+        viewModelScope.launch {
+            repository.setTaskPriority(current.id, priority)
+            _taskPriority.value = priority
+        }
     }
     fun selectAllTorrentFiles(gid: String) {
         val currentTask = _aria2Task.value ?: return

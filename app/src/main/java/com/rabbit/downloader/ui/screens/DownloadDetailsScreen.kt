@@ -63,9 +63,12 @@ import com.rabbit.downloader.data.isWaiting
 import java.io.File
 import java.util.Locale
 import android.os.Environment
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.widget.Toast
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -114,6 +117,17 @@ fun DownloadDetailsScreen(
     val stagedDL by viewModel.stagedDownloadSpeed.collectAsState()
     val stagedUL by viewModel.stagedUploadSpeed.collectAsState()
     val useAria2ForYtdlp by viewModel.useAria2ForYtdlp.collectAsState()
+    val taskPriority by viewModel.taskPriority.collectAsState()
+    val isTorrentDownload = remember(download, aria2Task) {
+        val d = download
+        d?.engine == "aria2" && (
+            aria2Task?.bittorrent != null ||
+                !d.torrentData.isNullOrBlank() ||
+                !d.infoHash.isNullOrBlank() ||
+                d.url.startsWith("magnet:", ignoreCase = true) ||
+                d.url.contains(".torrent", ignoreCase = true)
+            )
+    }
 
     val context = LocalContext.current
 
@@ -172,7 +186,11 @@ fun DownloadDetailsScreen(
         topBar = {
             TopAppBar(
                 title = { 
-                    val title = if (download?.engine == "yt-dlp") "Media Details" else "File Details"
+                    val title = when {
+                        isTorrentDownload -> "Torrent Details"
+                        download?.engine == "yt-dlp" -> "Media Details"
+                        else -> "File Details"
+                    }
                     Text(title, fontWeight = FontWeight.Bold) 
                 },
                 navigationIcon = {
@@ -276,12 +294,12 @@ fun DownloadDetailsScreen(
 
                 // Main Content Column with Tabs for Aria2
                 Column(modifier = Modifier.fillMaxSize()) {
-                                        val isVideo = download?.engine == "yt-dlp" || 
+                                        val isVideo = !isTorrentDownload && (download?.engine == "yt-dlp" || 
                                           download?.title?.lowercase()?.let { title ->
                                               title.endsWith(".mp4") || title.endsWith(".mkv") || 
                                               title.endsWith(".webm") || title.endsWith(".mov") ||
                                               title.endsWith(".avi")
-                                          } ?: false || download?.resolution != null
+                                          } ?: false || download?.resolution != null)
 
 
 
@@ -314,7 +332,38 @@ fun DownloadDetailsScreen(
                             }
 
                             if (download?.engine == "aria2" && aria2Task?.bittorrent != null) {
-                                item { TorrentStatsSection(aria2Task, download) }
+                                item {
+                                    TorrentStatsSection(
+                                        task = aria2Task,
+                                        download = download,
+                                        onOpenNetworkSettings = {
+                                            try {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                )
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, "Cannot open network settings", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onRetryTorrent = {
+                                            val gid = download?.gid
+                                            if (!gid.isNullOrBlank()) {
+                                                viewModel.startDownload(gid)
+                                            } else {
+                                                viewModel.loadDownload(id)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            item {
+                                PrioritySection(
+                                    current = taskPriority,
+                                    onChange = { viewModel.updateTaskPriority(it) }
+                                )
                             }
 
                             item {
@@ -491,11 +540,42 @@ fun DownloadDetailsScreen(
                                 MainProgressBar(download)
                             }
                             
-                            val isTorrent = aria2Task?.bittorrent != null
+                            val isTorrent = isTorrentDownload
                             if (isTorrent) {
-                                item { TorrentStatsSection(aria2Task, download) }
+                                item {
+                                    TorrentStatsSection(
+                                        task = aria2Task,
+                                        download = download,
+                                        onOpenNetworkSettings = {
+                                            try {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                )
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, "Cannot open network settings", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onRetryTorrent = {
+                                            val gid = download?.gid
+                                            if (!gid.isNullOrBlank()) {
+                                                viewModel.startDownload(gid)
+                                            } else {
+                                                viewModel.loadDownload(id)
+                                            }
+                                        }
+                                    )
+                                }
                             } else {
                                 item { FileStatsSection(aria2Task, download) }
+                            }
+
+                            item {
+                                PrioritySection(
+                                    current = taskPriority,
+                                    onChange = { viewModel.updateTaskPriority(it) }
+                                )
                             }
 
                             item {
@@ -714,7 +794,7 @@ fun DownloadDetailsScreen(
                 val showMainButton = isCompleted || isError || isRunning || isPaused || isPendingYt
 
                 if (showMainButton) {
-                    val isTorrent = download?.engine == "aria2" && (aria2Task?.bittorrent != null || !download?.url.isNullOrBlank() && (download?.url?.startsWith("magnet") == true || download?.url?.endsWith(".torrent") == true))
+                    val isTorrent = isTorrentDownload
                     
                     Row(
                         modifier = Modifier
@@ -1146,7 +1226,12 @@ fun TorrentHeader(title: String, hash: String?) {
 }
 
 @Composable
-fun TorrentStatsSection(task: Aria2Task?, download: Download?) {
+fun TorrentStatsSection(
+    task: Aria2Task?,
+    download: Download?,
+    onOpenNetworkSettings: () -> Unit,
+    onRetryTorrent: () -> Unit
+) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -1161,8 +1246,160 @@ fun TorrentStatsSection(task: Aria2Task?, download: Download?) {
                 InfoItem("ETA", eta)
             }
         }
+
+        TorrentDiagnosticsInline(
+            task = task,
+            download = download,
+            onOpenNetworkSettings = onOpenNetworkSettings,
+            onRetryTorrent = onRetryTorrent
+        )
     }
     Spacer(modifier = Modifier.height(24.dp))
+}
+
+@Composable
+private fun TorrentDiagnosticsInline(
+    task: Aria2Task?,
+    download: Download?,
+    onOpenNetworkSettings: () -> Unit,
+    onRetryTorrent: () -> Unit
+) {
+    val context = LocalContext.current
+    val cm = remember(context) { context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager }
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+    val internetValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    val transport = when {
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Mobile"
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "VPN"
+        else -> "Unknown"
+    }
+
+    val peers = task?.connections?.toIntOrNull() ?: 0
+    val seeders = task?.numSeeders?.toIntOrNull() ?: 0
+    val dlSpeed = task?.downloadSpeed?.toLongOrNull() ?: 0L
+    val trackers = task?.bittorrent?.announceList
+        .orEmpty()
+        .flatten()
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .size
+    val isMagnet = download?.url?.startsWith("magnet:", ignoreCase = true) == true
+    val isMetadataPending = isMagnet && task?.bittorrent?.info == null
+    val activeLike = download?.status == "Downloading" || download?.status == "Starting" || download?.status?.startsWith("Waiting") == true
+
+    val hints = buildList<Triple<String, String?, (() -> Unit)?>> {
+        if (!internetValidated) {
+            add(
+                Triple(
+                    "Internet not validated. Captive portal/VPN/DNS can block discovery.",
+                    "Network settings",
+                    onOpenNetworkSettings
+                )
+            )
+        }
+        if (trackers == 0) {
+            add(
+                Triple(
+                    "No trackers visible for this torrent task.",
+                    "Retry",
+                    onRetryTorrent
+                )
+            )
+        }
+        if (isMetadataPending && peers == 0) {
+            add(
+                Triple(
+                    "Magnet metadata is not discovered yet. Network may block DHT/tracker traffic.",
+                    "Retry",
+                    onRetryTorrent
+                )
+            )
+        }
+        if (activeLike && peers == 0 && !isMetadataPending) {
+            add(
+                Triple(
+                    "No peer connections. This network may block torrent ports or UDP trackers.",
+                    "Network settings",
+                    onOpenNetworkSettings
+                )
+            )
+        }
+        if (activeLike && peers > 0 && dlSpeed <= 0L) {
+            add(
+                Triple(
+                    "Peers connected but speed is zero. Try more trackers or another swarm.",
+                    "Retry",
+                    onRetryTorrent
+                )
+            )
+        }
+        if (!task?.errorCode.isNullOrBlank() || !task?.errorMessage.isNullOrBlank()) {
+            add(
+                Triple(
+                    "Engine error ${task?.errorCode ?: "-"}: ${task?.errorMessage ?: "Unknown"}",
+                    "Retry",
+                    onRetryTorrent
+                )
+            )
+        }
+        if (isEmpty()) add(Triple("No obvious per-torrent blocker detected.", null, null))
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Torrent Diagnostics",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Network: $transport • Internet: ${if (internetValidated) "OK" else "Not validated"}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = "Trackers: $trackers • Peers: $peers • Seeders: $seeders • Speed: ${formatRate(dlSpeed)}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            hints.forEach { hint ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "• ${hint.first}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val hintAction = hint.third
+                    if (!hint.second.isNullOrBlank() && hintAction != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(onClick = hintAction) {
+                            Text(
+                                text = hint.second ?: "",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1251,6 +1488,36 @@ fun FileStatsSection(task: Aria2Task?, download: Download?) {
         }
     }
     Spacer(modifier = Modifier.height(24.dp))
+}
+
+@Composable
+fun PrioritySection(current: String, onChange: (String) -> Unit) {
+    val options = listOf("High", "Normal", "Low")
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Queue Priority",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { p ->
+                    FilterChip(
+                        selected = current == p,
+                        onClick = { onChange(p) },
+                        label = { Text(p) }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -2025,6 +2292,17 @@ private fun extractYtPhase(eta: String?): String? {
 private fun stripYtPhase(eta: String?): String? {
     if (eta.isNullOrBlank()) return eta
     return eta.replace(Regex("^\\[ytphase:(video|audio|merging|merged)]"), "")
+}
+
+private fun formatRate(bytesPerSecond: Long): String {
+    if (bytesPerSecond <= 0L) return "0 B/s"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    return when {
+        bytesPerSecond >= mb -> String.format(Locale.US, "%.2f MB/s", bytesPerSecond / mb)
+        bytesPerSecond >= kb -> String.format(Locale.US, "%.1f KB/s", bytesPerSecond / kb)
+        else -> "$bytesPerSecond B/s"
+    }
 }
 
 

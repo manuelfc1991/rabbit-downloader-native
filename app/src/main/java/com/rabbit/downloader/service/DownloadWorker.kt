@@ -37,6 +37,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
@@ -62,7 +63,7 @@ class DownloadWorker(
         )
         private val QUEUED_STATUSES = listOf(
             "Pending", "Starting", "Waiting",
-            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)"
         )
         private val orphanTorrentFirstSeen = ConcurrentHashMap<String, Long>()
     }
@@ -91,8 +92,19 @@ class DownloadWorker(
     private var cachedNightOwlEnabled = false
     private var cachedNightOwlStart = "00:00"
     private var cachedNightOwlEnd = "08:00"
+    private var cachedRetryBackoffMinutes = listOf(3, 5, 10)
+    private var cachedRetryMaxAttempts = 3
+    private var cachedAutoResumeOnNetworkChange = true
+    private var cachedCategorySchedulerEnabled = false
+    private var cachedCategoryRuleTorrent = ""
+    private var cachedCategoryRuleVideo = ""
+    private var cachedCategoryRuleMusic = ""
+    private var cachedCategoryRuleOther = ""
     private var cachedDebugMode = false
     private var lastTrackerDebugLogAt = 0L
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkCallbackRegistered = false
+    private var lastNetworkResumeSignalAt = 0L
 
     private val policyManager: DownloadPolicyManager by lazy {
         DownloadPolicyManager(
@@ -134,6 +146,8 @@ class DownloadWorker(
                 Log.e("DownloadWorker", "Failed to start Aria2")
                 return@coroutineScope Result.retry()
             }
+            refreshPolicySettingsIfNeeded(System.currentTimeMillis(), force = true)
+            syncNetworkCallbackRegistration()
 
             startPollingLoop()
             Result.success()
@@ -149,6 +163,7 @@ class DownloadWorker(
             activeYoutubeDLJobs.clear()
             activeYoutubeDLSpeedLimits.clear()
             notificationHelper.cancelProgress()
+            unregisterNetworkCallbackIfNeeded()
         }
     }
 
@@ -163,6 +178,7 @@ class DownloadWorker(
                 }
                 val now = System.currentTimeMillis()
                 refreshPolicySettingsIfNeeded(now)
+                syncNetworkCallbackRegistration()
                 
                 // A download is allowed only when policy rules are satisfied AND internet is available.
                 val policyAllowed = policyManager.canDownload()
@@ -212,7 +228,7 @@ class DownloadWorker(
 
                 val activeStatuses = listOf(
                     "Downloading", "Starting", "Waiting", "Pending", 
-                    "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+                    "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)"
                 )
                 val activeCount = repository.getDownloadsByStatusSync(activeStatuses).size
                 val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
@@ -337,7 +353,7 @@ class DownloadWorker(
 
         val managedStatuses = listOf(
             "Pending", "Starting", "Downloading",
-            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)"
         )
         // Avoid redundant DB writes if everything is already in the target waiting reason.
         val needsUpdate = repository.getDownloadsByStatusSync(managedStatuses).any { it.status != reason }
@@ -354,6 +370,21 @@ class DownloadWorker(
             cachedNightOwlEnabled = repository.getSetting("night_owl_enabled", "false")?.toBoolean() ?: false
             cachedNightOwlStart = repository.getSetting("night_owl_start", "00:00") ?: "00:00"
             cachedNightOwlEnd = repository.getSetting("night_owl_end", "08:00") ?: "08:00"
+            cachedRetryBackoffMinutes = parseRetryBackoffMinutes(
+                repository.getSetting("retry_backoff_minutes", "3,5,10") ?: "3,5,10"
+            )
+            cachedRetryMaxAttempts = (repository.getSetting("retry_max_attempts", "3") ?: "3")
+                .toIntOrNull()
+                ?.coerceIn(0, 20)
+                ?: 3
+            cachedAutoResumeOnNetworkChange =
+                repository.getSetting("auto_resume_on_network_change", "true")?.toBoolean() ?: true
+            cachedCategorySchedulerEnabled =
+                repository.getSetting("category_scheduler_enabled", "false")?.toBoolean() ?: false
+            cachedCategoryRuleTorrent = repository.getSetting("category_rule_torrent", "") ?: ""
+            cachedCategoryRuleVideo = repository.getSetting("category_rule_video", "") ?: ""
+            cachedCategoryRuleMusic = repository.getSetting("category_rule_music", "") ?: ""
+            cachedCategoryRuleOther = repository.getSetting("category_rule_other", "") ?: ""
             cachedDebugMode = repository.getSetting("debug_mode", "false")?.toBoolean() ?: false
             lastPolicySettingsRefreshAt = now
         } catch (e: Exception) {
@@ -381,15 +412,56 @@ class DownloadWorker(
 
         val activeStatuses = listOf(
             "Pending", "Starting", "Downloading", "Waiting",
-            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)"
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)"
         )
         val active = repository.getDownloadsByStatusSync(activeStatuses)
+        val priorityMap = active.associate { download ->
+            val rank = when (repository.getTaskPriority(download.id)) {
+                "High" -> 0
+                "Low" -> 2
+                else -> 1
+            }
+            download.id to rank
+        }
+        val activeSorted = active.sortedWith(
+            compareBy<Download>({ priorityMap[it.id] ?: 1 }, { it.timestamp })
+        )
         
         if (active.isNotEmpty()) {
             Log.d("DownloadWorker", "Resuming/Syncing ${active.size} downloads. Total active now: $currentActiveTotal, Max: $maxConcurrent")
         }
 
-        active.forEach { download ->
+        activeSorted.forEach { download ->
+            if (download.status == "Waiting (Retry)") {
+                if (isRetryDue(download)) {
+                    clearRetrySchedule(download)
+                    repository.updateStatus(
+                        download.gid ?: download.url,
+                        "Pending",
+                        download.progress,
+                        speed = null,
+                        eta = "Retrying now...",
+                        notify = false
+                    )
+                } else {
+                    return@forEach
+                }
+            }
+
+            if (!isCategoryWindowAllowed(download)) {
+                if (download.status != "Waiting (Category Rule)") {
+                    repository.updateStatus(
+                        download.gid ?: download.url,
+                        "Waiting (Category Rule)",
+                        download.progress,
+                        speed = null,
+                        eta = "Category time rule active.",
+                        notify = false
+                    )
+                }
+                return@forEach
+            }
+
             // 1. Individual Schedule Check
             if (!policyManager.canDownload(download.scheduledStartTime)) {
                 if (download.status != "Waiting (Scheduled)") {
@@ -532,38 +604,31 @@ class DownloadWorker(
                 if (gid != null) {
                     Log.d("DownloadWorker", "Added aria2 download: $gid")
                     repository.updateGid(download.id, gid)
+                    clearRetrySchedule(download.copy(gid = gid))
                     repository.updateStatus(gid, "Waiting")
                 } else {
                     Log.e("DownloadWorker", "Aria2 add call succeeded but returned empty GID for ${download.url}")
-                    repository.updateStatus(
-                        key,
-                        "Error",
-                        0f,
-                        speed = null,
-                        eta = "Engine returned no task id. Please retry."
-                    )
+                    scheduleRetry(download, progress = 0f, reason = "Engine returned no task id.")
                 }
             } else {
                 val code = resp.code()
                 val errorText = try { resp.errorBody()?.string() } catch (_: Exception) { null }
                 Log.e("DownloadWorker", "Aria2 add failed for ${download.url}: HTTP $code $errorText")
-                repository.updateStatus(
-                    key,
-                    "Error",
-                    0f,
-                    speed = null,
-                    eta = "Failed to start download (HTTP $code)."
-                )
+                if (code >= 500 || code == 429 || code == 408) {
+                    scheduleRetry(download, progress = 0f, reason = "Engine start failed (HTTP $code).")
+                } else {
+                    repository.updateStatus(
+                        key,
+                        "Error",
+                        0f,
+                        speed = null,
+                        eta = "Failed to start download (HTTP $code)."
+                    )
+                }
             }
         } catch (e: Exception) {
             Log.e("DownloadWorker", "Failed to add URI/Torrent", e)
-            repository.updateStatus(
-                key,
-                "Error",
-                0f,
-                speed = null,
-                eta = "Failed to start download: ${e.message ?: "Unknown error"}"
-            )
+            scheduleRetry(download, progress = 0f, reason = "Start failed: ${e.message ?: "Unknown error"}.")
         }
     }
     @Suppress("SpellCheckingInspection")
@@ -737,6 +802,7 @@ class DownloadWorker(
                     val completedTitle = download.title ?: download.url
                     lastCompletedTitleForNotification = completedTitle
                     notificationHelper.showCompleted(completedTitle)
+                    clearRetrySchedule(download)
                     repository.enqueueDownloadWork() 
                 } else if (!isStopped) {
                     // Only update to Error if we didn't pause it intentionally
@@ -745,13 +811,17 @@ class DownloadWorker(
                         val errorMsg = response?.err ?: "Unknown engine error"
                         // Clean up error message (take last line if possible)
                         val cleanMsg = errorMsg.lines().lastOrNull { it.isNotBlank() } ?: errorMsg
-                        repository.updateStatus(
-                            gid,
-                            "Error",
-                            0f,
-                            speed = null,
-                            eta = cleanMsg
-                        )
+                        if (isRetryableError(cleanMsg)) {
+                            scheduleRetry(current ?: download, progress = current?.progress ?: 0f, reason = cleanMsg)
+                        } else {
+                            repository.updateStatus(
+                                gid,
+                                "Error",
+                                0f,
+                                speed = null,
+                                eta = cleanMsg
+                            )
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -767,13 +837,17 @@ class DownloadWorker(
                             else -> msg.lines().firstOrNull { it.contains("ERROR:") }?.removePrefix("ERROR:")?.trim() 
                                     ?: msg.lines().lastOrNull { it.isNotBlank() } ?: msg
                         }
-                        repository.updateStatus(
-                            gid,
-                            "Error",
-                            0f,
-                            speed = null,
-                            eta = userMsg
-                        )
+                        if (isRetryableError(userMsg)) {
+                            scheduleRetry(current ?: download, progress = current?.progress ?: 0f, reason = userMsg)
+                        } else {
+                            repository.updateStatus(
+                                gid,
+                                "Error",
+                                0f,
+                                speed = null,
+                                eta = userMsg
+                            )
+                        }
                     }
                 }
             } finally {
@@ -1291,7 +1365,10 @@ class DownloadWorker(
         waitingTasks: List<Aria2Task>
     ): String? {
         return when (task.status) {
-            "complete" -> "Completed"
+            "complete" -> {
+                clearRetrySchedule(existingDownload)
+                "Completed"
+            }
             "error" -> {
                 Log.e("DownloadWorker", "Task ${task.gid} error. Code: ${task.errorCode}, Msg: ${task.errorMessage}")
                 when (task.errorCode) {
@@ -1337,45 +1414,20 @@ class DownloadWorker(
                         )
                         "Error"
                     }
-                    "2", "1" -> {
-                        try {
-                            val removeResultReq = JsonRpcRequest(
-                                id = UUID.randomUUID().toString(),
-                                method = "aria2.removeDownloadResult",
-                                params = JsonRpcParams.tokenWith(rpcToken, task.gid)
-                            )
-                            ariaRpc.executeStringResult(removeResultReq)
-                        } catch (_: Exception) {}
-                        repository.updateStatus(
-                            task.gid,
-                            "Waiting",
-                            calculateProgress(task),
-                            speed = null,
-                            eta = "Tracker/network timeout. Retrying...",
-                            notify = false
-                        )
-                        "Waiting"
+                    "2", "1" -> scheduleRetry(
+                        download = existingDownload,
+                        progress = calculateProgress(task),
+                        reason = "Tracker/network timeout."
+                    )
+                    "19" -> scheduleRetry(
+                        download = existingDownload,
+                        progress = calculateProgress(task),
+                        reason = "DNS/network issue."
+                    )
+                    else -> {
+                        clearRetrySchedule(existingDownload)
+                        "Error"
                     }
-                    "19" -> {
-                        try {
-                            val removeResultReq = JsonRpcRequest(
-                                id = UUID.randomUUID().toString(),
-                                method = "aria2.removeDownloadResult",
-                                params = JsonRpcParams.tokenWith(rpcToken, task.gid)
-                            )
-                            ariaRpc.executeStringResult(removeResultReq)
-                        } catch (_: Exception) {}
-                        repository.updateStatus(
-                            task.gid,
-                            "Waiting",
-                            calculateProgress(task),
-                            speed = null,
-                            eta = "DNS/network issue. Retrying...",
-                            notify = false
-                        )
-                        "Waiting"
-                    }
-                    else -> "Error"
                 }
             }
             "removed" -> {
@@ -1387,16 +1439,13 @@ class DownloadWorker(
                     existingDownload.status?.startsWith("Waiting") == true
 
                 if (!wasManualAction && !wasExplicitlyPaused && wasAutoRunnable) {
-                    repository.updateStatus(
-                        task.gid,
-                        "Waiting",
-                        calculateProgress(task),
-                        speed = null,
-                        eta = "Connection lost. Retrying...",
-                        notify = false
+                    scheduleRetry(
+                        download = existingDownload,
+                        progress = calculateProgress(task),
+                        reason = "Connection lost."
                     )
-                    "Waiting"
                 } else {
+                    clearRetrySchedule(existingDownload)
                     "Paused"
                 }
             }
@@ -1734,14 +1783,189 @@ class DownloadWorker(
         return Pair(total, completed)
     }
 
+    private fun parseRetryBackoffMinutes(raw: String): List<Int> {
+        val parsed = raw.split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it > 0 }
+        return if (parsed.isEmpty()) listOf(3, 5, 10) else parsed
+    }
+
+    private fun retryScheduleKey(downloadId: Int): String = "retry_next_$downloadId"
+
+    private suspend fun clearRetrySchedule(download: Download) {
+        if (!download.gid.isNullOrBlank()) {
+            repository.resetRetryCount(download.gid)
+        }
+        repository.setSetting(retryScheduleKey(download.id), "")
+    }
+
+    private suspend fun isRetryDue(download: Download): Boolean {
+        val nextAtRaw = repository.getSetting(retryScheduleKey(download.id), null)
+        val nextAt = nextAtRaw?.toLongOrNull() ?: return true
+        return System.currentTimeMillis() >= nextAt
+    }
+
+    private suspend fun scheduleRetry(download: Download, progress: Float, reason: String): String {
+        val maxAttempts = cachedRetryMaxAttempts
+        if (maxAttempts <= 0) {
+            clearRetrySchedule(download)
+            return "Error"
+        }
+
+        val currentAttemptCount = download.retryCount
+        if (currentAttemptCount >= maxAttempts) {
+            clearRetrySchedule(download)
+            repository.updateStatus(
+                download.gid ?: download.url,
+                "Error",
+                progress,
+                speed = null,
+                eta = "$reason Retry limit reached ($maxAttempts).",
+                notify = false
+            )
+            return "Error"
+        }
+
+        val attempt = currentAttemptCount + 1
+        val delayMinutes = cachedRetryBackoffMinutes[minOf(attempt - 1, cachedRetryBackoffMinutes.lastIndex)]
+        val nextAt = System.currentTimeMillis() + delayMinutes * 60_000L
+        if (!download.gid.isNullOrBlank()) {
+            repository.incrementRetryCount(download.gid)
+        }
+        repository.setSetting(retryScheduleKey(download.id), nextAt.toString())
+        repository.updateStatus(
+            download.gid ?: download.url,
+            "Waiting (Retry)",
+            progress,
+            speed = null,
+            eta = "$reason Auto-retry in ${delayMinutes}m ($attempt/$maxAttempts).",
+            notify = false
+        )
+        return "Waiting (Retry)"
+    }
+
+    private suspend fun getPriorityRank(download: Download): Int {
+        return when (repository.getTaskPriority(download.id)) {
+            "High" -> 0
+            "Low" -> 2
+            else -> 1
+        }
+    }
+
+    private fun inferCategory(download: Download): String {
+        if (!download.torrentData.isNullOrBlank() || download.url.startsWith("magnet:", ignoreCase = true) || download.url.contains(".torrent", ignoreCase = true)) {
+            return "Torrent"
+        }
+        val lowerUrl = download.url.lowercase(Locale.US)
+        val format = download.format?.lowercase(Locale.US) ?: ""
+        if (format == "bestaudio" || lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")) return "Music"
+        if (lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov") || lowerUrl.endsWith(".webm")) return "Video"
+        return "Other"
+    }
+
+    private fun isCategoryWindowAllowed(download: Download): Boolean {
+        if (!cachedCategorySchedulerEnabled) return true
+        val category = inferCategory(download)
+        val rule = when (category) {
+            "Torrent" -> cachedCategoryRuleTorrent
+            "Video" -> cachedCategoryRuleVideo
+            "Music" -> cachedCategoryRuleMusic
+            else -> cachedCategoryRuleOther
+        }.trim()
+        if (rule.isBlank()) return true
+        val parts = rule.split("-")
+        if (parts.size != 2) return true
+        val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        return isWithinTimeRange(parts[0].trim(), parts[1].trim(), now)
+    }
+
+    private fun isWithinTimeRange(start: String, end: String, now: String): Boolean {
+        return try {
+            val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val currentTime = sdf.parse(now)
+            val startTime = sdf.parse(start)
+            val endTime = sdf.parse(end)
+            if (currentTime == null || startTime == null || endTime == null) return true
+            if (startTime.before(endTime)) {
+                !currentTime.before(startTime) && !currentTime.after(endTime)
+            } else {
+                !currentTime.before(startTime) || !currentTime.after(endTime)
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun syncNetworkCallbackRegistration() {
+        if (cachedAutoResumeOnNetworkChange) {
+            registerNetworkCallbackIfNeeded()
+        } else {
+            unregisterNetworkCallbackIfNeeded()
+        }
+    }
+
+    private fun registerNetworkCallbackIfNeeded() {
+        if (networkCallbackRegistered) return
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastNetworkResumeSignalAt < 5000L) return
+                    lastNetworkResumeSignalAt = now
+                    Log.d("DownloadWorker", "Network became available, enqueueing auto-resume signal")
+                    repository.enqueueDownloadWork()
+                }
+            }
+            cm.registerNetworkCallback(req, callback)
+            networkCallback = callback
+            networkCallbackRegistered = true
+        } catch (e: Exception) {
+            Log.w("DownloadWorker", "Failed to register network callback: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallbackIfNeeded() {
+        if (!networkCallbackRegistered) return
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            networkCallback?.let { cm.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {
+        } finally {
+            networkCallback = null
+            networkCallbackRegistered = false
+        }
+    }
+
     private fun resolveWaitingReason(queuedDownloads: List<Download>): String {
         return when {
             queuedDownloads.any { it.status == "Waiting for Wi-Fi" } -> "Waiting for network (Wi-Fi required)"
+            queuedDownloads.any { it.status == "Waiting (Category Rule)" } -> "Waiting for category schedule"
+            queuedDownloads.any { it.status == "Waiting (Retry)" } -> "Waiting for retry window"
             queuedDownloads.any { it.status == "Waiting" } -> "Waiting for network"
             queuedDownloads.any { it.status == "Waiting (Low Battery)" } -> "Waiting for battery level"
             queuedDownloads.any { it.status == "Waiting (Scheduled)" } -> "Waiting for scheduled start time"
             else -> "Queued and waiting to start"
         }
+    }
+
+    private fun isRetryableError(message: String?): Boolean {
+        if (message.isNullOrBlank()) return false
+        val m = message.lowercase(Locale.US)
+        if (m.contains("permission denied")) return false
+        if (m.contains("file exists")) return false
+        if (m.contains("error 403")) return false
+        return m.contains("timeout") ||
+            m.contains("network") ||
+            m.contains("connection") ||
+            m.contains("dns") ||
+            m.contains("temporarily") ||
+            m.contains("429") ||
+            m.contains("503") ||
+            m.contains("try again")
     }
 
     private fun getLocalIpAddress(): String {

@@ -311,6 +311,100 @@ fun SettingsScreen(navController: NavController) {
                         onCheckedChange = { viewModel.updateWifiOnly(it) }
                     )
                     SettingSwitchItem(
+                        title = "Mobile Data Torrent Compatibility Mode",
+                        description = "On mobile data, use HTTP/HTTPS-first trackers with longer timeouts for carrier-restricted networks.",
+                        checked = uiState.mobileTorrentCompatMode,
+                        onCheckedChange = { viewModel.updateMobileTorrentCompatMode(it) }
+                    )
+                    SettingSwitchItem(
+                        title = "Auto Fallback Mode for Torrents",
+                        description = "If metadata discovery fails, retry automatically with HTTP/HTTPS trackers and longer timeout.",
+                        checked = uiState.autoTorrentFallbackMode,
+                        onCheckedChange = { viewModel.updateAutoTorrentFallbackMode(it) }
+                    )
+                    SettingSwitchItem(
+                        title = "Auto Resume on Network Change",
+                        description = "Automatically wake queued/retry downloads when network becomes available.",
+                        checked = uiState.autoResumeOnNetworkChange,
+                        onCheckedChange = { viewModel.updateAutoResumeOnNetworkChange(it) }
+                    )
+                    SettingSwitchItem(
+                        title = "Category Scheduler Rules",
+                        description = "Apply time windows per category (format: HH:mm-HH:mm). Empty means always allowed.",
+                        checked = uiState.categorySchedulerEnabled,
+                        onCheckedChange = { viewModel.updateCategorySchedulerEnabled(it) }
+                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = uiState.retryBackoffMinutes,
+                            onValueChange = {
+                                if (it.all { ch -> ch.isDigit() || ch == ',' || ch == ' ' }) {
+                                    viewModel.updateRetryBackoffMinutes(it)
+                                }
+                            },
+                            label = { Text("Retry Backoff (min, comma-separated)") },
+                            supportingText = { Text("Example: 3,5,10") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        OutlinedTextField(
+                            value = uiState.retryMaxAttempts,
+                            onValueChange = {
+                                if (it.all { ch -> ch.isDigit() }) {
+                                    viewModel.updateRetryMaxAttempts(it)
+                                }
+                            },
+                            label = { Text("Max Retry Attempts") },
+                            supportingText = { Text("Per download; after this it becomes Error") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                    }
+                    if (uiState.categorySchedulerEnabled) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = uiState.categoryRuleTorrent,
+                                onValueChange = { viewModel.updateCategoryRuleTorrent(it) },
+                                label = { Text("Torrent Window") },
+                                supportingText = { Text("Example: 00:00-06:00") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = uiState.categoryRuleVideo,
+                                onValueChange = { viewModel.updateCategoryRuleVideo(it) },
+                                label = { Text("Video Window") },
+                                supportingText = { Text("Example: 22:00-08:00") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = uiState.categoryRuleMusic,
+                                onValueChange = { viewModel.updateCategoryRuleMusic(it) },
+                                label = { Text("Music Window") },
+                                supportingText = { Text("Example: 09:00-23:00") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = uiState.categoryRuleOther,
+                                onValueChange = { viewModel.updateCategoryRuleOther(it) },
+                                label = { Text("Other Window") },
+                                supportingText = { Text("Example: 00:00-23:59") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                    SettingSwitchItem(
                         title = "Battery Guard (Stop if < 15%)",
                         description = "Pause downloads if battery level drops below 15% to prevent shutdown.",
                         checked = uiState.batteryGuard,
@@ -421,6 +515,12 @@ fun SettingsScreen(navController: NavController) {
             item {
                 SettingsCategory("Diagnostics") {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SettingClickableItem(
+                            title = "Torrent Diagnostics",
+                            description = "Check tracker, peer, DHT, and network signals when magnet/torrent downloads fail.",
+                            onClick = { navController.navigate(Screen.TorrentDiagnostics.route) }
+                        )
+
                         SettingSwitchItem(
                             title = "Debug Mode",
                             description = "Enable internal debug tools and task inspector.",

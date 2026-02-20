@@ -1,9 +1,12 @@
 package com.rabbit.downloader
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.util.Log
 import com.rabbit.downloader.util.AppLog
+import com.rabbit.downloader.util.TorrentNetworkDefaults
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +81,11 @@ class Aria2ProcessManager(private val context: Context) {
         }
         val remoteEnabled = settings.remoteEnabled
         val debugMode = settings.debugMode
+        val mobileCompatMode = kotlinx.coroutines.runBlocking {
+            repository.getSetting("mobile_torrent_compat_mode", "false")?.toBoolean() ?: false
+        }
+        val cellularActive = isCellularNetworkActive()
+        val useMobileCompat = mobileCompatMode && cellularActive
 
         if (process != null && isAria2Running()) {
             if (lastStartedRemoteEnabled == remoteEnabled) {
@@ -167,19 +175,20 @@ class Aria2ProcessManager(private val context: Context) {
                 "--min-split-size=1M",
                 "--retry-wait=5",
                 "--max-tries=0",
-                "--timeout=10",
-                "--connect-timeout=10",
+                "--timeout=20",
+                "--connect-timeout=20",
                 "--http-no-cache=true",
                 "--enable-dht=true",
+                "--enable-dht6=true",
                 "--dht-file-path=${File(context.getExternalFilesDir(null), "dht.dat").absolutePath}",
                 "--dht-file-path6=${File(context.getExternalFilesDir(null), "dht6.dat").absolutePath}",
-                "--bt-enable-lpd=true",
+                "--bt-enable-lpd=${if (useMobileCompat) "false" else "true"}",
                 "--enable-peer-exchange=true",
                 "--bt-save-metadata=true",
-                "--bt-tracker=udp://tracker.opentrackr.org:1337/announce,udp://tracker.openbittorrent.com:6969/announce,udp://exodus.desync.com:6969/announce,udp://www.torrent.eu.org:451/announce,udp://tracker.torrent.eu.org:451/announce,udp://retracker.lanta-net.ru:2710/announce,udp://open.stealth.si:80/announce,udp://tracker.tiny-vps.com:6969/announce,udp://tracker.moeking.me:6969/announce,udp://ipv4.tracker.harry.lu:80/announce,udp://explodie.org:6969/announce,udp://bt2.archive.org:6969/announce,udp://bt1.archive.org:6969/announce,udp://p4p.arenabg.com:1337/announce,udp://tracker.internetwarriors.net:1337/announce,udp://tracker.cyberia.is:6969/announce,udp://9.rarbg.to:2920/announce,udp://6ah676as77363atv36u7-tracker.dao.ad:6969/announce",
-                "--bt-tracker-connect-timeout=45",
-                "--bt-tracker-timeout=45",
-                "--bt-max-peers=128",
+                "--bt-tracker=${if (useMobileCompat) TorrentNetworkDefaults.mobileCompatTrackerCsv() else TorrentNetworkDefaults.trackerCsv()}",
+                "--bt-tracker-connect-timeout=${if (useMobileCompat) "90" else "60"}",
+                "--bt-tracker-timeout=${if (useMobileCompat) "90" else "60"}",
+                "--bt-max-peers=${if (useMobileCompat) "96" else "256"}",
                 "--bt-require-crypto=false",
                 "--bt-request-peer-speed-limit=256K",
                 "--user-agent=$userAgent",
@@ -262,6 +271,16 @@ class Aria2ProcessManager(private val context: Context) {
         } catch (e: Exception) {
             Log.e("Aria2", "Failed to start aria2", e)
             return false
+        }
+    }
+
+    private fun isCellularNetworkActive(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        } catch (_: Exception) {
+            false
         }
     }
     

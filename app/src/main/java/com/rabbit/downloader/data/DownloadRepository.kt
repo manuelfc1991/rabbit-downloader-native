@@ -1,11 +1,15 @@
 package com.rabbit.downloader.data
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.work.*
 import com.rabbit.downloader.service.DownloadWorker
 import com.rabbit.downloader.network.AriaRpcService
 import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import com.rabbit.downloader.util.DownloadStatusTransition
+import com.rabbit.downloader.util.TorrentNetworkDefaults
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -666,7 +670,30 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         }
 
         options["dir"] = targetDir.absolutePath
+
+        val isTorrentLike = !download.torrentData.isNullOrBlank() ||
+            download.url.startsWith("magnet:", ignoreCase = true) ||
+            download.url.contains(".torrent", ignoreCase = true)
+        if (isTorrentLike) {
+            val mobileCompat = (getSetting("mobile_torrent_compat_mode", "false") ?: "false").toBoolean()
+            if (mobileCompat && isCellularNetworkActive()) {
+                TorrentNetworkDefaults.applyMobileCompatTo(options)
+            } else {
+                TorrentNetworkDefaults.applyTo(options)
+            }
+        }
+
         return options
+    }
+
+    private fun isCellularNetworkActive(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun restartCompletedTorrent(gid: String, selectionOption: String) {
@@ -873,6 +900,16 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
     suspend fun setSetting(key: String, value: String) {
         appDao.setSetting(Setting(key, value))
+    }
+
+    private fun taskPriorityKey(downloadId: Int): String = "task_priority_id_$downloadId"
+
+    suspend fun getTaskPriority(downloadId: Int): String {
+        return appDao.getSetting(taskPriorityKey(downloadId)) ?: "Normal"
+    }
+
+    suspend fun setTaskPriority(downloadId: Int, priority: String) {
+        appDao.setSetting(Setting(taskPriorityKey(downloadId), priority))
     }
 
     suspend fun getRpcToken(): String {

@@ -742,7 +742,6 @@ fun DownloadItemCard(
 
                 val ytPhase = extractYtPhase(download.eta)
                 if (download.engine == "yt-dlp" && ytPhase != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = when (ytPhase) {
                             "audio" -> Icons.Default.Audiotrack

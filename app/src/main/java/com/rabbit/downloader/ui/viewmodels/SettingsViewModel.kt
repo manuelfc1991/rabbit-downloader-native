@@ -40,6 +40,16 @@ data class SettingsUiState(
     val darkMode: Boolean = false,
     val autoTheme: Boolean = true,
     val wifiOnly: Boolean = false,
+    val mobileTorrentCompatMode: Boolean = false,
+    val autoTorrentFallbackMode: Boolean = true,
+    val retryBackoffMinutes: String = "3,5,10",
+    val retryMaxAttempts: String = "3",
+    val autoResumeOnNetworkChange: Boolean = true,
+    val categorySchedulerEnabled: Boolean = false,
+    val categoryRuleTorrent: String = "",
+    val categoryRuleVideo: String = "",
+    val categoryRuleMusic: String = "",
+    val categoryRuleOther: String = "",
     val batteryGuard: Boolean = true,
     val nightOwlEnabled: Boolean = false,
     val nightOwlStart: String = "22:00",
@@ -115,6 +125,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 darkMode = (settings["dark_mode"] ?: "false").toBoolean(),
                 autoTheme = (settings["auto_theme"] ?: "true").toBoolean(),
                 wifiOnly = (settings["wifi_only"] ?: "false").toBoolean(),
+                mobileTorrentCompatMode = (settings["mobile_torrent_compat_mode"] ?: "false").toBoolean(),
+                autoTorrentFallbackMode = (settings["auto_torrent_fallback_mode"] ?: "true").toBoolean(),
+                retryBackoffMinutes = settings["retry_backoff_minutes"] ?: "3,5,10",
+                retryMaxAttempts = settings["retry_max_attempts"] ?: "3",
+                autoResumeOnNetworkChange = (settings["auto_resume_on_network_change"] ?: "true").toBoolean(),
+                categorySchedulerEnabled = (settings["category_scheduler_enabled"] ?: "false").toBoolean(),
+                categoryRuleTorrent = settings["category_rule_torrent"] ?: "",
+                categoryRuleVideo = settings["category_rule_video"] ?: "",
+                categoryRuleMusic = settings["category_rule_music"] ?: "",
+                categoryRuleOther = settings["category_rule_other"] ?: "",
                 batteryGuard = (settings["battery_guard"] ?: "true").toBoolean(),
                 nightOwlEnabled = (settings["night_owl_enabled"] ?: "false").toBoolean(),
                 nightOwlStart = settings["night_owl_start"] ?: "22:00",
@@ -195,6 +215,58 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _uiState.value = _uiState.value.copy(wifiOnly = enabled)
         saveSetting("wifi_only", enabled.toString())
         viewModelScope.launch { repository.enqueueDownloadWork() }
+    }
+
+    fun updateMobileTorrentCompatMode(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(mobileTorrentCompatMode = enabled)
+        saveSetting("mobile_torrent_compat_mode", enabled.toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
+    }
+
+    fun updateAutoTorrentFallbackMode(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(autoTorrentFallbackMode = enabled)
+        saveSetting("auto_torrent_fallback_mode", enabled.toString())
+    }
+
+    fun updateRetryBackoffMinutes(value: String) {
+        _uiState.value = _uiState.value.copy(retryBackoffMinutes = value)
+        saveSetting("retry_backoff_minutes", value)
+    }
+
+    fun updateRetryMaxAttempts(value: String) {
+        _uiState.value = _uiState.value.copy(retryMaxAttempts = value)
+        saveSetting("retry_max_attempts", value)
+    }
+
+    fun updateAutoResumeOnNetworkChange(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(autoResumeOnNetworkChange = enabled)
+        saveSetting("auto_resume_on_network_change", enabled.toString())
+    }
+
+    fun updateCategorySchedulerEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(categorySchedulerEnabled = enabled)
+        saveSetting("category_scheduler_enabled", enabled.toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
+    }
+
+    fun updateCategoryRuleTorrent(value: String) {
+        _uiState.value = _uiState.value.copy(categoryRuleTorrent = value)
+        saveSetting("category_rule_torrent", value)
+    }
+
+    fun updateCategoryRuleVideo(value: String) {
+        _uiState.value = _uiState.value.copy(categoryRuleVideo = value)
+        saveSetting("category_rule_video", value)
+    }
+
+    fun updateCategoryRuleMusic(value: String) {
+        _uiState.value = _uiState.value.copy(categoryRuleMusic = value)
+        saveSetting("category_rule_music", value)
+    }
+
+    fun updateCategoryRuleOther(value: String) {
+        _uiState.value = _uiState.value.copy(categoryRuleOther = value)
+        saveSetting("category_rule_other", value)
     }
 
     fun updateBatteryGuard(enabled: Boolean) {
