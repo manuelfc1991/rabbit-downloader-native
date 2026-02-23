@@ -22,6 +22,8 @@ import com.rabbit.downloader.network.model.Aria2File
 import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import com.rabbit.downloader.util.TorrentNetworkDefaults
+import com.rabbit.downloader.ui.viewmodels.core.TorrentDiscoveryPolicy
+import com.rabbit.downloader.ui.viewmodels.core.TorrentDiscoveryState
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -87,6 +89,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     private var metadataDiscoveryGid: String? = null
     private var metadataDiscoveryInfoHash: String? = null
     private var metadataDiscoveryTempDir: File? = null
+    private val _torrentDiscoveryState = MutableStateFlow<TorrentDiscoveryState>(TorrentDiscoveryState.Idle)
+    val torrentDiscoveryState: StateFlow<TorrentDiscoveryState> = _torrentDiscoveryState.asStateFlow()
+    private var discoverySessionCounter: Long = 0L
+    private var activeDiscoverySessionId: Long = 0L
 
     init {
         val database = AppDatabase.getDatabase(application)
@@ -153,6 +159,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onUrlChanged(url: String) {
         _currentUrl.value = url
+        activeDiscoverySessionId = 0L
+        _torrentDiscoveryState.value = TorrentDiscoveryState.Idle
         // Clear any previous error/metadata state when user starts typing something new
         _error.value = null
         _metadata.value = null
@@ -215,6 +223,21 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     }
     private var fetchJob: kotlinx.coroutines.Job? = null
 
+    private fun beginDiscoverySession(url: String): Long {
+        discoverySessionCounter += 1L
+        activeDiscoverySessionId = discoverySessionCounter
+        _torrentDiscoveryState.value = TorrentDiscoveryState.Discovering(activeDiscoverySessionId, url)
+        return activeDiscoverySessionId
+    }
+
+    private fun isDiscoverySessionActive(sessionId: Long): Boolean {
+        return activeDiscoverySessionId == sessionId
+    }
+
+    private fun logDiscovery(sessionId: Long, message: String) {
+        Log.d("AddDownloadVM", "[session=$sessionId] $message")
+    }
+
     fun fetchMetadata(url: String) {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
@@ -259,6 +282,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 _error.value = "Metadata fetch failed: ${e.message}"
             } finally {
                 _isFetching.value = false
+                if (_torrentDiscoveryState.value is TorrentDiscoveryState.Discovering) {
+                    _torrentDiscoveryState.value = TorrentDiscoveryState.Idle
+                }
             }
         }
     }
@@ -425,22 +451,13 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun String.equalsIgnoreCase(other: String): Boolean = this.equals(other, ignoreCase = true)
 
-    private fun isMetadataPlaceholder(file: Aria2File): Boolean {
-        val path = file.path.lowercase()
-        val length = file.length.toLongOrNull() ?: 0L
-        val completed = file.completedLength.toLongOrNull() ?: 0L
-        // Some aria2 metadata placeholders can report non-zero bytes; always treat [METADATA] as placeholder.
-        if (path.contains("[metadata]")) return true
-        return length == 0L && completed == 0L &&
-            (path.contains("metadata") || path.endsWith(".torrent"))
-    }
-
     private suspend fun fetchTorrentMetadata(url: String) {
         withContext(Dispatchers.IO) {
             var cleanupToken: String? = null
             var keepDiscoveryTask = false
+            val sessionId = beginDiscoverySession(url)
             try {
-                Log.d("AddDownloadVM", "Start fetchTorrentMetadata for $url")
+                logDiscovery(sessionId, "Start fetchTorrentMetadata for $url")
                 _error.value = null
                 metadataDiscoveryGid = null
                 metadataDiscoveryInfoHash = null
@@ -478,7 +495,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                 val attempts = if (canFallback) listOf(false, true) else listOf(false)
                 for (useFallbackProfile in attempts) {
-                    if (metadataFound || !isActive) break
+                    if (metadataFound || !isActive || !isDiscoverySessionActive(sessionId)) break
                     usedFallback = useFallbackProfile
 
                     val options = mutableMapOf<String, String>()
@@ -526,7 +543,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             method = "aria2.addUri",
                             params = JsonRpcParams.tokenWith(token, listOf(url), options)
                         )
-                        Log.d("AddDownloadVM", "Adding magnet/torrent to Aria2 (fallback=$useFallbackProfile)...")
+                        logDiscovery(sessionId, "Adding magnet/torrent to Aria2 (fallback=$useFallbackProfile)")
                         val addResp = Aria2Client.service.executeStringResult(addReq)
                         if (addResp.isSuccessful) {
                             gid = addResp.body()?.result
@@ -547,7 +564,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     metadataDiscoveryGid = gid
                     var elapsed = 0
                     val maxSeconds = if (useFallbackProfile) 210 else 90
-                    while (!metadataFound && elapsed < maxSeconds && isActive) {
+                    while (!metadataFound && elapsed < maxSeconds && isActive && isDiscoverySessionActive(sessionId)) {
                         delay(2000)
                         elapsed += 2
                         val currentGid = gid ?: break
@@ -593,12 +610,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                         // Magnet metadata -> real content task mapping is not always exposed via followedBy.
                         // Build candidate task list from followedBy + infoHash scan and use first with real files.
-                        val candidateGids = linkedSetOf<String>()
-                        task.followedBy.orEmpty().forEach { candidateGids.add(it) }
-                        task.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
-                            val byHash = findExistingTaskGidByInfoHash(token, hash)
-                            if (!byHash.isNullOrBlank()) candidateGids.add(byHash)
+                        val byHashGid = task.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
+                            findExistingTaskGidByInfoHash(token, hash)
                         }
+                        val candidateGids = TorrentDiscoveryPolicy.buildCandidateGids(task, byHashGid)
 
                         val candidateTasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
                         candidateTasks.add(task)
@@ -613,12 +628,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             if (candidateTask != null) candidateTasks.add(candidateTask)
                         }
 
-                        val resolvedTask = candidateTasks.firstOrNull { t ->
-                            t.files.orEmpty().any { !isMetadataPlaceholder(it) }
-                        }
+                        val resolvedTask = TorrentDiscoveryPolicy.resolveTaskWithRealFiles(candidateTasks)
 
                         if (resolvedTask != null) {
-                            val realFiles = resolvedTask.files.orEmpty().filterNot { isMetadataPlaceholder(it) }
+                            val realFiles = TorrentDiscoveryPolicy.filterRealFiles(resolvedTask)
                             if (realFiles.isNotEmpty()) {
                                 val totalLength = resolvedTask.totalLength.toLongOrNull()
                                     ?: realFiles.sumOf { it.length.toLongOrNull() ?: 0L }
@@ -635,7 +648,15 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                     fileCount = realFiles.size
                                 )
                                 metadataFound = true
-                                keepDiscoveryTask = url.startsWith("magnet:", ignoreCase = true)
+                                keepDiscoveryTask = TorrentDiscoveryPolicy.shouldKeepDiscoveryTask(url, metadataFound)
+                                _torrentDiscoveryState.value = TorrentDiscoveryState.MetadataResolved(
+                                    sessionId = sessionId,
+                                    gid = resolvedTask.gid,
+                                    infoHash = metadataDiscoveryInfoHash,
+                                    fileCount = realFiles.size,
+                                    totalSize = totalLength
+                                )
+                                logDiscovery(sessionId, "Metadata resolved: files=${realFiles.size}, gid=${resolvedTask.gid}")
                             }
                         }
                     }
@@ -649,16 +670,20 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 }
 
                 if (!metadataFound) {
-                    _error.value = if (usedFallback) {
+                    val message = if (usedFallback) {
                         "Metadata discovery failed after fallback retry. ${lastError ?: "Ensure peers/trackers are available."}"
                     } else {
                         "Metadata discovery timed out. Network may block torrent traffic (UDP/DHT/trackers)."
                     }
+                    _error.value = message
+                    _torrentDiscoveryState.value = TorrentDiscoveryState.Failed(sessionId, message)
                 }
 
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _error.value = "Torrent error: ${e.message}"
+                val message = "Torrent error: ${e.message}"
+                _error.value = message
+                _torrentDiscoveryState.value = TorrentDiscoveryState.Failed(sessionId, message)
             } finally {
                 val tokenForCleanup = cleanupToken
                 val gidForCleanup = metadataDiscoveryGid
@@ -682,6 +707,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     metadataDiscoveryTempDir = null
                 }
                 _isFetching.value = false
+                if (isDiscoverySessionActive(sessionId) && _torrentDiscoveryState.value !is TorrentDiscoveryState.MetadataResolved && _torrentDiscoveryState.value !is TorrentDiscoveryState.Failed) {
+                    _torrentDiscoveryState.value = TorrentDiscoveryState.Idle
+                }
             }
         }
     }
@@ -906,6 +934,13 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     ) {
         Log.d("AddDownloadVM", "addTorrentDownload() called for $url with metadata already loaded")
         viewModelScope.launch {
+            val sessionId = when (val s = _torrentDiscoveryState.value) {
+                is TorrentDiscoveryState.MetadataResolved -> s.sessionId
+                is TorrentDiscoveryState.Discovering -> s.sessionId
+                is TorrentDiscoveryState.Failed -> s.sessionId
+                else -> activeDiscoverySessionId
+            }
+            _torrentDiscoveryState.value = TorrentDiscoveryState.Adding(sessionId, url)
             try {
                 withContext(NonCancellable) {
                     val metadata = _torrentMetadata.value
@@ -948,8 +983,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     }
 
                     val canReuseDiscoveryTaskEarly =
-                        url.startsWith("magnet:", ignoreCase = true) &&
-                            !metadataDiscoveryGid.isNullOrBlank()
+                        TorrentDiscoveryPolicy.shouldReuseDiscoveryTask(url, metadataDiscoveryGid)
                     if (!canReuseDiscoveryTaskEarly) {
                         cleanupStaleMetadataDiscoveryTasks(token)
                     }
@@ -970,8 +1004,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                     var gid: String? = null
                     val canReuseDiscoveryTask =
-                        url.startsWith("magnet:", ignoreCase = true) &&
-                            !metadataDiscoveryGid.isNullOrBlank()
+                        TorrentDiscoveryPolicy.shouldReuseDiscoveryTask(url, metadataDiscoveryGid)
                     if (canReuseDiscoveryTask) {
                         val discoveryGid = checkNotNull(metadataDiscoveryGid)
                         try {
@@ -981,7 +1014,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                 params = JsonRpcParams.tokenGid(token, discoveryGid)
                             )
                             val discoveredTask = Aria2Client.service.tellStatus(statusReq).body()?.result
-                            val hasRealFiles = discoveredTask?.files.orEmpty().any { !isMetadataPlaceholder(it) }
+                            val hasRealFiles = discoveredTask?.let { TorrentDiscoveryPolicy.hasRealFiles(it) } == true
                             val healthy = discoveredTask != null &&
                                 discoveredTask.status != "error" &&
                                 discoveredTask.status != "removed"
@@ -1193,7 +1226,13 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 }
             } catch (e: Exception) {
                 Log.e("AddDownloadVM", "FAILED to add torrent download", e)
+                _torrentDiscoveryState.value = TorrentDiscoveryState.Failed(
+                    sessionId = sessionId,
+                    message = e.message ?: "Failed to add torrent"
+                )
+                return@launch
             }
+            _torrentDiscoveryState.value = TorrentDiscoveryState.Idle
         }
     }
 
@@ -1217,7 +1256,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         } catch (_: Exception) { }
     }
 
-    private suspend fun cleanupStaleMetadataDiscoveryTasks(token: String) {
+    private suspend fun listKnownAriaTasks(token: String): List<com.rabbit.downloader.network.model.Aria2Task> {
         val tasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
         try {
             val activeReq = JsonRpcRequest(
@@ -1243,6 +1282,11 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
             )
             tasks += (Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList())
         } catch (_: Exception) { }
+        return tasks
+    }
+
+    private suspend fun cleanupStaleMetadataDiscoveryTasks(token: String) {
+        val tasks = listKnownAriaTasks(token)
 
         val gidsToRemove = linkedSetOf<String>()
         metadataDiscoveryGid?.let { gidsToRemove.add(it) }
@@ -1260,19 +1304,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private suspend fun cleanupOrphanTasksByInfoHash(token: String, infoHash: String) {
-        val tasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
-        try {
-            val activeReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))
-            tasks += (Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
-        try {
-            val waitingReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            tasks += (Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
-        try {
-            val stoppedReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            tasks += (Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
+        val tasks = listKnownAriaTasks(token)
 
         tasks.filter { it.infoHash.equals(infoHash, ignoreCase = true) }.forEach { task ->
             val inDb = repository.getDownloadByGid(task.gid) != null
@@ -1318,19 +1350,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private suspend fun forceRemoveTasksByInfoHash(token: String, infoHash: String) {
-        val tasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
-        try {
-            val activeReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))
-            tasks += (Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
-        try {
-            val waitingReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            tasks += (Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
-        try {
-            val stoppedReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            tasks += (Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
+        val tasks = listKnownAriaTasks(token)
 
         tasks.filter { it.infoHash.equals(infoHash, ignoreCase = true) }.forEach { task ->
             cleanupDiscoveryTask(token, task.gid)
@@ -1339,19 +1359,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private suspend fun cleanupSiblingTasksByInfoHash(token: String, infoHash: String, keepGid: String?) {
         if (keepGid.isNullOrBlank()) return
-        val tasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
-        try {
-            val activeReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))
-            tasks += (Aria2Client.service.tellActive(activeReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
-        try {
-            val waitingReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            tasks += (Aria2Client.service.tellWaiting(waitingReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
-        try {
-            val stoppedReq = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            tasks += (Aria2Client.service.tellStopped(stoppedReq).body()?.result ?: emptyList())
-        } catch (_: Exception) { }
+        val tasks = listKnownAriaTasks(token)
 
         tasks.filter {
             it.infoHash.equals(infoHash, ignoreCase = true) &&
@@ -1365,20 +1373,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private suspend fun findExistingTaskGidByInfoHash(token: String, infoHash: String): String? {
-        val active = try {
-            val req = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))
-            Aria2Client.service.tellActive(req).body()?.result ?: emptyList()
-        } catch (_: Exception) { emptyList() }
-        val waiting = try {
-            val req = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellWaiting", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            Aria2Client.service.tellWaiting(req).body()?.result ?: emptyList()
-        } catch (_: Exception) { emptyList() }
-        val stopped = try {
-            val req = JsonRpcRequest(id = java.util.UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 1000))
-            Aria2Client.service.tellStopped(req).body()?.result ?: emptyList()
-        } catch (_: Exception) { emptyList() }
-
-        val healthy = (active + waiting + stopped).firstOrNull {
+        val healthy = listKnownAriaTasks(token).firstOrNull {
             it.infoHash.equals(infoHash, ignoreCase = true) &&
                 it.status != "error" &&
                 it.status != "removed"
