@@ -1185,6 +1185,11 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         )
                     )
                     repository.enqueueDownloadWork()
+
+                    // Final dedupe pass after DB insert: keep the chosen task and remove non-DB siblings.
+                    if (!finalInfoHash.isNullOrBlank()) {
+                        cleanupSiblingTasksByInfoHash(token, finalInfoHash, keepGid = gid)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e("AddDownloadVM", "FAILED to add torrent download", e)
