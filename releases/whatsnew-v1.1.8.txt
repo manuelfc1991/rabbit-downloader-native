@@ -1,11 +1,11 @@
 <en-IN>
-- Fixed Android 14/15 foreground service crash by adding proper download service type handling.
-- Improved torrent content view with expandable folder structure (collapsed by default).
-- Enhanced completed torrent view: tap files to open, open videos in built-in player, hide selection checkboxes.
-- Fixed torrent file list disappearing on refresh by preserving folder expand/collapse state.
-- Added reliable fallback to show completed torrent content from local storage when engine task info is unavailable.
-- Improved magnet metadata resolution to avoid showing metadata placeholder as content.
-- Reused resolved magnet task on add flow to reduce duplicate metadata fetches and start faster.
-- Added stronger torrent task cleanup and deduplication to avoid orphan/sibling task conflicts.
-- Refactored torrent discovery logic for better stability with session-safe state handling.
+- Fixed Android 14/15 service crash.
+- Added expandable torrent folders.
+- Improved completed torrent file opening.
+- Fixed folder state reset on refresh.
+- Added completed content fallback from storage.
+- Better magnet metadata file detection.
+- Reused discovered magnet task for faster add.
+- Improved torrent cleanup and deduplication.
+- Stabilized torrent discovery state flow.
 </en-IN>
