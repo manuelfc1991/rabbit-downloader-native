@@ -34,6 +34,9 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -88,6 +91,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.ContextWrapper
 import android.view.WindowManager
@@ -127,6 +131,18 @@ fun DownloadDetailsScreen(
                 d.url.startsWith("magnet:", ignoreCase = true) ||
                 d.url.contains(".torrent", ignoreCase = true)
             )
+    }
+    val torrentRootName = aria2Task?.bittorrent?.info?.name ?: download?.title
+    val torrentTreeEntries = remember(files, torrentRootName) {
+        buildTorrentFileTreeEntries(files, torrentRootName)
+    }
+    var expandedFolderIds by rememberSaveable(id, torrentRootName) { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(torrentTreeEntries) {
+        val validIds = torrentTreeEntries.asSequence().filter { it.isDirectory }.map { it.id }.toSet()
+        expandedFolderIds = expandedFolderIds.intersect(validIds)
+    }
+    val visibleTorrentEntries = remember(torrentTreeEntries, expandedFolderIds) {
+        filterVisibleTorrentEntries(torrentTreeEntries, expandedFolderIds)
     }
 
     val context = LocalContext.current
@@ -667,6 +683,7 @@ fun DownloadDetailsScreen(
                                                   Spacer(modifier = Modifier.height(8.dp))
                                                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                       AssistChip(
+                                                          enabled = aria2Task != null,
                                                           onClick = {
                                                               download?.gid?.let { gid ->
                                                                   viewModel.selectAllTorrentFiles(gid)
@@ -675,6 +692,7 @@ fun DownloadDetailsScreen(
                                                           label = { Text("Select All") }
                                                       )
                                                       AssistChip(
+                                                          enabled = aria2Task != null,
                                                           onClick = {
                                                               download?.gid?.let { gid ->
                                                                   viewModel.clearAllTorrentFiles(gid)
@@ -687,24 +705,58 @@ fun DownloadDetailsScreen(
                                           }
                                       }
 
-                                      items(files) { ariaFile ->
-                                          SelectableTorrentFileItem(
-                                              ariaFile = ariaFile,
-                                              parentStatus = download?.status,
-                                              isChecked = ariaFile.selected == "true",
-                                              onToggle = { isChecked ->
-                                                  download?.gid?.let { gid ->
-                                                      viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
+                                      items(
+                                          items = visibleTorrentEntries,
+                                          key = { it.id }
+                                      ) { entry ->
+                                          if (entry.isDirectory) {
+                                              TorrentDirectoryItem(
+                                                  name = entry.name,
+                                                  depth = entry.depth,
+                                                  expanded = entry.id in expandedFolderIds,
+                                                  onClick = {
+                                                      expandedFolderIds = if (entry.id in expandedFolderIds) {
+                                                          expandedFolderIds - entry.id
+                                                      } else {
+                                                          expandedFolderIds + entry.id
+                                                      }
                                                   }
-                                              }
-
-                                          )
+                                              )
+                                          } else {
+                                              val ariaFile = entry.file ?: return@items
+                                              val canOpenFromRow = download?.status == "Completed" || download?.status == "Seeding"
+                                              val showCheckbox = !canOpenFromRow
+                                              SelectableTorrentFileItem(
+                                                  ariaFile = ariaFile,
+                                                  parentStatus = download?.status,
+                                                  isChecked = ariaFile.selected == "true",
+                                                  displayName = entry.name,
+                                                  depth = entry.depth,
+                                                  enabled = aria2Task != null,
+                                                  showCheckbox = showCheckbox,
+                                                  onFileClick = if (canOpenFromRow) {
+                                                      {
+                                                          openTorrentFileFromRow(
+                                                              navController = navController,
+                                                              context = context,
+                                                              path = ariaFile.path,
+                                                              title = entry.name
+                                                          )
+                                                      }
+                                                  } else null,
+                                                  onToggle = { isChecked ->
+                                                      download?.gid?.let { gid ->
+                                                          viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
+                                                      }
+                                                  }
+                                              )
+                                          }
                                       }
                                   }
                              }
                         }
                         
-                        if (error != null && metadata == null && aria2Task == null) {
+                        if (error != null && metadata == null && aria2Task == null && files.isEmpty()) {
                             item {
                                 Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                                     Text(error!!, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
@@ -1521,13 +1573,62 @@ fun PrioritySection(current: String, onChange: (String) -> Unit) {
 }
 
 @Composable
+fun TorrentDirectoryItem(
+    name: String,
+    depth: Int,
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(
+                start = (depth * 16).dp + 24.dp,
+                end = 16.dp,
+                top = 9.dp,
+                bottom = 8.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Icon(
+            imageVector = Icons.Default.Folder,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 fun SelectableTorrentFileItem(
     ariaFile: Aria2File, 
     parentStatus: String?,
     isChecked: Boolean, 
+    displayName: String = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" },
+    depth: Int = 0,
+    enabled: Boolean = true,
+    showCheckbox: Boolean = true,
+    onFileClick: (() -> Unit)? = null,
     onToggle: (Boolean) -> Unit
 ) {
-    val name = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }
     val progress = try {
         if (parentStatus == "Completed" || parentStatus == "Seeding") {
             1.0
@@ -1547,26 +1648,40 @@ fun SelectableTorrentFileItem(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable { onToggle(!isChecked) },
+            .padding(
+                start = (depth * 16).dp + 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = 4.dp
+            )
+            .then(
+                if (onFileClick != null) {
+                    Modifier.clickable { onFileClick() }
+                } else {
+                    Modifier
+                }
+            ),
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(12.dp),
         border = if (isChecked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = isChecked,
-                    onCheckedChange = onToggle,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.primary,
-                        uncheckedColor = MaterialTheme.colorScheme.outline
+                if (showCheckbox) {
+                    Checkbox(
+                        checked = isChecked,
+                        onCheckedChange = onToggle,
+                        enabled = enabled,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = MaterialTheme.colorScheme.primary,
+                            uncheckedColor = MaterialTheme.colorScheme.outline
+                        )
                     )
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = name,
+                        text = displayName,
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
@@ -1580,7 +1695,7 @@ fun SelectableTorrentFileItem(
                     )
                 }
             }
-            if (isChecked) {
+            if (showCheckbox && isChecked) {
                 Spacer(modifier = Modifier.height(12.dp))
                 val fileStatus = when {
                     progress >= 1.0 -> "Completed"
@@ -2292,6 +2407,39 @@ private fun extractYtPhase(eta: String?): String? {
 private fun stripYtPhase(eta: String?): String? {
     if (eta.isNullOrBlank()) return eta
     return eta.replace(Regex("^\\[ytphase:(video|audio|merging|merged)]"), "")
+}
+
+private fun openTorrentFileFromRow(
+    navController: NavController,
+    context: Context,
+    path: String,
+    title: String
+) {
+    val file = File(path)
+    if (!file.exists()) {
+        Toast.makeText(context, "File not found: ${file.name}", Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    if (isPlayableMediaPath(path)) {
+        val uri = if (path.startsWith("/")) "file://$path" else path
+        navController.navigate(com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(uri, title))
+        return
+    }
+
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val ext = file.extension.lowercase()
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, type)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Open with"))
+    } catch (e: Exception) {
+        e.printStackTrace()
+        Toast.makeText(context, "No app found to open this file", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun formatRate(bytesPerSecond: Long): String {

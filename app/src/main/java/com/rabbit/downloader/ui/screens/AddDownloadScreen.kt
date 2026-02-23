@@ -17,6 +17,10 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -521,6 +525,15 @@ fun TorrentPreviewSection(
     onClearAll: () -> Unit
 ) {
     val selectedSize = files.filter { it.index in selectedFileIndices }.sumOf { it.length.toLongOrNull() ?: 0L }
+    val treeEntries = remember(files, metadata.name) { buildTorrentFileTreeEntries(files, metadata.name) }
+    var expandedFolderIds by rememberSaveable(metadata.name) { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(treeEntries) {
+        val validIds = treeEntries.asSequence().filter { it.isDirectory }.map { it.id }.toSet()
+        expandedFolderIds = expandedFolderIds.intersect(validIds)
+    }
+    val visibleEntries = remember(treeEntries, expandedFolderIds) {
+        filterVisibleTorrentEntries(treeEntries, expandedFolderIds)
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -569,33 +582,82 @@ fun TorrentPreviewSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())
             ) {
-                files.forEach { file ->
-                    val checked = file.index in selectedFileIndices
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onToggleFile(file.index, !checked) }
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { onToggleFile(file.index, it) }
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                visibleEntries.forEach { entry ->
+                    if (entry.isDirectory) {
+                        val expanded = entry.id in expandedFolderIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    expandedFolderIds = if (expanded) {
+                                        expandedFolderIds - entry.id
+                                    } else {
+                                        expandedFolderIds + entry.id
+                                    }
+                                }
+                                .padding(start = (entry.depth * 16).dp + 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = file.path.substringAfterLast("/"),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = entry.name,
+                                style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
                             )
-                            Text(
-                                text = formatBytes(file.length.toLongOrNull() ?: 0L),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    } else {
+                        val file = entry.file ?: return@forEach
+                        val checked = file.index in selectedFileIndices
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onToggleFile(file.index, !checked) }
+                                .padding(start = (entry.depth * 16).dp + 4.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { onToggleFile(file.index, it) }
                             )
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                                )
+                                Text(
+                                    text = formatBytes(file.length.toLongOrNull() ?: 0L),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

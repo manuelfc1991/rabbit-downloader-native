@@ -13,10 +13,13 @@ import com.rabbit.downloader.YoutubeDLManager
 import com.rabbit.downloader.VideoMetadata
 import com.rabbit.downloader.network.Aria2Client
 import com.rabbit.downloader.network.model.Aria2Task
+import com.rabbit.downloader.network.model.Aria2File
+import com.rabbit.downloader.network.model.Aria2Uri
 import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 class DownloadDetailsViewModel(application: Application) : AndroidViewModel(application) {
@@ -49,6 +52,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     val useAria2ForYtdlp: StateFlow<Boolean> = _useAria2ForYtdlp.asStateFlow()
     private val _taskPriority = MutableStateFlow("Normal")
     val taskPriority: StateFlow<String> = _taskPriority.asStateFlow()
+    private val _fallbackFiles = MutableStateFlow<List<Aria2File>>(emptyList())
 
     // Staged UI state for file selections: gid_fileIndex -> isSelected
     private val stagedSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
@@ -83,6 +87,9 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             _download.value = d
             
             if (d != null) {
+                if (d.engine == "aria2") {
+                    loadFallbackFilesFromStorage(d)
+                }
                 _taskPriority.value = repository.getTaskPriority(d.id)
                 if (d.engine == "yt-dlp") {
                     launch { fetchVideoMetadata(d) }
@@ -104,6 +111,9 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 if (updated != null) {
                     val oldGid = _download.value?.gid
                     _download.value = updated
+                    if (updated.engine == "aria2" && isTerminalKeepDataStatus(updated.status)) {
+                        loadFallbackFilesFromStorage(updated)
+                    }
                     
                     if (updated.gid != null && updated.engine == "aria2") {
                         // For aria2, we also poll for individual file progress
@@ -173,6 +183,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             val response = Aria2Client.service.tellStatus(request)
             if (response.isSuccessful) {
                 val task = response.body()?.result
+                _errorMessage.value = null
                 
                 // Clear persistent staged selections that have been confirmed/synced by the engine
                 if (task?.files != null) {
@@ -192,6 +203,9 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 
                 
                 _aria2Task.value = task
+                if (!task?.files.isNullOrEmpty()) {
+                    _fallbackFiles.value = emptyList()
+                }
                 
                 // SYNC FIX: Update local download object with FRESH progress from this live task
                 // This prevents the "Main Bar vs Content List" mismatch caused by DB lag.
@@ -238,20 +252,30 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
             } else {
                 Log.e("DetailsVM", "Failed to fetch aria2 status: ${response.code()} for GID: $gid")
+                val current = _download.value
+                val hasFallback = current != null &&
+                    current.engine == "aria2" &&
+                    isTerminalKeepDataStatus(current.status) &&
+                    loadFallbackFilesFromStorage(current)
                 if (response.code() == 400) {
-                     // 400 often means GID is unknown to the current engine session (e.g. after update)
-                     _errorMessage.value = "Syncing with engine... This may take a moment."
+                     // 400 often means GID is unknown to current session.
+                     _errorMessage.value = if (hasFallback) null else "Syncing with engine... This may take a moment."
                      
                      // Trigger worker to perform recovery (re-add download if missing)
                      repository.enqueueDownloadWork()
                 } else {
-                    _errorMessage.value = "Engine error (${response.code()}). Please try again."
+                    _errorMessage.value = if (hasFallback) null else "Engine error (${response.code()}). Please try again."
                 }
                 response.errorBody()?.close()
             }
         } catch (e: Exception) {
             Log.e("DetailsVM", "Error fetching aria2 status", e)
-            _errorMessage.value = "Connecting to download engine..."
+            val current = _download.value
+            val hasFallback = current != null &&
+                current.engine == "aria2" &&
+                isTerminalKeepDataStatus(current.status) &&
+                loadFallbackFilesFromStorage(current)
+            _errorMessage.value = if (hasFallback) null else "Connecting to download engine..."
             // Auto-trigger engine start if we hit a connection error
             repository.enqueueDownloadWork()
         }
@@ -267,12 +291,14 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
     // Export a derived files list that accounts for staged selections
     val files: StateFlow<List<com.rabbit.downloader.network.model.Aria2File>> = 
-        combine(_aria2Task, stagedSelections) { task, staged ->
-            val actualFiles = task?.files ?: emptyList()
+        combine(_aria2Task, _fallbackFiles, stagedSelections) { task, fallbackFiles, staged ->
+            val taskFiles = task?.files
+            val actualFiles = if (!taskFiles.isNullOrEmpty()) taskFiles else fallbackFiles
             if (staged.isEmpty()) return@combine actualFiles
+            if (task == null || taskFiles.isNullOrEmpty()) return@combine actualFiles
             
             actualFiles.map { file ->
-                val stagedState = staged["${task?.gid}_${file.index}"]
+                val stagedState = staged["${task.gid}_${file.index}"]
                 if (stagedState != null) {
                     file.copy(selected = if (stagedState) "true" else "false")
                 } else {
@@ -280,6 +306,52 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun isTerminalKeepDataStatus(status: String?): Boolean {
+        return status == "Completed" || status == "Seeding"
+    }
+
+    private fun loadFallbackFilesFromStorage(download: Download): Boolean {
+        val rootPath = download.filePath ?: return false
+        val root = File(rootPath)
+        if (!root.exists()) return false
+
+        val list: List<Aria2File> = if (root.isFile) {
+            listOf(
+                Aria2File(
+                    index = "1",
+                    path = root.absolutePath,
+                    length = root.length().toString(),
+                    completedLength = root.length().toString(),
+                    selected = "true",
+                    uris = emptyList<Aria2Uri>()
+                )
+            )
+        } else {
+            root.walkTopDown()
+                .filter { it.isFile }
+                .filterNot {
+                    val n = it.name.lowercase()
+                    n.endsWith(".aria2") || n.endsWith(".part") || n.endsWith(".tmp") || n.endsWith(".temp")
+                }
+                .sortedBy { it.absolutePath.lowercase() }
+                .mapIndexed { idx, file ->
+                    val size = file.length().coerceAtLeast(0L)
+                    Aria2File(
+                        index = (idx + 1).toString(),
+                        path = file.absolutePath,
+                        length = size.toString(),
+                        completedLength = size.toString(),
+                        selected = "true",
+                        uris = emptyList<Aria2Uri>()
+                    )
+                }
+                .toList()
+        }
+
+        _fallbackFiles.value = list
+        return list.isNotEmpty()
+    }
 
     val stagedDownloadSpeed: StateFlow<Long?> = _stagedDownloadSpeed.asStateFlow()
     val stagedUploadSpeed: StateFlow<Long?> = _stagedUploadSpeed.asStateFlow()

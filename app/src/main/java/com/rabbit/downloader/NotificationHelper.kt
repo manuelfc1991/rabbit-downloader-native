@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.core.graphics.createBitmap
@@ -34,6 +35,7 @@ class NotificationHelper(private val context: Context) {
         private const val REMOTE_NOTIF_ID = 1000
         private const val LINK_NOTIF_ID = 1001
         private const val ACCESSIBILITY_PROMPT_ID = 1002
+        private const val FGS_TYPE_DATA_SYNC = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
     }
 
     init {
@@ -117,12 +119,12 @@ class NotificationHelper(private val context: Context) {
         lines: List<String>? = null
     ): ForegroundInfo {
         val notification = createProgressNotification(filename, progress, speed, activeCount, lines)
-        return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
+        return ForegroundInfo(PROGRESS_NOTIF_ID, notification, FGS_TYPE_DATA_SYNC)
     }
 
     fun getWaitingForegroundInfo(title: String, reason: String): ForegroundInfo {
         val notification = createWaitingNotification(title, reason)
-        return ForegroundInfo(PROGRESS_NOTIF_ID, notification)
+        return ForegroundInfo(PROGRESS_NOTIF_ID, notification, FGS_TYPE_DATA_SYNC)
     }
 
     fun getRemoteAccessForegroundInfo(ip: String, token: String): ForegroundInfo {
@@ -145,7 +147,7 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        return ForegroundInfo(REMOTE_NOTIF_ID, builder.build())
+        return ForegroundInfo(REMOTE_NOTIF_ID, builder.build(), FGS_TYPE_DATA_SYNC)
     }
 
     fun showRemoteAccessNotification(ip: String, token: String) {
@@ -371,7 +373,7 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        return ForegroundInfo(1005, builder.build())
+        return ForegroundInfo(1005, builder.build(), FGS_TYPE_DATA_SYNC)
     }
 
     fun cancelProgress() {

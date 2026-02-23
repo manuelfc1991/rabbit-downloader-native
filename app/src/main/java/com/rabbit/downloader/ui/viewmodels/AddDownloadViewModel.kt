@@ -429,13 +429,16 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         val path = file.path.lowercase()
         val length = file.length.toLongOrNull() ?: 0L
         val completed = file.completedLength.toLongOrNull() ?: 0L
+        // Some aria2 metadata placeholders can report non-zero bytes; always treat [METADATA] as placeholder.
+        if (path.contains("[metadata]")) return true
         return length == 0L && completed == 0L &&
-            (path.contains("[metadata]") || path.contains("metadata") || path.endsWith(".torrent"))
+            (path.contains("metadata") || path.endsWith(".torrent"))
     }
 
     private suspend fun fetchTorrentMetadata(url: String) {
         withContext(Dispatchers.IO) {
             var cleanupToken: String? = null
+            var keepDiscoveryTask = false
             try {
                 Log.d("AddDownloadVM", "Start fetchTorrentMetadata for $url")
                 _error.value = null
@@ -588,39 +591,42 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             } catch (_: Exception) { }
                         }
 
-                        val followedBy = task.followedBy
-                        if (!followedBy.isNullOrEmpty()) {
-                            val childGid = followedBy.first()
+                        // Magnet metadata -> real content task mapping is not always exposed via followedBy.
+                        // Build candidate task list from followedBy + infoHash scan and use first with real files.
+                        val candidateGids = linkedSetOf<String>()
+                        task.followedBy.orEmpty().forEach { candidateGids.add(it) }
+                        task.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
+                            val byHash = findExistingTaskGidByInfoHash(token, hash)
+                            if (!byHash.isNullOrBlank()) candidateGids.add(byHash)
+                        }
+
+                        val candidateTasks = mutableListOf<com.rabbit.downloader.network.model.Aria2Task>()
+                        candidateTasks.add(task)
+                        candidateGids.forEach { candidateGid ->
+                            if (candidateGid == task.gid) return@forEach
                             val childStatusReq = JsonRpcRequest(
                                 id = java.util.UUID.randomUUID().toString(),
                                 method = "aria2.tellStatus",
-                                params = JsonRpcParams.tokenGid(token, childGid)
+                                params = JsonRpcParams.tokenGid(token, candidateGid)
                             )
-                            val childTask = Aria2Client.service.tellStatus(childStatusReq).body()?.result
-                            if (childTask != null && !childTask.files.isNullOrEmpty()) {
-                                val realFiles = childTask.files.filterNot { isMetadataPlaceholder(it) }
-                                val length = childTask.totalLength.toLongOrNull() ?: 0L
-                                val infoName = childTask.bittorrent?.info?.name ?: task.bittorrent?.info?.name
-                                if (realFiles.isNotEmpty() && (infoName != null || length > 0L)) {
-                                    val torrentName = infoName ?: _extractedName.value ?: "Torrent Download"
-                                    metadataDiscoveryInfoHash = childTask.infoHash ?: task.infoHash
-                                    _torrentFiles.value = realFiles
-                                    _selectedTorrentFileIndices.value = realFiles.map { it.index }.toSet()
-                                    _torrentMetadata.value = TorrentMetadata(
-                                        name = torrentName,
-                                        totalSize = length,
-                                        fileCount = realFiles.size
-                                    )
-                                    metadataFound = true
-                                }
-                            }
-                        } else {
-                            val realFiles = (task.files ?: emptyList()).filterNot { isMetadataPlaceholder(it) }
-                            val totalLength = task.totalLength.toLongOrNull() ?: 0L
-                            val infoName = task.bittorrent?.info?.name
-                            if (realFiles.isNotEmpty() && (infoName != null || totalLength > 0L)) {
+                            val candidateTask = Aria2Client.service.tellStatus(childStatusReq).body()?.result
+                            if (candidateTask != null) candidateTasks.add(candidateTask)
+                        }
+
+                        val resolvedTask = candidateTasks.firstOrNull { t ->
+                            t.files.orEmpty().any { !isMetadataPlaceholder(it) }
+                        }
+
+                        if (resolvedTask != null) {
+                            val realFiles = resolvedTask.files.orEmpty().filterNot { isMetadataPlaceholder(it) }
+                            if (realFiles.isNotEmpty()) {
+                                val totalLength = resolvedTask.totalLength.toLongOrNull()
+                                    ?: realFiles.sumOf { it.length.toLongOrNull() ?: 0L }
+                                val infoName = resolvedTask.bittorrent?.info?.name ?: task.bittorrent?.info?.name
                                 val taskName = infoName ?: _extractedName.value ?: "Torrent Download"
-                                metadataDiscoveryInfoHash = task.infoHash
+
+                                metadataDiscoveryInfoHash = resolvedTask.infoHash ?: task.infoHash
+                                metadataDiscoveryGid = resolvedTask.gid
                                 _torrentFiles.value = realFiles
                                 _selectedTorrentFileIndices.value = realFiles.map { it.index }.toSet()
                                 _torrentMetadata.value = TorrentMetadata(
@@ -629,6 +635,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                     fileCount = realFiles.size
                                 )
                                 metadataFound = true
+                                keepDiscoveryTask = url.startsWith("magnet:", ignoreCase = true)
                             }
                         }
                     }
@@ -655,7 +662,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
             } finally {
                 val tokenForCleanup = cleanupToken
                 val gidForCleanup = metadataDiscoveryGid
-                if (!tokenForCleanup.isNullOrBlank() && !gidForCleanup.isNullOrBlank()) {
+                if (!keepDiscoveryTask && !tokenForCleanup.isNullOrBlank() && !gidForCleanup.isNullOrBlank()) {
                     withContext(NonCancellable) {
                         cleanupDiscoveryTask(tokenForCleanup, gidForCleanup)
                     }
@@ -940,7 +947,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         forceCleanStartForTorrent(token, metadata.name, metadataDiscoveryInfoHash)
                     }
 
-                    cleanupStaleMetadataDiscoveryTasks(token)
+                    val canReuseDiscoveryTaskEarly =
+                        url.startsWith("magnet:", ignoreCase = true) &&
+                            !metadataDiscoveryGid.isNullOrBlank()
+                    if (!canReuseDiscoveryTaskEarly) {
+                        cleanupStaleMetadataDiscoveryTasks(token)
+                    }
                     val stub = Download(
                         url = url,
                         title = metadata.name,
@@ -954,6 +966,63 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     options["select-file"] = selectionValue
                     if (!startImmediately) {
                         options["pause"] = "true"
+                    }
+
+                    var gid: String? = null
+                    val canReuseDiscoveryTask =
+                        url.startsWith("magnet:", ignoreCase = true) &&
+                            !metadataDiscoveryGid.isNullOrBlank()
+                    if (canReuseDiscoveryTask) {
+                        val discoveryGid = checkNotNull(metadataDiscoveryGid)
+                        try {
+                            val statusReq = JsonRpcRequest(
+                                id = java.util.UUID.randomUUID().toString(),
+                                method = "aria2.tellStatus",
+                                params = JsonRpcParams.tokenGid(token, discoveryGid)
+                            )
+                            val discoveredTask = Aria2Client.service.tellStatus(statusReq).body()?.result
+                            val hasRealFiles = discoveredTask?.files.orEmpty().any { !isMetadataPlaceholder(it) }
+                            val healthy = discoveredTask != null &&
+                                discoveredTask.status != "error" &&
+                                discoveredTask.status != "removed"
+                            if (healthy && hasRealFiles) {
+                                val changeOptionReq = JsonRpcRequest(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    method = "aria2.changeOption",
+                                    params = JsonRpcParams.tokenWith(
+                                        token,
+                                        discoveryGid,
+                                        mapOf("select-file" to selectionValue)
+                                    )
+                                )
+                                Aria2Client.service.changeOption(changeOptionReq)
+
+                                if (startImmediately) {
+                                    try {
+                                        val unpauseReq = JsonRpcRequest(
+                                            id = java.util.UUID.randomUUID().toString(),
+                                            method = "aria2.unpause",
+                                            params = JsonRpcParams.tokenGid(token, discoveryGid)
+                                        )
+                                        Aria2Client.service.executeStringResult(unpauseReq)
+                                    } catch (_: Exception) { }
+                                } else {
+                                    try {
+                                        val pauseReq = JsonRpcRequest(
+                                            id = java.util.UUID.randomUUID().toString(),
+                                            method = "aria2.pause",
+                                            params = JsonRpcParams.tokenGid(token, discoveryGid)
+                                        )
+                                        Aria2Client.service.executeStringResult(pauseReq)
+                                    } catch (_: Exception) { }
+                                }
+
+                                gid = discoveryGid
+                                metadataDiscoveryInfoHash = discoveredTask?.infoHash ?: metadataDiscoveryInfoHash
+                            }
+                        } catch (e: Exception) {
+                            Log.w("AddDownloadVM", "Failed to reuse metadata discovery task. Falling back to add flow.", e)
+                        }
                     }
 
                     var base64Data: String? = null
@@ -986,31 +1055,33 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
 
-                    val response = try {
-                        makeAddRequest()
-                    } catch (e: IllegalStateException) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(getApplication(), e.message ?: "Cannot read torrent file", Toast.LENGTH_SHORT).show()
-                        }
-                        return@withContext
-                    }
-
-                    if (!response.isSuccessful) {
-                        val code = response.code()
-                        val errorText = try { response.errorBody()?.string() } catch (_: Exception) { null }
-                        Log.e("AddDownloadVM", "Failed to add torrent to engine: HTTP $code $errorText")
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(getApplication(), "Failed to add torrent (HTTP $code)", Toast.LENGTH_SHORT).show()
-                        }
-                        return@withContext
-                    }
-
-                    var gid = response.body()?.result
                     if (gid.isNullOrBlank()) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(getApplication(), "Engine returned no task id", Toast.LENGTH_SHORT).show()
+                        val response = try {
+                            makeAddRequest()
+                        } catch (e: IllegalStateException) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(getApplication(), e.message ?: "Cannot read torrent file", Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
                         }
-                        return@withContext
+
+                        if (!response.isSuccessful) {
+                            val code = response.code()
+                            val errorText = try { response.errorBody()?.string() } catch (_: Exception) { null }
+                            Log.e("AddDownloadVM", "Failed to add torrent to engine: HTTP $code $errorText")
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(getApplication(), "Failed to add torrent (HTTP $code)", Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
+                        }
+
+                        gid = response.body()?.result
+                        if (gid.isNullOrBlank()) {
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(getApplication(), "Engine returned no task id", Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
+                        }
                     }
 
                     // If add() produced a duplicate infohash error task, clean stale/orphan task and retry once.
