@@ -21,7 +21,8 @@ import com.rabbit.downloader.ui.viewmodels.AppViewModel
 fun NavGraph(
     navController: NavHostController,
     startDestination: String,
-    appViewModel: AppViewModel
+    appViewModel: AppViewModel,
+    seedingEnabled: Boolean
 ) {
     NavHost(
         navController = navController,
@@ -39,7 +40,10 @@ fun NavGraph(
             DashboardScreen(navController)
         }
         composable(Screen.Settings.route) {
-            SettingsScreen(navController)
+            SettingsScreen(
+                navController = navController,
+                seedingEnabled = seedingEnabled
+            )
         }
         composable(Screen.DebugTasks.route) {
             DebugTasksScreen(navController)
@@ -56,7 +60,11 @@ fun NavGraph(
         }
         composable(Screen.DownloadDetails.route) { backStackEntry ->
              val id = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: -1
-             DownloadDetailsScreen(navController, id)
+             DownloadDetailsScreen(
+                 navController = navController,
+                 id = id,
+                 seedingEnabled = seedingEnabled
+             )
         }
         composable(Screen.AriaNg.route) {
             val context = androidx.compose.ui.platform.LocalContext.current

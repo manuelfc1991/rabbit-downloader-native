@@ -72,11 +72,13 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    val seedingEnabled = false
                     val onboardingCompleted by appViewModel.onboardingCompleted.collectAsState()
                     NavGraph(
                         navController = navController,
                         startDestination = if (onboardingCompleted) Screen.Dashboard.route else Screen.Onboarding.route,
-                        appViewModel = appViewModel
+                        appViewModel = appViewModel,
+                        seedingEnabled = seedingEnabled
                     )
                 }
             }

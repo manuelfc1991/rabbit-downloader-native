@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.jetbrains.kotlin.android)
     alias(libs.plugins.devtools.ksp)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.ktlint.gradle)
 
     // kapt or ksp will be needed for Room later
 }
@@ -120,14 +122,42 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    detektPlugins("io.gitlab.arturbosch.detekt:detekt-formatting:${libs.versions.detekt.get()}")
 }
 
 tasks.register("qualityGate") {
     group = "verification"
-    description = "Runs core compile+unit+androidTest compile checks and prints manual QA gate reminders."
-    dependsOn("compilePlayDebugKotlin", "testPlayDebugUnitTest", "compilePlayDebugAndroidTestKotlin")
+    description = "Runs core compile+tests+style checks for both flavors and prints manual QA gate reminders."
+    dependsOn(
+        "compilePlayDebugKotlin",
+        "compileGithubDebugKotlin",
+        "testPlayDebugUnitTest",
+        "compilePlayDebugAndroidTestKotlin",
+        "ktlintCheck",
+        "detekt"
+    )
     doLast {
         println("Quality gate completed.")
         println("Manual gates: QA_SMOKE.md + QA_CHECKLIST.md")
+    }
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    allRules = false
+    config.setFrom("$rootDir/config/detekt/detekt.yml")
+    baseline = file("$rootDir/config/detekt/baseline.xml")
+}
+
+ktlint {
+    version.set("0.49.1")
+    android.set(true)
+    outputToConsole.set(true)
+    ignoreFailures.set(true)
+    filter {
+        include("**/ui/screens/SettingsScreen.kt")
+        include("**/ui/screens/settings/**")
+        include("**/ui/viewmodels/SettingsViewModel.kt")
     }
 }

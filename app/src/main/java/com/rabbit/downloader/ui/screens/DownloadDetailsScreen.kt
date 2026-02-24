@@ -101,6 +101,7 @@ import android.view.WindowManager
 fun DownloadDetailsScreen(
     navController: NavController, 
     id: Int,
+    seedingEnabled: Boolean = false,
     viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application))
 ) {
     val download by viewModel.download.collectAsState()
@@ -455,13 +456,15 @@ fun DownloadDetailsScreen(
                                                 onValueChange = { if (canEdit) viewModel.setStagedDownloadSpeed(it) },
                                                 enabled = canEdit
                                             )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            SpeedLimitSection(
-                                                title = "Upload Speed Limit",
-                                                currentValue = stagedUL ?: dl.maxUploadSpeed,
-                                                onValueChange = { if (canEdit) viewModel.setStagedUploadSpeed(it) },
-                                                enabled = canEdit
-                                            )
+                                            if (seedingEnabled) {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                SpeedLimitSection(
+                                                    title = "Upload Speed Limit",
+                                                    currentValue = stagedUL ?: dl.maxUploadSpeed,
+                                                    onValueChange = { if (canEdit) viewModel.setStagedUploadSpeed(it) },
+                                                    enabled = canEdit
+                                                )
+                                            }
                                             if (isRunning) {
                                                 Text(
                                                     text = "Pause download to apply new limits",
@@ -646,12 +649,14 @@ fun DownloadDetailsScreen(
                                         currentValue = stagedDL ?: dl.maxDownloadSpeed,
                                         onValueChange = { viewModel.setStagedDownloadSpeed(it) }
                                     )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    SpeedLimitSection(
-                                        title = "Upload Speed Limit",
-                                        currentValue = stagedUL ?: dl.maxUploadSpeed,
-                                        onValueChange = { viewModel.setStagedUploadSpeed(it) }
-                                    )
+                                    if (seedingEnabled) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        SpeedLimitSection(
+                                            title = "Upload Speed Limit",
+                                            currentValue = stagedUL ?: dl.maxUploadSpeed,
+                                            onValueChange = { viewModel.setStagedUploadSpeed(it) }
+                                        )
+                                    }
                                 }
                             }
                             
@@ -854,7 +859,7 @@ fun DownloadDetailsScreen(
                             .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (isCompleted && isTorrent) {
+                        if (seedingEnabled && isCompleted && isTorrent) {
                             Button(
                                 onClick = { 
                                     if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -910,7 +915,7 @@ fun DownloadDetailsScreen(
                                 }
                             },
                             modifier = Modifier
-                                .weight(if (isCompleted && isTorrent) 1.4f else 1f)
+                                .weight(if (seedingEnabled && isCompleted && isTorrent) 1.4f else 1f)
                                 .height(48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,

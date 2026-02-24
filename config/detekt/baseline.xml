@@ -1,0 +1,1126 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>AnnotationOnSeparateLine:AddDownloadScreen.kt$@file:Suppress("SpellCheckingInspection")</ID>
+    <ID>AnnotationOnSeparateLine:DebugTasksScreen.kt$@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)</ID>
+    <ID>AnnotationOnSeparateLine:DownloadDetailsScreen.kt$@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)</ID>
+    <ID>AnnotationOnSeparateLine:SettingsScreen.kt$@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)</ID>
+    <ID>ArgumentListWrapping:ActiveDownloadsWidget.kt$ActiveDownloadsWidget$(context, 0, refreshIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)</ID>
+    <ID>ArgumentListWrapping:ActiveDownloadsWidget.kt$ActiveDownloadsWidget$(context, 1, itemClickIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$("Paste link or magnet here...", color = MaterialTheme.colorScheme.outline)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(16.dp)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)), RoundedCornerShape(16.dp))</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(alpha = 0.2f)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(alpha = 0.38f)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(alpha = 0.3f)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(android.content.Context.CLIPBOARD_SERVICE)</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(if (selectedFormatType == "Audio") "bestaudio" else "best")</ID>
+    <ID>ArgumentListWrapping:AddDownloadScreen.kt$(index, selected)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Duplicate infohash detected for $gid. Cleaning stale tasks and retrying add once.")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Failed to reuse metadata discovery task. Falling back to add flow.", e)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Force clean start enabled. Cleaning matching torrent tasks/files before add.")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Inserting general download: $finalTitle (engine=${if (useYtDlp) "yt-dlp" else "aria2"})")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Inserting torrent download with GID $gid and file selection: $selectionValue")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Overriding HLS format ${selectedFormat.formatId} with stable progressive ${alternative.formatId} for streaming")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "Selected Format: ${selectedFormat?.formatId} (${selectedFormat?.resolution})")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("AddDownloadVM", "addDownload() called for $url (isVideo=$isVideo, startImmediately=$startImmediately)")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$("Pending", "Downloading", "Waiting", "Paused", "Completed")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(getApplication(), "Engine returned no task id", Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(getApplication(), "Failed to add torrent (HTTP $code)", Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(getApplication(), "Failed to resolve torrent task id", Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(getApplication(), "File exists. Delete file to start download. Rabbit cannot overwrite files due to system permissions.", android.widget.Toast.LENGTH_LONG)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(getApplication(), e.message ?: "Cannot read torrent file", Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(sessionId, "Metadata resolved: files=${realFiles.size}, gid=${resolvedTask.gid}")</ID>
+    <ID>ArgumentListWrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(uri)</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET downloadSpeed = :downloadSpeed, uploadSpeed = :uploadSpeed, eta = :eta WHERE gid = :gid")</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET status = :newStatus, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE status IN (:currentStatuses)")</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, uploadSpeed = :uploadSpeed, eta = :eta, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, uploadSpeed = :uploadSpeed, eta = :eta, timestamp = CASE WHEN :forceUpdateTimestamp THEN :currentTime ELSE timestamp END, lastManualAction = CASE WHEN :manualTimestamp &gt; 0 THEN :manualTimestamp ELSE lastManualAction END WHERE gid = :gid")</ID>
+    <ID>ArgumentListWrapping:AppDao.kt$AppDao$("UPDATE downloads SET thumbnailUrl = :thumbnailUrl, duration = :duration, resolution = :resolution WHERE gid = :gid")</ID>
+    <ID>ArgumentListWrapping:AppViewModel.kt$AppViewModel$("Pending", "Downloading", "Waiting", "Paused", "Completed")</ID>
+    <ID>ArgumentListWrapping:AppViewModel.kt$AppViewModel$(context, "Torrent added successfully", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:AppViewModel.kt$AppViewModel$(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))</ID>
+    <ID>ArgumentListWrapping:Aria2ProcessManager.kt$Aria2ProcessManager$(",")</ID>
+    <ID>ArgumentListWrapping:Aria2ProcessManager.kt$Aria2ProcessManager$("Aria2", "Started with PID: $pid using LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}", debugMode)</ID>
+    <ID>ArgumentListWrapping:Aria2ProcessManager.kt$Aria2ProcessManager$("Aria2", "System DNS not found via getprop; falling back to system resolver (no forced public DNS).")</ID>
+    <ID>ArgumentListWrapping:Aria2ProcessManager.kt$Aria2ProcessManager$(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:Aria2ProcessManager.kt$Aria2ProcessManager$(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit")</ID>
+    <ID>ArgumentListWrapping:Aria2ProcessManager.kt$Aria2ProcessManager$(dns1.takeIf { it.isNotEmpty() }, dns2.takeIf { it.isNotEmpty() })</ID>
+    <ID>ArgumentListWrapping:AriaRpcService.kt$AriaRpcService$(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:AriaRpcService.kt$AriaRpcService$(id = UUID.randomUUID().toString(), method = "aria2.getVersion", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:AriaRpcService.kt$AriaRpcService$(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:AriaRpcService.kt$AriaRpcService$(request)</ID>
+    <ID>ArgumentListWrapping:AriaRpcService.kt$AriaRpcService$(token)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("By proceeding, you acknowledge that you have read, understood, and agree to be bound by these terms.")</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("CLOSE", color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("DISCLAIMER: The developers of Rabbit Downloader are not responsible for how you use this tool. Downloading copyrighted material without permission is illegal.", color = MaterialTheme.colorScheme.error)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("Rabbit Downloader", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("Tap to view source code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("Version $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("application/x-bittorrent", "application/octet-stream")</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("aria2 Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("https://github.com/aria2/aria2")</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("https://github.com/yt-dlp/yt-dlp")</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("yt-dlp Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$("© 2026 Rabbit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Default.Add, contentDescription = "Select Torrent File", tint = MaterialTheme.colorScheme.onPrimary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Default.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Default.PauseCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Default.PlayCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(arrayOf("application/x-bittorrent", "application/octet-stream"))</ID>
+    <ID>ArgumentListWrapping:DashboardScreen.kt$(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth())</ID>
+    <ID>ArgumentListWrapping:DashboardViewModel.kt$DashboardViewModel$("Pending", "Downloading", "Waiting", "Paused", "Completed")</ID>
+    <ID>ArgumentListWrapping:DashboardViewModel.kt$DashboardViewModel$("rabbit_prefs", android.content.Context.MODE_PRIVATE)</ID>
+    <ID>ArgumentListWrapping:DashboardViewModel.kt$DashboardViewModel$(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:DashboardViewModel.kt$DashboardViewModel$(getApplication(), "Engine health check triggered", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:DashboardViewModel.kt$DashboardViewModel$(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))</ID>
+    <ID>ArgumentListWrapping:DebugTasksScreen.kt$("status=${task.status ?: "null"} engine=${task.engine ?: "null"} progress=${"%.1f".format(task.progress)}", style = MaterialTheme.typography.labelSmall)</ID>
+    <ID>ArgumentListWrapping:DebugTasksScreen.kt$(task.progress)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(14.dp)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(16.dp)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(32.dp)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(8.dp)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(Icons.Default.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(Icons.Default.Link, contentDescription = "Share Link", tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(Icons.Default.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(LocalContext.current.applicationContext as android.app.Application)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(Locale.US, "%.2f GB", it / (1024.0 * 1024 * 1024))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), RoundedCornerShape(8.dp))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(alpha = 0.15f)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(alpha = 0.1f)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(alpha = 0.2f)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(alpha = 0.5f)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(context, "Cannot open network settings", Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application))</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(selectedBytes)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsScreen.kt$(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$(getApplication(), "At least one file must be selected", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$(getApplication(), "Error: ${e.message}", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$(getApplication(), "Failed to apply changes", android.widget.Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$(java.util.Locale.US, "%d:%02d", m, s)</ID>
+    <ID>ArgumentListWrapping:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$(java.util.Locale.US, "%d:%02d:%02d", h, m, s)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "Found parent metadata task ${parentTask.gid} for child $childGid. Deleting parent...")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "Recovered metadata from disk for restart: ${finalFile.name}")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "Restarted completed torrent. Old GID: $gid -&gt; New GID: $newGid")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "Restarting torrent using URI: $validUri in dir: ${options["dir"]}")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "Restarting torrent using saved/recovered metadata (${b64Data.length} chars) in dir: ${options["dir"]}")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "addTorrent failed: ${resp.code()} ${resp.errorBody()?.string()}")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("DownloadRepository", "addUri failed: ${resp.code()} ${resp.errorBody()?.string()}")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$("Pending", "Starting", "Downloading", "Waiting", "Paused", "Error", "Completed", "Seeding")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(android.content.ComponentName(context, "com.rabbit.downloader.widget.ActiveDownloadsWidget"))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(context, "com.rabbit.downloader.widget.ActiveDownloadsWidget")</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, childGid))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, childGid))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, parentTask.gid))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 300))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(listOf("Pending", "Starting", "Downloading", "Waiting", "Paused", "Error", "Completed", "Seeding"))</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(targetGid, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp, forceUpdateTimestamp = finished)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(targetUrl, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(token, 0, 300)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(token, childGid)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(token, gid)</ID>
+    <ID>ArgumentListWrapping:DownloadRepository.kt$DownloadRepository$(token, parentTask.gid)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Aria2 task $gid not found in engine, attempting recovery re-add")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Blocking download: File exists but no .aria2 control file found ($fileName)")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Cancelling YoutubeDL job $gid because status is ${download?.status ?: "Deleted"}")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Collision detected for $newGid, deleting duplicate before transition.")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Could not find .torrent file for $infoHash in searched dirs: ${searchDirs.joinToString { it.absolutePath }}")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Enforcing local Pause on active task ${task.gid} (RecentlyEdited=$recentlyEdited)")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Enforcing local pause on engine task ${task.gid} (RecentlyEdited=$recentlyEdited)")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Ignoring orphaned metadata task: ${task.gid} (Followed by ${task.followedBy[0]})")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Ignoring orphaned task ${task.gid} as it appears to be a metadata discovery task.")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "No counterpart found for duplicate InfoHash. Keeping it for visibility.")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Remote resume (waiting) detected for ${task.gid}. Updating DB to Waiting.")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Restarting yt-dlp job $gid to apply new speed limit ($appliedLimit -&gt; $desiredLimit)")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Resuming/Syncing ${active.size} downloads. Total active now: $currentActiveTotal, Max: $maxConcurrent")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Successfully saved torrent metadata to DB: ${finalFile.absolutePath} (${bytes.size} bytes)")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Syncing global settings to Aria2: $updates (Current DL: $currentDL, DB DL: $dlLimitStr)")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("DownloadWorker", "Transient engine pause for ${task.gid}; keeping Waiting and retrying unpause.")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("K", true)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("No such file or directory", ignoreCase = true)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$("Permission denied", ignoreCase = true)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit"))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(Locale.US, "%.1f", download.progress)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit")</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(bytes, android.util.Base64.NO_WRAP)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.addTorrent", params = params)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = JsonRpcParams.tokenWith(token, updates))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.pauseAll", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, task.gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, task.gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.saveSession", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(rpcToken, 0, 50))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(rpcToken, 0, 50)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(rpcToken, task.gid)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(task.gid, "Paused", progress, downloadSpeed, uploadSpeed, eta, notify = false)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(task.gid, download.status ?: "Waiting", progress, downloadSpeed, uploadSpeed, eta, notify = false)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(task.gid, status, progress, downloadSpeed, uploadSpeed, eta, notify = notify)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(token)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(token, gid)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(token, task.gid)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker$(token, updates)</ID>
+    <ID>ArgumentListWrapping:DownloadWorker.kt$DownloadWorker.Companion$( "Pending", "Starting", "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)" )</ID>
+    <ID>ArgumentListWrapping:MainActivity.kt$MainActivity$(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_MEDIA_VIDEO)</ID>
+    <ID>ArgumentListWrapping:MainActivity.kt$MainActivity$(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$( context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE )</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$( context, url.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE )</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$(COMPLETE_CHANNEL_ID, completeName, NotificationManager.IMPORTANCE_HIGH)</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$(LINK_CHANNEL_ID, linkName, NotificationManager.IMPORTANCE_HIGH)</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$(SERVICE_CHANNEL_ID, serviceName, NotificationManager.IMPORTANCE_MIN)</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$(android.content.ComponentName(context, "com.rabbit.downloader.widget.ActiveDownloadsWidget"))</ID>
+    <ID>ArgumentListWrapping:NotificationHelper.kt$NotificationHelper$(context, "com.rabbit.downloader.widget.ActiveDownloadsWidget")</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$("Checking for updates...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$("Stop seeding automatically after reaching this ratio (0.0 = Seed forever).")</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$("Update Available:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$("aria2 version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$("yt-dlp version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(12.dp)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(horizontal = 16.dp)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(horizontal = 16.dp, vertical = 8.dp)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(if (uiState.ytdlpLatestVersion != null &amp;&amp; uiState.ytdlpLatestVersion != uiState.ytdlpVersion) "Update Engine Now" else "Check for Engine Updates")</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp))</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(uiState.aria2Version, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(uiState.ytdlpLatestVersion ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)</ID>
+    <ID>ArgumentListWrapping:PerformanceAndOpsSections.kt$(uiState.ytdlpVersion, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:RemoteAccessSection.kt$("Connection Details", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:RemoteAccessSection.kt$(16.dp)</ID>
+    <ID>ArgumentListWrapping:RemoteAccessSection.kt$(Context.CLIPBOARD_SERVICE)</ID>
+    <ID>ArgumentListWrapping:RemoteAccessSection.kt$(Icons.Default.ContentCopy, contentDescription = "Copy All", modifier = Modifier.size(16.dp))</ID>
+    <ID>ArgumentListWrapping:RemoteAccessSection.kt$(secret.toByteArray(), android.util.Base64.NO_WRAP)</ID>
+    <ID>ArgumentListWrapping:SchedulingNetworkSections.kt$(Alignment.Start)</ID>
+    <ID>ArgumentListWrapping:SchedulingNetworkSections.kt$(Locale.US, "%02d:%02d", state.hour, state.minute)</ID>
+    <ID>ArgumentListWrapping:SchedulingNetworkSections.kt$(String.format(Locale.US, "%02d:%02d", state.hour, state.minute))</ID>
+    <ID>ArgumentListWrapping:SchedulingNetworkSections.kt$(onClick = { isInputMode = !isInputMode }, modifier = Modifier.align(Alignment.Start))</ID>
+    <ID>ArgumentListWrapping:SettingsScreen.kt$("This will stop all downloads, delete all files in the download folder, and clear all history.")</ID>
+    <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(getApplication(), "Engine rolled back to the stable bundled version.", Toast.LENGTH_LONG)</ID>
+    <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(getApplication(), "User-Agent updated. Restart app to apply to Aria2.", Toast.LENGTH_SHORT)</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsScreen.kt$("Hints", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsScreen.kt$(formatSpeed(task.downloadSpeed), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsScreen.kt$(internetValidated, "OK", "Fail")</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsScreen.kt$(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsScreen.kt$(rpcReachable, "OK", "Fail")</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsScreen.kt$(task.downloadSpeed)</ID>
+    <ID>ArgumentListWrapping:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$(Context.CONNECTIVITY_SERVICE)</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$("YoutubeDLManager", "Detected YoutubeDL corruption, attempting emergency update...", e)</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$("YoutubeDLManager", "Detected corruption during download, attempting emergency update...", e)</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$("YoutubeDLManager", "Engine updated successfully, retrying download...")</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$("YoutubeDLManager", "Parsed ${formats.size} formats. First few: ${formats.take(3).map { "${it.resolution} (${it.protocol})" }}")</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$("YoutubeDLManager", "Turbo Mode enabled: using aria2c at $aria2Path")</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$("YoutubeDLManager", "yt-dlp failed with exit code ${response.exitCode}. Error: ${response.err}")</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$(3)</ID>
+    <ID>ArgumentListWrapping:YoutubeDLManager.kt$YoutubeDLManager$(finalProgress, etaInSeconds, speed, totalSize, downloadedSize, currentPhase)</ID>
+    <ID>BlockCommentInitialStarAlignment:DashboardScreen.kt$/* // Hidden as per request IconButton( onClick = { onActionClick("Delete") }, modifier = Modifier.size(32.dp) ) { Icon( Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp) ) } Spacer(modifier = Modifier.width(16.dp)) */</ID>
+    <ID>BlockCommentInitialStarAlignment:DownloadDetailsScreen.kt$/* if (metadata?.formats?.isNotEmpty() == true) { val filteredFormats = metadata?.formats ?.filter { f -&gt; val res = f.resolution ?: "" val note = f.note ?: "" // Relaxed filter: show anything with resolution, note, or if it's audio only val isAudio = res.contains("audio only", ignoreCase = true) || f.abr != null (res.isNotBlank() || note.isNotBlank() || isAudio) &amp;&amp; !note.contains("storyboard", ignoreCase = true) } ?.let { formats -&gt; // Separate video and audio formats val videoFormats = formats.filter { it.resolution != null &amp;&amp; !it.resolution.contains("audio only", ignoreCase = true) } .distinctBy { it.resolution } val audioFormats = formats.filter { it.resolution?.contains("audio only", ignoreCase = true) == true || (it.abr != null &amp;&amp; it.resolution == null) } // Group audio by quality tiers: high (&gt;160kbps), medium (128-160kbps), low (&lt;128kbps) val audioByQuality = audioFormats .groupBy { val bitrate = it.abr ?: 0f when { bitrate &gt;= 160 -&gt; "high" bitrate &gt;= 128 -&gt; "medium" else -&gt; "low" } } .mapValues { (_, formats) -&gt; formats.maxByOrNull { it.abr ?: 0f } } .values .filterNotNull() // Combine and sort: videos by resolution desc, then audio by bitrate desc videoFormats.sortedByDescending { format -&gt; format.resolution?.filter { char -&gt; char.isDigit() }?.toIntOrNull() ?: 0 } + audioByQuality.sortedByDescending { it.abr ?: 0f } } ?: emptyList() if (filteredFormats.isNotEmpty() &amp;&amp; !hideQualityPreview) { item { SectionHeader("Available Resolutions / Formats") } items(filteredFormats) { format -&gt; FormatItem( format = format, isSelected = format.formatId == download?.format, showDownloadButton = true, onDownloadClick = { download?.let { dl -&gt; viewModel.startDownloadWithFormat(format.formatId, dl.gid ?: "") } }, onClick = { if (download?.status == "Pending") { download?.gid?.let { gid -&gt; viewModel.updateFormatSelection(gid, format.formatId, format.formatId) } } } ) } } } */</ID>
+    <ID>BlockCommentInitialStarAlignment:MyApplication.kt$MyApplication$/* Disable automatic prompt. User can enable it from settings. if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.Q) { if (!com.rabbit.downloader.util.AccessibilityUtils.isAccessibilityServiceEnabled(this)) { val notificationHelper = NotificationHelper(this) notificationHelper.showAccessibilityPrompt() } } */</ID>
+    <ID>BlockCommentInitialStarAlignment:Type.kt$/* Other default text styles to override titleLarge = TextStyle( fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = 0.sp ), labelSmall = TextStyle( fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp ) */</ID>
+    <ID>ComplexCondition:AddDownloadScreen.kt$metadata != null &amp;&amp; !isFetching &amp;&amp; !hideQualityPreview &amp;&amp; isMediaDetected</ID>
+    <ID>ComplexCondition:AddDownloadScreen.kt$trimmed.startsWith("magnet:") || trimmed.contains(".torrent", ignoreCase = true) || trimmed.startsWith("content://") || trimmed.startsWith("file://")</ID>
+    <ID>ComplexCondition:AddDownloadViewModel.kt$AddDownloadViewModel$!metadataFound &amp;&amp; elapsed &lt; maxSeconds &amp;&amp; isActive &amp;&amp; isDiscoverySessionActive(sessionId)</ID>
+    <ID>ComplexCondition:AddDownloadViewModel.kt$AddDownloadViewModel$url.startsWith("magnet:") || (url.startsWith("http") &amp;&amp; url.contains(".torrent", ignoreCase = true)) || url.startsWith("content://") || url.startsWith("file://")</ID>
+    <ID>ComplexCondition:DownloadDetailsScreen.kt$error != null &amp;&amp; metadata == null &amp;&amp; aria2Task == null &amp;&amp; files.isEmpty()</ID>
+    <ID>ComplexCondition:DownloadDetailsScreen.kt$isCompleted &amp;&amp; (finalPath == null || !File(finalPath).exists() || File(finalPath).isDirectory)</ID>
+    <ID>ComplexCondition:DownloadDetailsScreen.kt$isCompleted &amp;&amp; url != null &amp;&amp; (url.startsWith("http") || url.startsWith("https")) &amp;&amp; (url.contains(".mp4") || url.contains(".mkv") || url.contains(".webm"))</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$lowerUrl.endsWith(".exe") || lowerUrl.endsWith(".apk") || lowerUrl.endsWith(".msi") || lowerUrl.endsWith(".deb") || lowerUrl.endsWith(".rpm")</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg") || lowerUrl.endsWith(".png") || lowerUrl.endsWith(".gif") || lowerUrl.endsWith(".webp")</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov")</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$lowerUrl.endsWith(".pdf") || lowerUrl.endsWith(".doc") || lowerUrl.endsWith(".docx") || lowerUrl.endsWith(".xls") || lowerUrl.endsWith(".txt")</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$lowerUrl.endsWith(".zip") || lowerUrl.endsWith(".rar") || lowerUrl.endsWith(".7z") || lowerUrl.endsWith(".tar") || lowerUrl.endsWith(".gz") || lowerUrl.endsWith(".iso")</ID>
+    <ID>ComplexCondition:DownloadRepository.kt$DownloadRepository$validUri.isBlank() || (!validUri.startsWith("http") &amp;&amp; !validUri.startsWith("magnet") &amp;&amp; !validUri.startsWith("ftp"))</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$!remoteEnabledForReconcile &amp;&amp; (download.status == "Pending" || download.status == "Starting" || download.status == "Downloading" || download.status?.startsWith("Waiting") == true)</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$!seedingEnabled &amp;&amp; isTorrentTask &amp;&amp; progress &gt;= 100f &amp;&amp; task.status == "active"</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$(download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading" || download.status == "Paused") &amp;&amp; !download.status.startsWith("Error")</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$current == null || current.status == "Paused" || current.status == "Completed" || current.status == "Error"</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$download.status == "Pending" || download.status?.startsWith("Waiting") == true || download.status == "Downloading" || download.status == "Paused"</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$format == "bestaudio" || lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")</ID>
+    <ID>ComplexCondition:DownloadWorker.kt$DownloadWorker$lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov") || lowerUrl.endsWith(".webm")</ID>
+    <ID>ComplexCondition:YoutubeDLManager.kt$YoutubeDLManager$line.contains("[download]") || line.contains("[aria2c]") || line.contains("SIZE:") || line.contains("[Merger]")</ID>
+    <ID>ComplexCondition:YoutubeDLManager.kt$YoutubeDLManager$size == null &amp;&amp; durationSec != null &amp;&amp; tbr != null &amp;&amp; tbr &gt; 0</ID>
+    <ID>CyclomaticComplexMethod:AddDownloadScreen.kt$@Composable fun FormatItem( format: VideoFormat, isSelected: Boolean = false, onClick: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:AddDownloadScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun AddDownloadScreen(navController: NavController, initialUrl: String? = null)</ID>
+    <ID>CyclomaticComplexMethod:AddDownloadViewModel.kt$AddDownloadViewModel$fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedFormatId: String? = null, selectedQuality: String? = null, isSequential: Boolean = false, startImmediately: Boolean = true)</ID>
+    <ID>CyclomaticComplexMethod:AddDownloadViewModel.kt$AddDownloadViewModel$fun addTorrentDownload( url: String, isSequential: Boolean = false, startImmediately: Boolean = true, selectedFileIndices: Set&lt;String&gt; = _selectedTorrentFileIndices.value )</ID>
+    <ID>CyclomaticComplexMethod:AddDownloadViewModel.kt$AddDownloadViewModel$fun streamVideo(useInternal: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:AddDownloadViewModel.kt$AddDownloadViewModel$private suspend fun fetchTorrentMetadata(url: String)</ID>
+    <ID>CyclomaticComplexMethod:Aria2ProcessManager.kt$Aria2ProcessManager$fun startAria2(): Boolean</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt$@Composable @OptIn(ExperimentalLayoutApi::class) fun DownloadItemCard( download: Download, onActionClick: (String) -&gt; Unit, onClick: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun DownloadListContent( downloads: List&lt;Download&gt;, pageIndex: Int, onPause: (String) -&gt; Unit, onResume: (String) -&gt; Unit, onDelete: (Download) -&gt; Unit, onAddLink: () -&gt; Unit, onImportTorrent: () -&gt; Unit, onGoToActive: () -&gt; Unit, onNavigateDetails: (Int) -&gt; Unit, hapticEnabled: Boolean )</ID>
+    <ID>CyclomaticComplexMethod:DashboardScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) @Composable fun DashboardScreen(navController: NavController)</ID>
+    <ID>CyclomaticComplexMethod:DebugTasksViewModel.kt$DebugTasksViewModel$fun removeEngineOnlyTasks()</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@Composable @androidx.annotation.OptIn(UnstableApi::class) fun VideoPlayerPreview( title: String?, thumbnail: String?, videoPath: String?, url: String?, isCompleted: Boolean )</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@Composable fun MainProgressBar(download: Download?)</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@Composable fun ScheduleSection( download: Download?, onScheduleChange: (Long?) -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@Composable fun SelectableTorrentFileItem( ariaFile: Aria2File, parentStatus: String?, isChecked: Boolean, displayName: String = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }, depth: Int = 0, enabled: Boolean = true, showCheckbox: Boolean = true, onFileClick: (() -&gt; Unit)? = null, onToggle: (Boolean) -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@Composable private fun TorrentDiagnosticsInline( task: Aria2Task?, download: Download?, onOpenNetworkSettings: () -&gt; Unit, onRetryTorrent: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun DownloadDetailsScreen( navController: NavController, id: Int, seedingEnabled: Boolean = false, viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application)) )</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun SpeedLimitSection( title: String, currentValue: Long, onValueChange: (Long) -&gt; Unit, enabled: Boolean = true )</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$fun applyChanges()</ID>
+    <ID>CyclomaticComplexMethod:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$private suspend fun fetchAria2Details(gid: String)</ID>
+    <ID>CyclomaticComplexMethod:DownloadRepository.kt$DownloadRepository$private fun cleanupCancelledTorrentArtifacts(download: Download, snapshot: TorrentCleanupSnapshot?)</ID>
+    <ID>CyclomaticComplexMethod:DownloadRepository.kt$DownloadRepository$private fun performFileDeletion(download: Download)</ID>
+    <ID>CyclomaticComplexMethod:DownloadRepository.kt$DownloadRepository$private suspend fun cleanupTorrentMetadataFiles(download: Download)</ID>
+    <ID>CyclomaticComplexMethod:DownloadRepository.kt$DownloadRepository$suspend fun getAria2Options(download: Download): MutableMap&lt;String, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:DownloadRepository.kt$DownloadRepository$suspend fun restartCompletedTorrent(gid: String, selectionOption: String)</ID>
+    <ID>CyclomaticComplexMethod:DownloadRepository.kt$DownloadRepository$suspend fun updateStatus(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0, notify: Boolean = true)</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$@Suppress("SpellCheckingInspection") private fun startYoutubeDLDownload(download: Download, scope: CoroutineScope)</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private fun inferCategory(download: Download): String</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun CoroutineScope.resumeActiveDownloads()</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun CoroutineScope.startPollingLoop()</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun addAria2Download(download: Download)</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun mapStoppedTaskStatus( task: Aria2Task, existingDownload: Download, rpcToken: String, activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt; ): String?</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun refreshPolicySettingsIfNeeded(now: Long, force: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncActiveTasks( activeTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncForegroundAndSecondaryNotifications( rawToken: String, activeTasks: List&lt;Aria2Task&gt;, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncGlobalSettings()</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncStoppedTasks( activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt;, stoppedTasks: List&lt;Aria2Task&gt;, rpcToken: String, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>CyclomaticComplexMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncWaitingTasks( waitingTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, remoteEnabledForReconcile: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun handleIntent(intent: Intent?, viewModel: AppViewModel)</ID>
+    <ID>CyclomaticComplexMethod:SettingsViewModel.kt$SettingsViewModel$fun clearPartialDownloads()</ID>
+    <ID>CyclomaticComplexMethod:SettingsViewModel.kt$SettingsViewModel$private fun loadSettings()</ID>
+    <ID>CyclomaticComplexMethod:TaskReconciliationStrategy.kt$TaskReconciliationStrategy$fun resolveWaitingTask( rulesSatisfied: Boolean, engineStatus: String, dbStatus: String?, recentlyEdited: Boolean ): WaitingTaskAction</ID>
+    <ID>CyclomaticComplexMethod:TorrentDiagnosticsScreen.kt$@Composable private fun TaskRowCard(task: TorrentDiagnosticsTaskRow)</ID>
+    <ID>CyclomaticComplexMethod:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$fun refresh()</ID>
+    <ID>CyclomaticComplexMethod:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$private fun buildHints( rpcReachable: Boolean, internetValidated: Boolean, wifiOnly: Boolean, isWifi: Boolean, rows: List&lt;TorrentDiagnosticsTaskRow&gt;, dhtEnabled: String, dht6Enabled: String, trackerCountConfigured: Int ): List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:YoutubeDLManager.kt$YoutubeDLManager$private fun parseMetadata(json: String, debugMode: Boolean = false): VideoMetadata?</ID>
+    <ID>CyclomaticComplexMethod:YoutubeDLManager.kt$YoutubeDLManager$suspend fun startDownload( url: String, dir: File, format: String = "best", extractAudio: Boolean = false, audioQuality: String = "192k", filename: String? = null, processId: String? = null, speedLimit: String = "0", isSequential: Boolean = false, onProgress: (Float, Long, String?, String?, String?, String?) -&gt; Unit // progress, eta, speed, totalSize, downloadedSize, phase ): YoutubeDLResponse?</ID>
+    <ID>EmptyFunctionBlock:WidgetService.kt$ActiveDownloadsRemoteViewsFactory${}</ID>
+    <ID>Filename:TorrentFileTree.kt$com.rabbit.downloader.ui.screens.TorrentFileTree.kt</ID>
+    <ID>FunctionNaming:AddDownloadScreen.kt$@Composable fun FormatItem( format: VideoFormat, isSelected: Boolean = false, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:AddDownloadScreen.kt$@Composable fun MediaTypeChip( label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isSelected: Boolean, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:AddDownloadScreen.kt$@Composable fun OptionCard( modifier: Modifier = Modifier, title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isSelected: Boolean, activeColor: Color, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:AddDownloadScreen.kt$@Composable fun PreviewSection( isFetching: Boolean, metadata: VideoMetadata?, extractedName: String?, error: String? )</ID>
+    <ID>FunctionNaming:AddDownloadScreen.kt$@Composable fun TorrentPreviewSection( metadata: AddDownloadViewModel.TorrentMetadata, files: List&lt;com.rabbit.downloader.network.model.Aria2File&gt;, selectedFileIndices: Set&lt;String&gt;, onToggleFile: (String, Boolean) -&gt; Unit, onSelectAll: () -&gt; Unit, onClearAll: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:AddDownloadScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun AddDownloadScreen(navController: NavController, initialUrl: String? = null)</ID>
+    <ID>FunctionNaming:AppearanceMediaSections.kt$@Composable fun AppearanceSettingsSection( uiState: SettingsUiState, viewModel: SettingsViewModel )</ID>
+    <ID>FunctionNaming:AppearanceMediaSections.kt$@Composable fun MediaMetadataSettingsSection( uiState: SettingsUiState, viewModel: SettingsViewModel )</ID>
+    <ID>FunctionNaming:AriaNgScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun AriaNgScreen(navController: NavController, rpcToken: String, localIp: String)</ID>
+    <ID>FunctionNaming:AriaNgScreen.kt$@SuppressLint("SetJavaScriptEnabled") @Composable fun AriaNgWebView(modifier: Modifier = Modifier, rpcToken: String, localIp: String)</ID>
+    <ID>FunctionNaming:DashboardScreen.kt$@Composable @OptIn(ExperimentalLayoutApi::class) fun DownloadItemCard( download: Download, onActionClick: (String) -&gt; Unit, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DashboardScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun DownloadListContent( downloads: List&lt;Download&gt;, pageIndex: Int, onPause: (String) -&gt; Unit, onResume: (String) -&gt; Unit, onDelete: (Download) -&gt; Unit, onAddLink: () -&gt; Unit, onImportTorrent: () -&gt; Unit, onGoToActive: () -&gt; Unit, onNavigateDetails: (Int) -&gt; Unit, hapticEnabled: Boolean )</ID>
+    <ID>FunctionNaming:DashboardScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) @Composable fun DashboardScreen(navController: NavController)</ID>
+    <ID>FunctionNaming:DebugTasksScreen.kt$@Composable fun DebugTasksScreen(navController: NavController)</ID>
+    <ID>FunctionNaming:DebugTasksScreen.kt$@Composable private fun DbTaskRow(task: Download)</ID>
+    <ID>FunctionNaming:DebugTasksScreen.kt$@Composable private fun EngineTaskRow(task: Aria2Task)</ID>
+    <ID>FunctionNaming:DebugTasksScreen.kt$@Composable private fun SectionTitle(text: String)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable @Suppress("unused") fun TorrentHeader(title: String, hash: String?)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable @androidx.annotation.OptIn(UnstableApi::class) fun VideoPlayerPreview( title: String?, thumbnail: String?, videoPath: String?, url: String?, isCompleted: Boolean )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun FileHeader(title: String, url: String?, source: String? = "App")</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun FileStatsSection(task: Aria2Task?, download: Download?)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun FormatItem( format: VideoFormat, isSelected: Boolean = false, showDownloadButton: Boolean = false, onDownloadClick: () -&gt; Unit = {}, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun InfoItem(label: String, value: String)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun M3TimePickerDialog( onDismissRequest: () -&gt; Unit, confirmButton: @Composable () -&gt; Unit, dismissButton: @Composable () -&gt; Unit, content: @Composable () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun MainProgressBar(download: Download?)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun PrioritySection(current: String, onChange: (String) -&gt; Unit)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun ScheduleSection( download: Download?, onScheduleChange: (Long?) -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun SectionHeader(text: String)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun SelectableTorrentFileItem( ariaFile: Aria2File, parentStatus: String?, isChecked: Boolean, displayName: String = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }, depth: Int = 0, enabled: Boolean = true, showCheckbox: Boolean = true, onFileClick: (() -&gt; Unit)? = null, onToggle: (Boolean) -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun TorrentDirectoryItem( name: String, depth: Int, expanded: Boolean, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun TorrentStatsSection( task: Aria2Task?, download: Download?, onOpenNetworkSettings: () -&gt; Unit, onRetryTorrent: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun VideoInfoSection(title: String, url: String, duration: String, res: String, size: String, source: String? = "App")</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable fun VideoThumbnailHeader(thumbnail: String?)</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@Composable private fun TorrentDiagnosticsInline( task: Aria2Task?, download: Download?, onOpenNetworkSettings: () -&gt; Unit, onRetryTorrent: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun DownloadDetailsScreen( navController: NavController, id: Int, seedingEnabled: Boolean = false, viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application)) )</ID>
+    <ID>FunctionNaming:DownloadDetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun SpeedLimitSection( title: String, currentValue: Long, onValueChange: (Long) -&gt; Unit, enabled: Boolean = true )</ID>
+    <ID>FunctionNaming:NavGraph.kt$@Composable fun NavGraph( navController: NavHostController, startDestination: String, appViewModel: AppViewModel, seedingEnabled: Boolean )</ID>
+    <ID>FunctionNaming:OnboardingScreen.kt$@Composable fun OnboardingPagerItem(page: OnboardingPage)</ID>
+    <ID>FunctionNaming:OnboardingScreen.kt$@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class) @Composable fun OnboardingScreen(onFinished: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:PerformanceAndOpsSections.kt$@Composable fun DiagnosticsSection( uiState: SettingsUiState, viewModel: SettingsViewModel, onOpenTorrentDiagnostics: () -&gt; Unit, onOpenDebugTasks: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:PerformanceAndOpsSections.kt$@Composable fun MaintenanceSection( uiState: SettingsUiState, viewModel: SettingsViewModel )</ID>
+    <ID>FunctionNaming:PerformanceAndOpsSections.kt$@Composable fun PerformanceSettingsSection( uiState: SettingsUiState, showAdvanced: Boolean, seedingEnabled: Boolean, onUseAria2ForYtdlpChanged: (Boolean) -&gt; Unit, onForceCleanStartChanged: (Boolean) -&gt; Unit, onMaxConcurrentChanged: (String) -&gt; Unit, onDownloadLimitChanged: (String) -&gt; Unit, onUploadLimitChanged: (String) -&gt; Unit, onSeedingChanged: (Boolean) -&gt; Unit, onSeedRatioChanged: (String) -&gt; Unit, onReset: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:RemoteAccessSection.kt$@Composable fun RemoteAccessSection( context: Context, uiState: SettingsUiState, viewModel: SettingsViewModel, showAdvanced: Boolean )</ID>
+    <ID>FunctionNaming:SchedulingNetworkSections.kt$@Composable fun NetworkBatterySection( uiState: SettingsUiState, viewModel: SettingsViewModel, showAdvanced: Boolean, onShowUserAgentDialog: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:SchedulingNetworkSections.kt$@Composable fun SmartSchedulingSection( uiState: SettingsUiState, viewModel: SettingsViewModel )</ID>
+    <ID>FunctionNaming:SettingsScreen.kt$@Composable fun SettingsScreen( navController: NavController, seedingEnabled: Boolean = false )</ID>
+    <ID>FunctionNaming:SettingsUiComponents.kt$@Composable fun SettingClickableItem( title: String, description: String? = null, onClick: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:SettingsUiComponents.kt$@Composable fun SettingSwitchItem( title: String, description: String? = null, checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: (Boolean) -&gt; Unit )</ID>
+    <ID>FunctionNaming:SettingsUiComponents.kt$@Composable fun SettingsCategory( title: String, onReset: (() -&gt; Unit)? = null, content: @Composable ColumnScope.() -&gt; Unit )</ID>
+    <ID>FunctionNaming:SettingsUiComponents.kt$@Composable fun TimePickerDialog( onDismissRequest: () -&gt; Unit, confirmButton: @Composable () -&gt; Unit, dismissButton: @Composable () -&gt; Unit, content: @Composable () -&gt; Unit )</ID>
+    <ID>FunctionNaming:SettingsUiComponents.kt$@Composable fun UserAgentSelectionDialog( initialValue: String, onConfirm: (String) -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:Theme.kt$@Composable fun RabbitDownloaderTheme( darkTheme: Boolean = isSystemInDarkTheme(), // Enable dynamic color for adaptive theming dynamicColor: Boolean = true, content: @Composable () -&gt; Unit )</ID>
+    <ID>FunctionNaming:TorrentDiagnosticsScreen.kt$@Composable private fun HealthCard( riskScore: Int, rpcReachable: Boolean, internetValidated: Boolean, lastUpdated: String )</ID>
+    <ID>FunctionNaming:TorrentDiagnosticsScreen.kt$@Composable private fun StatCard(title: String, entries: List&lt;Pair&lt;String, String&gt;&gt;)</ID>
+    <ID>FunctionNaming:TorrentDiagnosticsScreen.kt$@Composable private fun TaskRowCard(task: TorrentDiagnosticsTaskRow)</ID>
+    <ID>FunctionNaming:TorrentDiagnosticsScreen.kt$@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun TorrentDiagnosticsScreen(navController: NavController)</ID>
+    <ID>FunctionNaming:VideoPlayerScreen.kt$@OptIn(UnstableApi::class) @Composable fun VideoPlayerScreen( navController: NavController, url: String, title: String? = null, headers: Map&lt;String, String&gt;? = null )</ID>
+    <ID>FunctionOnlyReturningConstant:PolicyValidator.kt$PolicyValidator.Companion$fun getRestrictedMessage(): String</ID>
+    <ID>FunctionOnlyReturningConstant:YtdlpUpdatePolicy.kt$YtdlpUpdatePolicy$fun shouldRunManualUpdate(): Boolean</ID>
+    <ID>ImportOrdering:AddDownloadScreen.kt$import android.app.Application import androidx.compose.foundation.* import androidx.compose.foundation.layout.* import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.material.icons.Icons import androidx.compose.material.icons.filled.Close import androidx.compose.material.icons.filled.ContentPaste import androidx.compose.material.icons.filled.Download import androidx.compose.material.icons.filled.PlayArrow import androidx.compose.material.icons.filled.Videocam import androidx.compose.material.icons.filled.MusicNote import androidx.compose.material.icons.filled.Bolt import androidx.compose.material.icons.filled.Timer import androidx.compose.material.icons.filled.Layers import androidx.compose.material.icons.filled.CheckCircle import androidx.compose.material.icons.filled.Description import androidx.compose.material.icons.filled.KeyboardArrowRight import androidx.compose.material.icons.filled.KeyboardArrowDown import androidx.compose.material.icons.filled.Folder import androidx.compose.material3.* import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.layout.ContentScale import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.unit.dp import androidx.lifecycle.viewmodel.compose.viewModel import androidx.navigation.NavController import coil.compose.AsyncImage import com.rabbit.downloader.ui.viewmodels.AddDownloadViewModel import com.rabbit.downloader.util.PolicyValidator import com.rabbit.downloader.VideoFormat import com.rabbit.downloader.VideoMetadata import androidx.compose.ui.graphics.Brush import androidx.compose.ui.graphics.Color import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.sp import androidx.compose.ui.draw.shadow import androidx.compose.ui.graphics.graphicsLayer import androidx.compose.runtime.saveable.rememberSaveable import androidx.compose.animation.* import androidx.compose.ui.hapticfeedback.HapticFeedbackType import androidx.compose.ui.platform.LocalHapticFeedback import androidx.compose.animation.core.* import kotlin.math.log10 import kotlin.math.pow</ID>
+    <ID>ImportOrdering:AddDownloadViewModel.kt$import android.app.Application import androidx.lifecycle.AndroidViewModel import androidx.lifecycle.ViewModel import androidx.lifecycle.ViewModelProvider import androidx.lifecycle.viewModelScope import com.rabbit.downloader.data.AppDatabase import com.rabbit.downloader.data.Download import com.rabbit.downloader.data.DownloadRepository import com.rabbit.downloader.YoutubeDLManager import com.rabbit.downloader.VideoMetadata import com.rabbit.downloader.VideoFormat import android.util.Log import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.StateFlow import kotlinx.coroutines.flow.asStateFlow import kotlinx.coroutines.* import com.rabbit.downloader.util.PolicyValidator import com.rabbit.downloader.network.Aria2Client import com.rabbit.downloader.network.model.Aria2File import com.rabbit.downloader.network.model.JsonRpcParams import com.rabbit.downloader.network.model.JsonRpcRequest import com.rabbit.downloader.util.TorrentNetworkDefaults import com.rabbit.downloader.ui.viewmodels.core.TorrentDiscoveryPolicy import com.rabbit.downloader.ui.viewmodels.core.TorrentDiscoveryState import android.net.Uri import android.net.ConnectivityManager import android.net.NetworkCapabilities import android.content.Intent import android.widget.Toast import android.provider.OpenableColumns import androidx.core.net.toUri import java.io.File import retrofit2.Response</ID>
+    <ID>ImportOrdering:Aria2ProcessManager.kt$import android.content.Context import android.net.ConnectivityManager import android.net.NetworkCapabilities import android.os.Build import android.util.Log import com.rabbit.downloader.util.AppLog import com.rabbit.downloader.util.TorrentNetworkDefaults import java.io.File import java.util.concurrent.TimeUnit import kotlinx.coroutines.CoroutineScope import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:Aria2Service.kt$import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.network.model.JsonRpcRequest import com.rabbit.downloader.network.model.JsonRpcResponse import com.rabbit.downloader.network.model.Aria2Version import retrofit2.Response import retrofit2.http.Body import retrofit2.http.POST</ID>
+    <ID>ImportOrdering:DashboardScreen.kt$import android.app.Application import com.rabbit.downloader.R import androidx.compose.foundation.clickable import androidx.compose.ui.res.painterResource import androidx.compose.ui.draw.clip import androidx.compose.foundation.layout.* import androidx.compose.foundation.layout.FlowRow import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.verticalScroll import androidx.compose.foundation.lazy.items import androidx.compose.material.icons.Icons import androidx.compose.material.icons.filled.Add import androidx.compose.material.icons.filled.PlayArrow import androidx.compose.material.icons.filled.Refresh import androidx.compose.material.icons.filled.Settings import androidx.compose.material.icons.filled.Share import androidx.compose.material.icons.filled.OpenInNew import androidx.compose.material.icons.filled.AddLink import androidx.compose.material.icons.filled.MoreVert import androidx.compose.material.icons.filled.Info import androidx.compose.material.icons.filled.ExitToApp import androidx.compose.material.icons.filled.PauseCircleOutline import androidx.compose.material.icons.filled.PlayCircleOutline import androidx.compose.material.icons.filled.Movie import androidx.compose.material.icons.filled.Audiotrack import androidx.compose.material.icons.filled.Autorenew import androidx.compose.material.icons.filled.DoneAll import androidx.compose.material.icons.filled.FileDownload import androidx.activity.compose.rememberLauncherForActivityResult import androidx.activity.result.contract.ActivityResultContracts import androidx.compose.foundation.shape.CircleShape import androidx.compose.material.icons.filled.Pause import androidx.compose.material3.* import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset import androidx.compose.runtime.Composable import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.remember import androidx.compose.runtime.setValue import androidx.compose.animation.core.animateFloatAsState import androidx.compose.foundation.background import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.text.style.TextAlign import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.StrokeCap import androidx.lifecycle.viewmodel.compose.viewModel import androidx.compose.ui.platform.LocalUriHandler import androidx.compose.ui.hapticfeedback.HapticFeedbackType import androidx.compose.ui.platform.LocalHapticFeedback import androidx.compose.foundation.shape.RoundedCornerShape import androidx.navigation.NavController import com.rabbit.downloader.data.Download import com.rabbit.downloader.data.DownloadStatus import com.rabbit.downloader.data.isWaiting import com.rabbit.downloader.ui.navigation.Screen import androidx.compose.ui.viewinterop.AndroidView import android.widget.ImageView import androidx.compose.ui.window.DialogProperties import com.rabbit.downloader.ui.viewmodels.DashboardViewModel import androidx.compose.foundation.pager.HorizontalPager import androidx.compose.foundation.pager.rememberPagerState import androidx.compose.runtime.rememberCoroutineScope import androidx.compose.runtime.LaunchedEffect import kotlinx.coroutines.launch import androidx.compose.foundation.ExperimentalFoundationApi import androidx.compose.foundation.layout.ExperimentalLayoutApi</ID>
+    <ID>ImportOrdering:DebugTasksScreen.kt$import android.app.Application import androidx.compose.foundation.layout.Arrangement import androidx.compose.foundation.layout.Column import androidx.compose.foundation.layout.defaultMinSize import androidx.compose.foundation.layout.Row import androidx.compose.foundation.layout.Spacer import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.foundation.layout.height import androidx.compose.foundation.layout.padding import androidx.compose.foundation.layout.width import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.items import androidx.compose.material.icons.Icons import androidx.compose.material.icons.filled.ArrowBack import androidx.compose.material3.Button import androidx.compose.material3.Card import androidx.compose.material3.CardDefaults import androidx.compose.material3.Divider import androidx.compose.material3.MaterialTheme import androidx.compose.material3.Scaffold import androidx.compose.material3.Text import androidx.compose.material3.TopAppBar import androidx.compose.material3.TopAppBarDefaults import androidx.compose.material3.Icon import androidx.compose.material3.IconButton import androidx.compose.runtime.Composable import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.graphics.Color import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.lifecycle.viewmodel.compose.viewModel import androidx.navigation.NavController import com.rabbit.downloader.data.Download import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.ui.viewmodels.DebugTasksViewModel</ID>
+    <ID>ImportOrdering:DebugTasksViewModel.kt$import android.app.Application import androidx.lifecycle.AndroidViewModel import androidx.lifecycle.ViewModel import androidx.lifecycle.ViewModelProvider import androidx.lifecycle.viewModelScope import com.rabbit.downloader.data.AppDatabase import com.rabbit.downloader.data.AppDao import com.rabbit.downloader.data.Download import com.rabbit.downloader.data.DownloadRepository import com.rabbit.downloader.network.AriaRpcService import com.rabbit.downloader.network.AriaTaskSnapshotService import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.service.core.EngineTaskMatcher import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.StateFlow import kotlinx.coroutines.flow.asStateFlow import kotlinx.coroutines.launch import kotlinx.coroutines.withContext import android.widget.Toast import java.text.SimpleDateFormat import java.util.Date import java.util.LinkedHashMap import java.util.Locale</ID>
+    <ID>ImportOrdering:DownloadDetailsScreen.kt$import androidx.compose.material3.ExperimentalMaterial3Api import androidx.compose.foundation.BorderStroke import androidx.compose.foundation.background import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import kotlin.math.* import androidx.compose.ui.hapticfeedback.HapticFeedbackType import androidx.compose.ui.platform.LocalHapticFeedback import androidx.compose.foundation.lazy.items import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.material.icons.Icons import androidx.compose.material.icons.filled.ArrowBack import androidx.compose.material.icons.filled.PlayArrow import androidx.compose.material.icons.filled.Share import androidx.compose.material.icons.filled.Delete import androidx.compose.material.icons.filled.Description import androidx.compose.material.icons.filled.Pause import androidx.compose.material.icons.filled.OpenInNew import androidx.compose.material.icons.filled.Upload import androidx.compose.material.icons.filled.Link import androidx.compose.material.icons.filled.Check import androidx.compose.material.icons.filled.Close import androidx.compose.material.icons.filled.Schedule import androidx.compose.material.icons.filled.Event import androidx.compose.material3.* import androidx.compose.material.icons.filled.Keyboard import androidx.compose.material.icons.filled.AccessTime import androidx.compose.material.icons.filled.Warning import androidx.compose.material.icons.filled.Movie import androidx.compose.material.icons.filled.Audiotrack import androidx.compose.material.icons.filled.Autorenew import androidx.compose.material.icons.filled.DoneAll import androidx.compose.material.icons.filled.Folder import androidx.compose.material.icons.filled.KeyboardArrowRight import androidx.compose.material.icons.filled.KeyboardArrowDown import androidx.compose.ui.text.style.TextAlign import androidx.compose.runtime.* import androidx.compose.animation.core.animateFloatAsState import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.draw.alpha import androidx.compose.ui.graphics.Brush import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.StrokeCap import androidx.compose.ui.layout.ContentScale import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.lifecycle.viewmodel.compose.viewModel import androidx.navigation.NavController import coil.compose.AsyncImage import com.rabbit.downloader.ui.viewmodels.DownloadDetailsViewModel import com.rabbit.downloader.VideoFormat import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.network.model.Aria2File import com.rabbit.downloader.data.Download import com.rabbit.downloader.data.DownloadStatus import com.rabbit.downloader.data.isWaiting import java.io.File import java.util.Locale import android.os.Environment import android.net.ConnectivityManager import android.net.NetworkCapabilities import android.widget.Toast import android.content.Context import android.content.Intent import android.provider.Settings import android.webkit.MimeTypeMap import androidx.core.content.FileProvider import androidx.core.net.toUri import android.content.ClipData import java.text.SimpleDateFormat import java.util.Calendar import java.util.Date import androidx.media3.common.MediaItem import androidx.media3.exoplayer.* import androidx.media3.exoplayer.hls.HlsMediaSource import androidx.media3.exoplayer.source.ProgressiveMediaSource import androidx.media3.common.MimeTypes import androidx.media3.common.util.UnstableApi import androidx.media3.ui.PlayerView import androidx.media3.common.Player import androidx.compose.ui.viewinterop.AndroidView import androidx.lifecycle.Lifecycle import androidx.lifecycle.LifecycleEventObserver import androidx.compose.ui.platform.LocalLifecycleOwner import androidx.compose.runtime.saveable.rememberSaveable import android.app.Activity import android.content.ContextWrapper import android.view.WindowManager</ID>
+    <ID>ImportOrdering:DownloadDetailsViewModel.kt$import android.app.Application import android.util.Log import androidx.lifecycle.AndroidViewModel import androidx.lifecycle.ViewModel import androidx.lifecycle.ViewModelProvider import androidx.lifecycle.viewModelScope import com.rabbit.downloader.data.AppDatabase import com.rabbit.downloader.data.Download import com.rabbit.downloader.data.DownloadRepository import com.rabbit.downloader.YoutubeDLManager import com.rabbit.downloader.VideoMetadata import com.rabbit.downloader.network.Aria2Client import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.network.model.Aria2File import com.rabbit.downloader.network.model.Aria2Uri import com.rabbit.downloader.network.model.JsonRpcParams import com.rabbit.downloader.network.model.JsonRpcRequest import kotlinx.coroutines.flow.* import kotlinx.coroutines.launch import java.io.File import java.util.UUID</ID>
+    <ID>ImportOrdering:DownloadRepository.kt$import android.content.Context import android.net.ConnectivityManager import android.net.NetworkCapabilities import androidx.work.* import com.rabbit.downloader.service.DownloadWorker import com.rabbit.downloader.network.AriaRpcService import com.rabbit.downloader.network.model.JsonRpcParams import com.rabbit.downloader.network.model.JsonRpcRequest import com.rabbit.downloader.util.DownloadStatusTransition import com.rabbit.downloader.util.TorrentNetworkDefaults import kotlinx.coroutines.flow.Flow import java.util.UUID</ID>
+    <ID>ImportOrdering:DownloadWorker.kt$import android.content.Context import android.util.Log import androidx.work.CoroutineWorker import androidx.work.ForegroundInfo import androidx.work.WorkerParameters import com.rabbit.downloader.Aria2ProcessManager import com.rabbit.downloader.NotificationHelper import com.rabbit.downloader.YoutubeDLManager import com.rabbit.downloader.data.AppDatabase import com.rabbit.downloader.data.DownloadRepository import com.rabbit.downloader.network.AriaRpcService import com.rabbit.downloader.network.model.JsonRpcRequest import com.rabbit.downloader.network.model.JsonRpcParams import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.util.PolicyValidator import com.rabbit.downloader.util.DownloadPolicyManager import com.rabbit.downloader.util.NetworkProvider import com.rabbit.downloader.util.BatteryProvider import com.rabbit.downloader.util.TimeProvider import com.rabbit.downloader.util.SettingsProvider import com.rabbit.downloader.data.Download import com.rabbit.downloader.service.core.PolicyGateEvaluator import com.rabbit.downloader.service.core.TaskReconciliationStrategy import com.rabbit.downloader.service.core.WaitingTaskAction import com.rabbit.downloader.service.core.AriaTaskStatusMapper import kotlinx.coroutines.* import java.io.File import java.text.SimpleDateFormat import java.util.* import java.util.concurrent.ConcurrentHashMap import java.net.ConnectException import java.net.Inet4Address import java.net.NetworkInterface import kotlin.math.log10 import kotlin.math.pow import android.net.ConnectivityManager import android.net.NetworkCapabilities import android.net.NetworkRequest import android.content.Intent import android.content.IntentFilter import android.os.BatteryManager import android.os.PowerManager</ID>
+    <ID>ImportOrdering:EngineTaskMatcherTest.kt$import com.rabbit.downloader.data.Download import com.rabbit.downloader.network.model.Aria2Bittorrent import com.rabbit.downloader.network.model.Aria2File import com.rabbit.downloader.network.model.Aria2Info import com.rabbit.downloader.network.model.Aria2Task import com.rabbit.downloader.network.model.Aria2Uri import org.junit.Assert.assertTrue import org.junit.Assert.assertFalse import org.junit.Test</ID>
+    <ID>ImportOrdering:MainActivity.kt$import android.content.Intent import com.rabbit.downloader.R import android.os.Bundle import androidx.lifecycle.ViewModelProvider import androidx.activity.ComponentActivity import androidx.core.content.IntentCompat import androidx.activity.compose.setContent import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.material3.MaterialTheme import androidx.compose.material3.Surface import androidx.compose.runtime.LaunchedEffect import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.ui.Modifier import androidx.navigation.compose.rememberNavController import com.rabbit.downloader.ui.navigation.NavGraph import com.rabbit.downloader.ui.theme.RabbitDownloaderTheme import com.rabbit.downloader.ui.viewmodels.AppViewModel import com.rabbit.downloader.ui.navigation.Screen import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen import android.Manifest import android.content.pm.PackageManager import android.os.Build import androidx.activity.result.contract.ActivityResultContracts import androidx.core.content.ContextCompat</ID>
+    <ID>ImportOrdering:MyApplication.kt$import android.app.Application import android.util.Log import android.content.Intent import android.os.Build import androidx.core.content.edit import androidx.core.content.ContextCompat import com.rabbit.downloader.data.AppDatabase import com.rabbit.downloader.util.YtdlpUpdatePolicy import com.yausername.ffmpeg.FFmpeg import com.yausername.youtubedl_android.YoutubeDL import kotlinx.coroutines.CoroutineScope import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.SupervisorJob import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:NavGraph.kt$import androidx.compose.runtime.Composable import androidx.compose.runtime.getValue import androidx.compose.runtime.produceState import androidx.compose.runtime.remember import androidx.navigation.NavHostController import androidx.navigation.compose.NavHost import androidx.navigation.compose.composable import androidx.navigation.compose.dialog import com.rabbit.downloader.ui.screens.DashboardScreen import com.rabbit.downloader.ui.screens.SettingsScreen import com.rabbit.downloader.ui.screens.AddDownloadScreen import com.rabbit.downloader.ui.screens.OnboardingScreen import com.rabbit.downloader.ui.screens.DownloadDetailsScreen import com.rabbit.downloader.ui.screens.DebugTasksScreen import com.rabbit.downloader.ui.screens.TorrentDiagnosticsScreen import com.rabbit.downloader.ui.viewmodels.AppViewModel</ID>
+    <ID>ImportOrdering:NotificationHelper.kt$import android.annotation.SuppressLint import android.Manifest import android.app.Notification import android.app.NotificationChannel import android.app.NotificationManager import android.app.PendingIntent import android.content.Context import android.content.Intent import android.content.pm.PackageManager import android.os.Build import android.content.pm.ServiceInfo import android.graphics.Bitmap import android.graphics.Canvas import androidx.core.graphics.createBitmap import androidx.core.app.ActivityCompat import androidx.core.app.NotificationCompat import androidx.core.app.NotificationManagerCompat import androidx.core.content.ContextCompat import androidx.core.graphics.drawable.IconCompat import androidx.work.ForegroundInfo import com.rabbit.downloader.R import java.util.zip.CRC32 import kotlin.math.roundToInt</ID>
+    <ID>ImportOrdering:SettingsViewModel.kt$import android.Manifest import android.app.Application import android.net.ConnectivityManager import android.net.NetworkCapabilities import android.os.Build import android.util.Log import android.widget.Toast import androidx.lifecycle.AndroidViewModel import androidx.lifecycle.ViewModel import androidx.lifecycle.ViewModelProvider import androidx.lifecycle.viewModelScope import com.rabbit.downloader.data.AppDatabase import com.rabbit.downloader.data.DownloadRepository import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.StateFlow import kotlinx.coroutines.flow.asStateFlow import kotlinx.coroutines.launch import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.withContext import androidx.core.content.ContextCompat import androidx.core.content.edit import com.rabbit.downloader.network.AriaRpcService import java.io.File import java.net.Inet4Address import java.net.NetworkInterface</ID>
+    <ID>ImportOrdering:TorrentDiagnosticsScreen.kt$import android.app.Application import androidx.compose.foundation.layout.Arrangement import androidx.compose.foundation.layout.Column import androidx.compose.foundation.layout.PaddingValues import androidx.compose.foundation.layout.Row import androidx.compose.foundation.layout.Spacer import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.foundation.layout.fillMaxWidth import androidx.compose.foundation.layout.height import androidx.compose.foundation.layout.padding import androidx.compose.foundation.layout.width import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.items import androidx.compose.material.icons.Icons import androidx.compose.material.icons.filled.ArrowBack import androidx.compose.material.icons.filled.Refresh import androidx.compose.material3.Card import androidx.compose.material3.CardDefaults import androidx.compose.material3.CircularProgressIndicator import androidx.compose.material3.Icon import androidx.compose.material3.IconButton import androidx.compose.material3.MaterialTheme import androidx.compose.material3.Scaffold import androidx.compose.material3.Surface import androidx.compose.material3.Text import androidx.compose.material3.TopAppBar import androidx.compose.material3.TopAppBarDefaults import androidx.compose.material3.Divider import androidx.compose.runtime.Composable import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.ui.Modifier import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.lifecycle.viewmodel.compose.viewModel import androidx.navigation.NavController import com.rabbit.downloader.ui.viewmodels.TorrentDiagnosticsTaskRow import com.rabbit.downloader.ui.viewmodels.TorrentDiagnosticsViewModel import java.util.Locale</ID>
+    <ID>ImportOrdering:VideoPlayerScreen.kt$import androidx.annotation.OptIn import androidx.compose.foundation.background import androidx.compose.foundation.layout.* import androidx.compose.material.icons.Icons import androidx.compose.material.icons.filled.* import androidx.compose.material3.* import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.graphics.Color import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.platform.LocalLifecycleOwner import androidx.compose.ui.unit.dp import androidx.compose.ui.viewinterop.AndroidView import androidx.lifecycle.Lifecycle import androidx.lifecycle.LifecycleEventObserver import androidx.media3.common.MediaItem import androidx.media3.common.Player import androidx.media3.common.MimeTypes import androidx.media3.common.util.UnstableApi import androidx.media3.exoplayer.ExoPlayer import androidx.media3.exoplayer.hls.HlsMediaSource import androidx.media3.exoplayer.source.ProgressiveMediaSource import androidx.media3.ui.PlayerView import androidx.navigation.NavController import androidx.core.net.toUri import android.app.Activity import android.content.Context import android.content.ContextWrapper import android.view.WindowManager</ID>
+    <ID>Indentation:AddDownloadScreen.kt$ </ID>
+    <ID>Indentation:AddDownloadViewModel.kt$AddDownloadViewModel$ </ID>
+    <ID>Indentation:AppDatabase.kt$AppDatabase.Companion$ </ID>
+    <ID>Indentation:DashboardScreen.kt$ </ID>
+    <ID>Indentation:DownloadDetailsScreen.kt$ </ID>
+    <ID>Indentation:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$ </ID>
+    <ID>Indentation:DownloadRepository.kt$DownloadRepository$ </ID>
+    <ID>Indentation:DownloadWorker.kt$DownloadWorker$ </ID>
+    <ID>Indentation:MainActivity.kt$MainActivity$ </ID>
+    <ID>Indentation:NavGraph.kt$ </ID>
+    <ID>Indentation:SettingsViewModel.kt$SettingsViewModel$ </ID>
+    <ID>Indentation:YoutubeDLManager.kt$YoutubeDLManager$ </ID>
+    <ID>InstanceOfCheckForException:AddDownloadViewModel.kt$AddDownloadViewModel$e is CancellationException</ID>
+    <ID>InstanceOfCheckForException:DownloadWorker.kt$DownloadWorker$e is ConnectException</ID>
+    <ID>LargeClass:AddDownloadViewModel.kt$AddDownloadViewModel : AndroidViewModel</ID>
+    <ID>LargeClass:DownloadWorker.kt$DownloadWorker : CoroutineWorker</ID>
+    <ID>LongMethod:AddDownloadScreen.kt$@Composable fun FormatItem( format: VideoFormat, isSelected: Boolean = false, onClick: () -&gt; Unit )</ID>
+    <ID>LongMethod:AddDownloadScreen.kt$@Composable fun TorrentPreviewSection( metadata: AddDownloadViewModel.TorrentMetadata, files: List&lt;com.rabbit.downloader.network.model.Aria2File&gt;, selectedFileIndices: Set&lt;String&gt;, onToggleFile: (String, Boolean) -&gt; Unit, onSelectAll: () -&gt; Unit, onClearAll: () -&gt; Unit )</ID>
+    <ID>LongMethod:AddDownloadScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun AddDownloadScreen(navController: NavController, initialUrl: String? = null)</ID>
+    <ID>LongMethod:AddDownloadViewModel.kt$AddDownloadViewModel$fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedFormatId: String? = null, selectedQuality: String? = null, isSequential: Boolean = false, startImmediately: Boolean = true)</ID>
+    <ID>LongMethod:AddDownloadViewModel.kt$AddDownloadViewModel$fun addTorrentDownload( url: String, isSequential: Boolean = false, startImmediately: Boolean = true, selectedFileIndices: Set&lt;String&gt; = _selectedTorrentFileIndices.value )</ID>
+    <ID>LongMethod:AddDownloadViewModel.kt$AddDownloadViewModel$fun streamVideo(useInternal: Boolean = false)</ID>
+    <ID>LongMethod:AddDownloadViewModel.kt$AddDownloadViewModel$private suspend fun fetchTorrentMetadata(url: String)</ID>
+    <ID>LongMethod:Aria2ProcessManager.kt$Aria2ProcessManager$fun startAria2(): Boolean</ID>
+    <ID>LongMethod:DashboardScreen.kt$@Composable @OptIn(ExperimentalLayoutApi::class) fun DownloadItemCard( download: Download, onActionClick: (String) -&gt; Unit, onClick: () -&gt; Unit )</ID>
+    <ID>LongMethod:DashboardScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun DownloadListContent( downloads: List&lt;Download&gt;, pageIndex: Int, onPause: (String) -&gt; Unit, onResume: (String) -&gt; Unit, onDelete: (Download) -&gt; Unit, onAddLink: () -&gt; Unit, onImportTorrent: () -&gt; Unit, onGoToActive: () -&gt; Unit, onNavigateDetails: (Int) -&gt; Unit, hapticEnabled: Boolean )</ID>
+    <ID>LongMethod:DashboardScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class) @Composable fun DashboardScreen(navController: NavController)</ID>
+    <ID>LongMethod:DebugTasksScreen.kt$@Composable fun DebugTasksScreen(navController: NavController)</ID>
+    <ID>LongMethod:DebugTasksViewModel.kt$DebugTasksViewModel$fun generateDemoData()</ID>
+    <ID>LongMethod:DebugTasksViewModel.kt$DebugTasksViewModel$fun removeEngineOnlyTasks()</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@Composable @androidx.annotation.OptIn(UnstableApi::class) fun VideoPlayerPreview( title: String?, thumbnail: String?, videoPath: String?, url: String?, isCompleted: Boolean )</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@Composable fun MainProgressBar(download: Download?)</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@Composable fun ScheduleSection( download: Download?, onScheduleChange: (Long?) -&gt; Unit )</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@Composable fun SelectableTorrentFileItem( ariaFile: Aria2File, parentStatus: String?, isChecked: Boolean, displayName: String = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }, depth: Int = 0, enabled: Boolean = true, showCheckbox: Boolean = true, onFileClick: (() -&gt; Unit)? = null, onToggle: (Boolean) -&gt; Unit )</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@Composable private fun TorrentDiagnosticsInline( task: Aria2Task?, download: Download?, onOpenNetworkSettings: () -&gt; Unit, onRetryTorrent: () -&gt; Unit )</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun DownloadDetailsScreen( navController: NavController, id: Int, seedingEnabled: Boolean = false, viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application)) )</ID>
+    <ID>LongMethod:DownloadDetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun SpeedLimitSection( title: String, currentValue: Long, onValueChange: (Long) -&gt; Unit, enabled: Boolean = true )</ID>
+    <ID>LongMethod:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$private suspend fun fetchAria2Details(gid: String)</ID>
+    <ID>LongMethod:DownloadRepository.kt$DownloadRepository$suspend fun restartCompletedTorrent(gid: String, selectionOption: String)</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$@Suppress("SpellCheckingInspection") private fun startYoutubeDLDownload(download: Download, scope: CoroutineScope)</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$private suspend fun CoroutineScope.resumeActiveDownloads()</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$private suspend fun mapStoppedTaskStatus( task: Aria2Task, existingDownload: Download, rpcToken: String, activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt; ): String?</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncActiveTasks( activeTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncForegroundAndSecondaryNotifications( rawToken: String, activeTasks: List&lt;Aria2Task&gt;, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncStoppedTasks( activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt;, stoppedTasks: List&lt;Aria2Task&gt;, rpcToken: String, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongMethod:DownloadWorker.kt$DownloadWorker$private suspend fun syncWaitingTasks( waitingTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, remoteEnabledForReconcile: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongMethod:OnboardingScreen.kt$@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class) @Composable fun OnboardingScreen(onFinished: () -&gt; Unit)</ID>
+    <ID>LongMethod:PerformanceAndOpsSections.kt$@Composable fun MaintenanceSection( uiState: SettingsUiState, viewModel: SettingsViewModel )</ID>
+    <ID>LongMethod:PerformanceAndOpsSections.kt$@Composable fun PerformanceSettingsSection( uiState: SettingsUiState, showAdvanced: Boolean, seedingEnabled: Boolean, onUseAria2ForYtdlpChanged: (Boolean) -&gt; Unit, onForceCleanStartChanged: (Boolean) -&gt; Unit, onMaxConcurrentChanged: (String) -&gt; Unit, onDownloadLimitChanged: (String) -&gt; Unit, onUploadLimitChanged: (String) -&gt; Unit, onSeedingChanged: (Boolean) -&gt; Unit, onSeedRatioChanged: (String) -&gt; Unit, onReset: () -&gt; Unit )</ID>
+    <ID>LongMethod:RemoteAccessSection.kt$@Composable fun RemoteAccessSection( context: Context, uiState: SettingsUiState, viewModel: SettingsViewModel, showAdvanced: Boolean )</ID>
+    <ID>LongMethod:SchedulingNetworkSections.kt$@Composable fun NetworkBatterySection( uiState: SettingsUiState, viewModel: SettingsViewModel, showAdvanced: Boolean, onShowUserAgentDialog: () -&gt; Unit )</ID>
+    <ID>LongMethod:SchedulingNetworkSections.kt$@Composable fun SmartSchedulingSection( uiState: SettingsUiState, viewModel: SettingsViewModel )</ID>
+    <ID>LongMethod:SettingsScreen.kt$@Composable fun SettingsScreen( navController: NavController, seedingEnabled: Boolean = false )</ID>
+    <ID>LongMethod:SettingsUiComponents.kt$@Composable fun UserAgentSelectionDialog( initialValue: String, onConfirm: (String) -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
+    <ID>LongMethod:SettingsViewModel.kt$SettingsViewModel$fun resetSection(section: SettingsSection)</ID>
+    <ID>LongMethod:SettingsViewModel.kt$SettingsViewModel$fun runSelfTest()</ID>
+    <ID>LongMethod:TorrentDiagnosticsScreen.kt$@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable fun TorrentDiagnosticsScreen(navController: NavController)</ID>
+    <ID>LongMethod:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$fun refresh()</ID>
+    <ID>LongMethod:VideoPlayerScreen.kt$@OptIn(UnstableApi::class) @Composable fun VideoPlayerScreen( navController: NavController, url: String, title: String? = null, headers: Map&lt;String, String&gt;? = null )</ID>
+    <ID>LongMethod:YoutubeDLManager.kt$YoutubeDLManager$suspend fun startDownload( url: String, dir: File, format: String = "best", extractAudio: Boolean = false, audioQuality: String = "192k", filename: String? = null, processId: String? = null, speedLimit: String = "0", isSequential: Boolean = false, onProgress: (Float, Long, String?, String?, String?, String?) -&gt; Unit // progress, eta, speed, totalSize, downloadedSize, phase ): YoutubeDLResponse?</ID>
+    <ID>LongParameterList:AddDownloadScreen.kt$( metadata: AddDownloadViewModel.TorrentMetadata, files: List&lt;com.rabbit.downloader.network.model.Aria2File&gt;, selectedFileIndices: Set&lt;String&gt;, onToggleFile: (String, Boolean) -&gt; Unit, onSelectAll: () -&gt; Unit, onClearAll: () -&gt; Unit )</ID>
+    <ID>LongParameterList:AddDownloadScreen.kt$( modifier: Modifier = Modifier, title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isSelected: Boolean, activeColor: Color, onClick: () -&gt; Unit )</ID>
+    <ID>LongParameterList:AddDownloadViewModel.kt$AddDownloadViewModel$(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedFormatId: String? = null, selectedQuality: String? = null, isSequential: Boolean = false, startImmediately: Boolean = true)</ID>
+    <ID>LongParameterList:AppDao.kt$AppDao$(gid: String, status: String, progress: Float, speed: String?, uploadSpeed: String?, eta: String?, manualTimestamp: Long = 0, currentTime: Long = System.currentTimeMillis(), forceUpdateTimestamp: Boolean = false)</ID>
+    <ID>LongParameterList:AppDao.kt$AppDao$(url: String, status: String, progress: Float, speed: String?, uploadSpeed: String?, eta: String?, timestamp: Long = 0)</ID>
+    <ID>LongParameterList:DashboardScreen.kt$( downloads: List&lt;Download&gt;, pageIndex: Int, onPause: (String) -&gt; Unit, onResume: (String) -&gt; Unit, onDelete: (Download) -&gt; Unit, onAddLink: () -&gt; Unit, onImportTorrent: () -&gt; Unit, onGoToActive: () -&gt; Unit, onNavigateDetails: (Int) -&gt; Unit, hapticEnabled: Boolean )</ID>
+    <ID>LongParameterList:DownloadDetailsScreen.kt$( ariaFile: Aria2File, parentStatus: String?, isChecked: Boolean, displayName: String = File(ariaFile.path).name.ifBlank { "File ${ariaFile.index}" }, depth: Int = 0, enabled: Boolean = true, showCheckbox: Boolean = true, onFileClick: (() -&gt; Unit)? = null, onToggle: (Boolean) -&gt; Unit )</ID>
+    <ID>LongParameterList:DownloadDetailsScreen.kt$(title: String, url: String, duration: String, res: String, size: String, source: String? = "App")</ID>
+    <ID>LongParameterList:DownloadRepository.kt$DownloadRepository$(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0, notify: Boolean = true)</ID>
+    <ID>LongParameterList:DownloadWorker.kt$DownloadWorker$( activeTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongParameterList:DownloadWorker.kt$DownloadWorker$( activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt;, stoppedTasks: List&lt;Aria2Task&gt;, rpcToken: String, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongParameterList:DownloadWorker.kt$DownloadWorker$( waitingTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, remoteEnabledForReconcile: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>LongParameterList:PerformanceAndOpsSections.kt$( uiState: SettingsUiState, showAdvanced: Boolean, seedingEnabled: Boolean, onUseAria2ForYtdlpChanged: (Boolean) -&gt; Unit, onForceCleanStartChanged: (Boolean) -&gt; Unit, onMaxConcurrentChanged: (String) -&gt; Unit, onDownloadLimitChanged: (String) -&gt; Unit, onUploadLimitChanged: (String) -&gt; Unit, onSeedingChanged: (Boolean) -&gt; Unit, onSeedRatioChanged: (String) -&gt; Unit, onReset: () -&gt; Unit )</ID>
+    <ID>LongParameterList:TorrentDiagnosticsScreen.kt$( internetValidated: Boolean, rpcReachable: Boolean, totalTorrentTasks: Int, activeTorrentTasks: Int, totalConnections: Int, totalDownloadSpeed: Long, hints: List&lt;String&gt; )</ID>
+    <ID>LongParameterList:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$( rpcReachable: Boolean, internetValidated: Boolean, wifiOnly: Boolean, isWifi: Boolean, rows: List&lt;TorrentDiagnosticsTaskRow&gt;, dhtEnabled: String, dht6Enabled: String, trackerCountConfigured: Int )</ID>
+    <ID>LongParameterList:YoutubeDLManager.kt$YoutubeDLManager$( url: String, dir: File, format: String = "best", extractAudio: Boolean = false, audioQuality: String = "192k", filename: String? = null, processId: String? = null, speedLimit: String = "0", isSequential: Boolean = false, onProgress: (Float, Long, String?, String?, String?, String?) -&gt; Unit // progress, eta, speed, totalSize, downloadedSize, phase )</ID>
+    <ID>LoopWithTooManyJumpStatements:AddDownloadViewModel.kt$AddDownloadViewModel$for</ID>
+    <ID>LoopWithTooManyJumpStatements:AddDownloadViewModel.kt$AddDownloadViewModel$while</ID>
+    <ID>LoopWithTooManyJumpStatements:DownloadWorker.kt$DownloadWorker$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DownloadWorker.kt$DownloadWorker$while</ID>
+    <ID>MagicNumber:AddDownloadScreen.kt$1.05f</ID>
+    <ID>MagicNumber:AddDownloadScreen.kt$1024.0</ID>
+    <ID>MagicNumber:AddDownloadScreen.kt$60</ID>
+    <ID>MagicNumber:AddDownloadViewModel.kt$AddDownloadViewModel$1000</ID>
+    <ID>MagicNumber:AddDownloadViewModel.kt$AddDownloadViewModel$2000</ID>
+    <ID>MagicNumber:AddDownloadViewModel.kt$AddDownloadViewModel$210</ID>
+    <ID>MagicNumber:AddDownloadViewModel.kt$AddDownloadViewModel$300</ID>
+    <ID>MagicNumber:AddDownloadViewModel.kt$AddDownloadViewModel$500</ID>
+    <ID>MagicNumber:AddDownloadViewModel.kt$AddDownloadViewModel$90</ID>
+    <ID>MagicNumber:AppViewModel.kt$AppViewModel$1000</ID>
+    <ID>MagicNumber:AppViewModel.kt$AppViewModel$60000</ID>
+    <ID>MagicNumber:Aria2Client.kt$Aria2Client$10</ID>
+    <ID>MagicNumber:Aria2ProcessManager.kt$Aria2ProcessManager$10</ID>
+    <ID>MagicNumber:Aria2ProcessManager.kt$Aria2ProcessManager$100</ID>
+    <ID>MagicNumber:AriaTaskStatusMapper.kt$AriaTaskStatusMapper$100f</ID>
+    <ID>MagicNumber:ClipboardMonitorService.kt$ClipboardMonitorService$1005</ID>
+    <ID>MagicNumber:Color.kt$0xFF000000</ID>
+    <ID>MagicNumber:Color.kt$0xFF006064</ID>
+    <ID>MagicNumber:Color.kt$0xFF00838F</ID>
+    <ID>MagicNumber:Color.kt$0xFF0097A7</ID>
+    <ID>MagicNumber:Color.kt$0xFF00BCD4</ID>
+    <ID>MagicNumber:Color.kt$0xFF050505</ID>
+    <ID>MagicNumber:Color.kt$0xFF0A0A0A</ID>
+    <ID>MagicNumber:Color.kt$0xFF0F0F0F</ID>
+    <ID>MagicNumber:Color.kt$0xFF141414</ID>
+    <ID>MagicNumber:Color.kt$0xFF381E72</ID>
+    <ID>MagicNumber:Color.kt$0xFF4D2B8C</ID>
+    <ID>MagicNumber:Color.kt$0xFF4DB6AC</ID>
+    <ID>MagicNumber:Color.kt$0xFF80DEEA</ID>
+    <ID>MagicNumber:Color.kt$0xFFB2EBF2</ID>
+    <ID>MagicNumber:Color.kt$0xFFCCC2DC</ID>
+    <ID>MagicNumber:Color.kt$0xFFD0BCFF</ID>
+    <ID>MagicNumber:Color.kt$0xFFE0F7FA</ID>
+    <ID>MagicNumber:Color.kt$0xFFE6E1E5</ID>
+    <ID>MagicNumber:DashboardScreen.kt$0.62f</ID>
+    <ID>MagicNumber:DashboardScreen.kt$0.95f</ID>
+    <ID>MagicNumber:DashboardScreen.kt$0xFF1E88E5</ID>
+    <ID>MagicNumber:DashboardScreen.kt$0xFF4CAF50</ID>
+    <ID>MagicNumber:DashboardScreen.kt$0xFFE53935</ID>
+    <ID>MagicNumber:DashboardScreen.kt$0xFFFB8C00</ID>
+    <ID>MagicNumber:DashboardScreen.kt$10</ID>
+    <ID>MagicNumber:DashboardScreen.kt$5</ID>
+    <ID>MagicNumber:DashboardScreen.kt$50</ID>
+    <ID>MagicNumber:DashboardViewModel.kt$DashboardViewModel$5000</ID>
+    <ID>MagicNumber:DebugTasksScreen.kt$0xFF4CAF50</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$0.1</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$0.5f</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$0xFF1E88E5</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$0xFF4CAF50</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$0xFFE53935</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$0xFFFB8C00</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$1.4f</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$1.5f</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$10</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$10.0</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$100</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$100.0</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$1024</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$1024.0</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$3600</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$4</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$5</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$500L</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$5L</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$60</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$9</ID>
+    <ID>MagicNumber:DownloadDetailsScreen.kt$99f</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$0.1</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$100</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$1024.0</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$3600</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$400</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$5000</ID>
+    <ID>MagicNumber:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$60</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$100f</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$10f</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$3</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$30</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$300</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$30000L</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$8</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository$95f</ID>
+    <ID>MagicNumber:DownloadRepository.kt$DownloadRepository.Companion$120000L</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$10</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$100</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$100.0</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$100f</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$1024</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$1024.0</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$1024L</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$10_000L</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$15</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$1500</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$20</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$200</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$3</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$3000</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$3600</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$365</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$4</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$408</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$429</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$5</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$50</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$500</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$60</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$600</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$60_000L</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$80</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$8000</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$86400</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker$99f</ID>
+    <ID>MagicNumber:DownloadWorker.kt$DownloadWorker.&lt;no name provided&gt;$5000L</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$0.50f</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$100</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$1005</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$100f</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$128</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$2000</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$256</ID>
+    <ID>MagicNumber:NotificationHelper.kt$NotificationHelper$8</ID>
+    <ID>MagicNumber:OnboardingScreen.kt$0.5f</ID>
+    <ID>MagicNumber:PerformanceAndOpsSections.kt$0xFF4CAF50</ID>
+    <ID>MagicNumber:RabbitAccessibilityService.kt$RabbitAccessibilityService.&lt;no name provided&gt;$2000</ID>
+    <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$1000</ID>
+    <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$200</ID>
+    <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$5000</ID>
+    <ID>MagicNumber:Theme.kt$0xFF1C1B1F</ID>
+    <ID>MagicNumber:Theme.kt$0xFFF5F5F5</ID>
+    <ID>MagicNumber:TorrentDiagnosticsScreen.kt$1024.0</ID>
+    <ID>MagicNumber:TorrentDiagnosticsScreen.kt$3</ID>
+    <ID>MagicNumber:TorrentDiagnosticsScreen.kt$5</ID>
+    <ID>MagicNumber:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$12</ID>
+    <ID>MagicNumber:WidgetService.kt$ActiveDownloadsRemoteViewsFactory$100</ID>
+    <ID>MagicNumber:WidgetService.kt$ActiveDownloadsRemoteViewsFactory$300000</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$10</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$1000.0</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$1080</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$125</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$144</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$150.0</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$20000.0</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$2500.0</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$3</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$360</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$480</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$5</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$500.0</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$6000.0</ID>
+    <ID>MagicNumber:YoutubeDLManager.kt$YoutubeDLManager$720</ID>
+    <ID>MatchingDeclarationName:OnboardingScreen.kt$OnboardingPage</ID>
+    <ID>MatchingDeclarationName:TorrentFileTree.kt$TorrentFileTreeEntry</ID>
+    <ID>MaxLineLength:ActiveDownloadsWidget.kt$ActiveDownloadsWidget$val itemClickPendingIntent = PendingIntent.getActivity(context, 1, itemClickIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)</ID>
+    <ID>MaxLineLength:ActiveDownloadsWidget.kt$ActiveDownloadsWidget$val refreshPendingIntent = PendingIntent.getBroadcast(context, 0, refreshIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)</ID>
+    <ID>MaxLineLength:AddDownloadScreen.kt$.</ID>
+    <ID>MaxLineLength:AddDownloadScreen.kt$color = if (canSubmit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)</ID>
+    <ID>MaxLineLength:AddDownloadScreen.kt$isSelected = selectedFormatId == null || selectedFormatId == "best" || selectedFormatId == "bestaudio"</ID>
+    <ID>MaxLineLength:AddDownloadScreen.kt$onClick = { viewModel.updateSelectedFormatId(if (selectedFormatType == "Audio") "bestaudio" else "best") }</ID>
+    <ID>MaxLineLength:AddDownloadScreen.kt$tint = if (canSubmit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)</ID>
+    <ID>MaxLineLength:AddDownloadScreen.kt$val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$Log.d("AddDownloadVM", "Overriding HLS format ${selectedFormat.formatId} with stable progressive ${alternative.formatId} for streaming")</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$android.widget.Toast.makeText(getApplication(), "File exists. Delete file to start download. Rabbit cannot overwrite files due to system permissions.", android.widget.Toast.LENGTH_LONG).show()</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$format = if (useYtDlp) (selectedFormatId ?: selectedFormat ?: if (_selectedFormatType.value == "Audio") "bestaudio" else "best") else "best"</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$fun</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$if</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$url.contains("vimeo")</ID>
+    <ID>MaxLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$val fallbackUserAgent = repository.getSetting("user_agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36") ?: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36"</ID>
+    <ID>MaxLineLength:AppDao.kt$AppDao$@Query("UPDATE downloads SET status = :newStatus, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE status IN (:currentStatuses)")</ID>
+    <ID>MaxLineLength:AppDao.kt$AppDao$@Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE gid = :gid")</ID>
+    <ID>MaxLineLength:AppDao.kt$AppDao$@Query("UPDATE downloads SET status = :status, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")</ID>
+    <ID>MaxLineLength:AppDao.kt$AppDao$@Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, uploadSpeed = :uploadSpeed, eta = :eta, lastManualAction = CASE WHEN :timestamp &gt; 0 THEN :timestamp ELSE lastManualAction END WHERE url = :url")</ID>
+    <ID>MaxLineLength:AppDao.kt$AppDao$@Query("UPDATE downloads SET status = :status, progress = :progress, downloadSpeed = :speed, uploadSpeed = :uploadSpeed, eta = :eta, timestamp = CASE WHEN :forceUpdateTimestamp THEN :currentTime ELSE timestamp END, lastManualAction = CASE WHEN :manualTimestamp &gt; 0 THEN :manualTimestamp ELSE lastManualAction END WHERE gid = :gid")</ID>
+    <ID>MaxLineLength:AppDao.kt$AppDao$suspend</ID>
+    <ID>MaxLineLength:Aria2ProcessManager.kt$Aria2ProcessManager$"--bt-tracker=${if (useMobileCompat) TorrentNetworkDefaults.mobileCompatTrackerCsv() else TorrentNetworkDefaults.trackerCsv()}"</ID>
+    <ID>MaxLineLength:Aria2ProcessManager.kt$Aria2ProcessManager$get() = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit").apply { mkdirs() }</ID>
+    <ID>MaxLineLength:ClipboardMonitorService.kt$ClipboardMonitorService$val videoDomains = listOf("youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "x.com", "twitter.com", "facebook.com", "instagram.com")</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$"Rabbit Downloader is an aggregate work. Engines are used via isolated RPC calls and are not part of the proprietary UI codebase."</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("CLOSE", color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("DISCLAIMER: The developers of Rabbit Downloader are not responsible for how you use this tool. Downloading copyrighted material without permission is illegal.", color = MaterialTheme.colorScheme.error)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("Rabbit Downloader", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("Rabbit is a premium, native interface for high-performance downloading. It is powered by independent, world-class open-source engines:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("Tap to view source code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("Version $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("aria2 Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("yt-dlp Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$Text("© 2026 Rabbit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$android.util.Log.d("RabbitOpen", "Open clicked for GID: ${download.gid}, Title: ${download.title}, Path: ${download.filePath}")</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$android.widget.Toast.makeText(context, "Cannot open: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$android.widget.Toast.makeText(context, "Cannot share: file path is unknown", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$android.widget.Toast.makeText(context, "Error opening file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$android.widget.Toast.makeText(context, "Error sharing: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$android.widget.Toast.makeText(context, "File not found: $path", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$it.name.contains(title, ignoreCase = true) || (title.length &gt; 5 &amp;&amp; it.name.contains(title.take(10), ignoreCase = true))</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$leadingIcon = { Icon(Icons.Default.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$leadingIcon = { Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$leadingIcon = { Icon(Icons.Default.PauseCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$leadingIcon = { Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())</ID>
+    <ID>MaxLineLength:DashboardScreen.kt$val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)</ID>
+    <ID>MaxLineLength:DebugTasksScreen.kt$Text("status=${task.status ?: "null"} engine=${task.engine ?: "null"} progress=${"%.1f".format(task.progress)}", style = MaterialTheme.typography.labelSmall)</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$.</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$/* if (metadata?.formats?.isNotEmpty() == true) { val filteredFormats = metadata?.formats ?.filter { f -&gt; val res = f.resolution ?: "" val note = f.note ?: "" // Relaxed filter: show anything with resolution, note, or if it's audio only val isAudio = res.contains("audio only", ignoreCase = true) || f.abr != null (res.isNotBlank() || note.isNotBlank() || isAudio) &amp;&amp; !note.contains("storyboard", ignoreCase = true) } ?.let { formats -&gt; // Separate video and audio formats val videoFormats = formats.filter { it.resolution != null &amp;&amp; !it.resolution.contains("audio only", ignoreCase = true) } .distinctBy { it.resolution } val audioFormats = formats.filter { it.resolution?.contains("audio only", ignoreCase = true) == true || (it.abr != null &amp;&amp; it.resolution == null) } // Group audio by quality tiers: high (&gt;160kbps), medium (128-160kbps), low (&lt;128kbps) val audioByQuality = audioFormats .groupBy { val bitrate = it.abr ?: 0f when { bitrate &gt;= 160 -&gt; "high" bitrate &gt;= 128 -&gt; "medium" else -&gt; "low" } } .mapValues { (_, formats) -&gt; formats.maxByOrNull { it.abr ?: 0f } } .values .filterNotNull() // Combine and sort: videos by resolution desc, then audio by bitrate desc videoFormats.sortedByDescending { format -&gt; format.resolution?.filter { char -&gt; char.isDigit() }?.toIntOrNull() ?: 0 } + audioByQuality.sortedByDescending { it.abr ?: 0f } } ?: emptyList() if (filteredFormats.isNotEmpty() &amp;&amp; !hideQualityPreview) { item { SectionHeader("Available Resolutions / Formats") } items(filteredFormats) { format -&gt; FormatItem( format = format, isSelected = format.formatId == download?.format, showDownloadButton = true, onDownloadClick = { download?.let { dl -&gt; viewModel.startDownloadWithFormat(format.formatId, dl.gid ?: "") } }, onClick = { if (download?.status == "Pending") { download?.gid?.let { gid -&gt; viewModel.updateFormatSelection(gid, format.formatId, format.formatId) } } } ) } } } */</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$Icon(Icons.Default.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$color = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$color = if (scheduledTimeFormatted != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$it.name.contains(title, ignoreCase = true) || (title.length &gt; 5 &amp;&amp; it.name.contains(title.take(10), ignoreCase = true))</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$navController.navigate(com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(uri, dl.title ?: "Video"))</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$tint = if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$val isRunning = download?.status == "Downloading" || download?.status == "Starting" || download?.status == "Seeding"</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$val isRunning = status == "Downloading" || status == "Starting" || status == "Seeding" || status?.startsWith("Waiting") == true</ID>
+    <ID>MaxLineLength:DownloadDetailsScreen.kt$viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application))</ID>
+    <ID>MaxLineLength:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$android.widget.Toast.makeText(getApplication(), "At least one file must be selected", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$android.widget.Toast.makeText(getApplication(), "Failed to apply changes", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$if (h &gt; 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s) else String.format(java.util.Locale.US, "%d:%02d", m, s)</ID>
+    <ID>MaxLineLength:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$repository.allDownloads</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$.</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$android.util.Log.i("DownloadRepository", "Found parent metadata task ${parentTask.gid} for child $childGid. Deleting parent...")</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$android.util.Log.i("DownloadRepository", "Restarting torrent using saved/recovered metadata (${b64Data.length} chars) in dir: ${options["dir"]}")</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$appDao.updateStatus(targetGid, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp, forceUpdateTimestamp = finished)</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$appDao.updateStatusByUrl(targetUrl, status, finalProgress, speed ?: current.downloadSpeed, uploadSpeed ?: current.uploadSpeed, eta ?: current.eta, timestamp)</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$if</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$suspend</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val removeChildReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, childGid))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val removeChildResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, childGid))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val removeParentReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, parentTask.gid))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 300))</ID>
+    <ID>MaxLineLength:DownloadRepository.kt$DownloadRepository$}</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$Log.d("DownloadWorker", "Loop iteration: policyAllowed=$policyAllowed, internetOk=$internetOk, rulesSatisfied=$rulesSatisfied, activeYoutubeDLJobs=${activeYoutubeDLJobs.size}")</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$Log.i("DownloadWorker", "Successfully saved torrent metadata to DB: ${finalFile.absolutePath} (${bytes.size} bytes)")</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$Log.w("DownloadWorker", "Could not find .torrent file for $infoHash in searched dirs: ${searchDirs.joinToString { it.absolutePath }}")</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$if</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$if (current == null || current.status == "Paused" || current.status == "Completed" || current.status == "Error") return@progressJob</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$if (format == "bestaudio" || lowerUrl.endsWith(".mp3") || lowerUrl.endsWith(".wav") || lowerUrl.endsWith(".flac") || lowerUrl.endsWith(".m4a")) return "Music"</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$if (lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".avi") || lowerUrl.endsWith(".mov") || lowerUrl.endsWith(".webm")) return "Video"</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$it.name.contains(finalTitle, ignoreCase = true) || (finalTitle.length &gt; 5 &amp;&amp; it.name.contains(finalTitle.take(10), ignoreCase = true))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$lines.add("${download.title ?: "Video"}: ${String.format(Locale.US, "%.1f", download.progress)}% • ${download.downloadSpeed ?: "Starting"}")</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$searchDirs.add(File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit"))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val changeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = JsonRpcParams.tokenWith(token, updates))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(rpcToken, 0, 50))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val getReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = JsonRpcParams.token(token))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, task.gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, task.gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val targetDir = options["dir"]?.let { File(it) } ?: File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit")</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>MaxLineLength:DownloadWorker.kt$DownloadWorker$}</ID>
+    <ID>MaxLineLength:PerformanceAndOpsSections.kt$Text("Checking for updates...", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:PerformanceAndOpsSections.kt$Text("yt-dlp version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:PerformanceAndOpsSections.kt$Text(if (uiState.ytdlpLatestVersion != null &amp;&amp; uiState.ytdlpLatestVersion != uiState.ytdlpVersion) "Update Engine Now" else "Check for Engine Updates")</ID>
+    <ID>MaxLineLength:PerformanceAndOpsSections.kt$Text(uiState.ytdlpLatestVersion ?: "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)</ID>
+    <ID>MaxLineLength:RabbitAccessibilityService.kt$RabbitAccessibilityService$val videoDomains = listOf("youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "x.com", "twitter.com", "facebook.com", "instagram.com")</ID>
+    <ID>MaxLineLength:RemoteAccessSection.kt$Text("Connection Details", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:Screen.kt$Screen.Player$"player?url=${java.net.URLEncoder.encode(url, "UTF-8").replace("+", "%20")}&amp;title=${java.net.URLEncoder.encode(title, "UTF-8").replace("+", "%20")}${if (headersJson != null) "&amp;headers=${java.net.URLEncoder.encode(headersJson, "UTF-8").replace("+", "%20")}" else ""}"</ID>
+    <ID>MaxLineLength:SettingsViewModel.kt$SettingsUiState$val userAgent: String = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Mobile Safari/537.36"</ID>
+    <ID>MaxLineLength:TorrentDiagnosticsScreen.kt$text = "RPC ${yesNo(rpcReachable, "OK", "Fail")} • Internet ${yesNo(internetValidated, "OK", "Fail")} • Risk score $riskScore"</ID>
+    <ID>MaxLineLength:UserAgentPresets.kt$UserAgentPresets$"Chrome (Android)" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"</ID>
+    <ID>MaxLineLength:UserAgentPresets.kt$UserAgentPresets$"Chrome (Windows)" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"</ID>
+    <ID>MaxLineLength:UserAgentPresets.kt$UserAgentPresets$"Edge (Windows)" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0"</ID>
+    <ID>MaxLineLength:UserAgentPresets.kt$UserAgentPresets$"Safari (macOS)" to "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15"</ID>
+    <ID>MaxLineLength:YoutubeDLManager.kt$YoutubeDLManager$android.util.Log.d("YoutubeDLManager", "Parsed ${formats.size} formats. First few: ${formats.take(3).map { "${it.resolution} (${it.protocol})" }}")</ID>
+    <ID>MaxLineLength:YoutubeDLManager.kt$YoutubeDLManager$if</ID>
+    <ID>MaxLineLength:YoutubeDLManager.kt$YoutubeDLManager.Companion$const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"</ID>
+    <ID>MaximumLineLength:ActiveDownloadsWidget.kt$ActiveDownloadsWidget$ </ID>
+    <ID>MaximumLineLength:AddDownloadScreen.kt$ </ID>
+    <ID>MaximumLineLength:AddDownloadViewModel.kt$AddDownloadViewModel$ </ID>
+    <ID>MaximumLineLength:AppDao.kt$AppDao$ </ID>
+    <ID>MaximumLineLength:AppViewModel.kt$AppViewModel$ </ID>
+    <ID>MaximumLineLength:Aria2ProcessManager.kt$Aria2ProcessManager$ </ID>
+    <ID>MaximumLineLength:Aria2Service.kt$Aria2Service$ </ID>
+    <ID>MaximumLineLength:AriaRpcService.kt$AriaRpcService$ </ID>
+    <ID>MaximumLineLength:ClipboardMonitorService.kt$ClipboardMonitorService$ </ID>
+    <ID>MaximumLineLength:DashboardScreen.kt$ </ID>
+    <ID>MaximumLineLength:DashboardViewModel.kt$DashboardViewModel$ </ID>
+    <ID>MaximumLineLength:DebugTasksScreen.kt$ </ID>
+    <ID>MaximumLineLength:DownloadDetailsScreen.kt$ </ID>
+    <ID>MaximumLineLength:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$ </ID>
+    <ID>MaximumLineLength:DownloadRepository.kt$DownloadRepository$ </ID>
+    <ID>MaximumLineLength:DownloadWorker.kt$DownloadWorker$ </ID>
+    <ID>MaximumLineLength:EngineTaskMatcher.kt$EngineTaskMatcher$ </ID>
+    <ID>MaximumLineLength:MainActivity.kt$MainActivity$ </ID>
+    <ID>MaximumLineLength:NotificationHelper.kt$NotificationHelper$ </ID>
+    <ID>MaximumLineLength:OnboardingScreen.kt$ </ID>
+    <ID>MaximumLineLength:PerformanceAndOpsSections.kt$ </ID>
+    <ID>MaximumLineLength:RabbitAccessibilityService.kt$RabbitAccessibilityService$ </ID>
+    <ID>MaximumLineLength:RemoteAccessSection.kt$ </ID>
+    <ID>MaximumLineLength:SchedulingNetworkSections.kt$ </ID>
+    <ID>MaximumLineLength:Screen.kt$Screen.Player$ </ID>
+    <ID>MaximumLineLength:SettingsScreen.kt$ </ID>
+    <ID>MaximumLineLength:SettingsViewModel.kt$SettingsUiState$ </ID>
+    <ID>MaximumLineLength:SettingsViewModel.kt$SettingsViewModel$ </ID>
+    <ID>MaximumLineLength:TorrentDiagnosticsScreen.kt$ </ID>
+    <ID>MaximumLineLength:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$ </ID>
+    <ID>MaximumLineLength:UserAgentPresets.kt$UserAgentPresets$ </ID>
+    <ID>MaximumLineLength:YoutubeDLManager.kt$YoutubeDLManager$ </ID>
+    <ID>MaximumLineLength:YoutubeDLManager.kt$YoutubeDLManager.Companion$ </ID>
+    <ID>MultiLineIfElse:AddDownloadViewModel.kt$AddDownloadViewModel$null</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$"Engine: ${activeDownloads.size} Task${if (activeDownloads.size &gt; 1) "s" else ""}"</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$"Engine: Idle"</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$Color.Gray</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$MaterialTheme.colorScheme.onTertiaryContainer</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$MaterialTheme.colorScheme.primary</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$MaterialTheme.colorScheme.surfaceVariant</ID>
+    <ID>MultiLineIfElse:DashboardScreen.kt$MaterialTheme.colorScheme.tertiaryContainer</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$0f</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$MaterialTheme.colorScheme.onTertiaryContainer</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$MaterialTheme.colorScheme.surfaceVariant</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$MaterialTheme.colorScheme.tertiaryContainer</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$String.format(Locale.US, "%.0f KB/s", kb)</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$String.format(Locale.US, "%.1f MB/s", kb / 1024.0)</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$String.format(Locale.US, "%.2f GB", it / (1024.0 * 1024 * 1024))</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$String.format(Locale.US, "%.2f MB", it / (1024.0 * 1024))</ID>
+    <ID>MultiLineIfElse:DownloadDetailsScreen.kt$null</ID>
+    <ID>MultiLineIfElse:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$0f</ID>
+    <ID>MultiLineIfElse:DownloadRepository.kt$DownloadRepository$android.util.Log.e("DownloadRepository", "addTorrent failed: ${resp.code()} ${resp.errorBody()?.string()}")</ID>
+    <ID>MultiLineIfElse:DownloadRepository.kt$DownloadRepository$android.util.Log.e("DownloadRepository", "addUri failed: ${resp.code()} ${resp.errorBody()?.string()}")</ID>
+    <ID>MultiLineIfElse:DownloadRepository.kt$DownloadRepository$newGid = resp.body()?.result</ID>
+    <ID>MultiLineIfElse:DownloadRepository.kt$DownloadRepository$null</ID>
+    <ID>MultiLineIfElse:DownloadWorker.kt$DownloadWorker$"--"</ID>
+    <ID>MultiLineIfElse:DownloadWorker.kt$DownloadWorker$0f</ID>
+    <ID>MultiLineIfElse:DownloadWorker.kt$DownloadWorker$String.format(Locale.US, "%.1f MB/s", bytesPerSec / (1024.0 * 1024.0))</ID>
+    <ID>MultiLineIfElse:DownloadWorker.kt$DownloadWorker$String.format(Locale.US, "%d KB/s", bytesPerSec / 1024)</ID>
+    <ID>MultiLineIfElse:EngineTaskMatcher.kt$EngineTaskMatcher$return true</ID>
+    <ID>MultiLineIfElse:NavGraph.kt$null</ID>
+    <ID>MultiLineIfElse:OnboardingScreen.kt$Color.LightGray.copy(alpha = 0.5f)</ID>
+    <ID>MultiLineIfElse:OnboardingScreen.kt$pages[pagerState.currentPage].color</ID>
+    <ID>MultiLineIfElse:Screen.kt$Screen.AddDownload$"add_download"</ID>
+    <ID>MultiLineIfElse:SettingsViewModel.kt$SettingsViewModel$"1.36.0"</ID>
+    <ID>MultiLineIfElse:YoutubeDLManager.kt$YoutubeDLManager$"${width}x${height}"</ID>
+    <ID>MultiLineIfElse:YoutubeDLManager.kt$YoutubeDLManager$f["format_note"] as? String ?: f["format"] as? String</ID>
+    <ID>NestedBlockDepth:AddDownloadViewModel.kt$AddDownloadViewModel$private suspend fun forceCleanStartForTorrent(token: String, metadataName: String, infoHashHint: String?)</ID>
+    <ID>NestedBlockDepth:Aria2ProcessManager.kt$Aria2ProcessManager$fun startAria2(): Boolean</ID>
+    <ID>NestedBlockDepth:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$private suspend fun fetchAria2Details(gid: String)</ID>
+    <ID>NestedBlockDepth:DownloadRepository.kt$DownloadRepository$private fun cleanupCancelledTorrentArtifacts(download: Download, snapshot: TorrentCleanupSnapshot?)</ID>
+    <ID>NestedBlockDepth:DownloadRepository.kt$DownloadRepository$private fun performFileDeletion(download: Download)</ID>
+    <ID>NestedBlockDepth:DownloadRepository.kt$DownloadRepository$suspend fun restartCompletedTorrent(gid: String, selectionOption: String)</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private fun getLocalIpAddress(): String</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun CoroutineScope.resumeActiveDownloads()</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun CoroutineScope.startPollingLoop()</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun addAria2Download(download: Download)</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun mapStoppedTaskStatus( task: Aria2Task, existingDownload: Download, rpcToken: String, activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt; ): String?</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun syncActiveTasks( activeTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun syncGlobalSettings()</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun syncStoppedTasks( activeTasks: List&lt;Aria2Task&gt;, waitingTasks: List&lt;Aria2Task&gt;, stoppedTasks: List&lt;Aria2Task&gt;, rpcToken: String, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>NestedBlockDepth:DownloadWorker.kt$DownloadWorker$private suspend fun syncWaitingTasks( waitingTasks: List&lt;Aria2Task&gt;, rulesSatisfied: Boolean, rpcToken: String, seedingEnabled: Boolean, remoteEnabledForReconcile: Boolean, getDownloadCached: suspend (String) -&gt; Download?, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>NestedBlockDepth:MainActivity.kt$MainActivity$private fun handleIntent(intent: Intent?, viewModel: AppViewModel)</ID>
+    <ID>NestedBlockDepth:RabbitAccessibilityService.kt$RabbitAccessibilityService$private fun checkClipboard()</ID>
+    <ID>NestedBlockDepth:SettingsViewModel.kt$SettingsViewModel$private fun getLocalIpAddress(): String</ID>
+    <ID>NoBlankLineBeforeRbrace:AddDownloadViewModel.kt$AddDownloadViewModel$ </ID>
+    <ID>NoBlankLineBeforeRbrace:Aria2ProcessManager.kt$Aria2ProcessManager$ </ID>
+    <ID>NoBlankLineBeforeRbrace:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$ </ID>
+    <ID>NoBlankLineBeforeRbrace:DownloadRepository.kt$DownloadRepository$ </ID>
+    <ID>NoBlankLineBeforeRbrace:MyApplication.kt$MyApplication$ </ID>
+    <ID>NoConsecutiveBlankLines:AddDownloadScreen.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:AddDownloadViewModel.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:AddDownloadViewModel.kt$AddDownloadViewModel$ </ID>
+    <ID>NoConsecutiveBlankLines:AppLog.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:Aria2ProcessManager.kt$Aria2ProcessManager$ </ID>
+    <ID>NoConsecutiveBlankLines:AriaTaskSnapshotService.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:AriaTaskSnapshotServiceTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:AriaTaskStatusMapper.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:AriaTaskStatusMapperTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DashboardViewModel.kt$DashboardViewModel$ </ID>
+    <ID>NoConsecutiveBlankLines:DebugTasksViewModel.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadDetailsScreen.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadDetailsViewModel.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadRepository.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadStatus.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadStatusTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadStatusTransition.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadStatusTransitionTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadWorker.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:DownloadWorker.kt$DownloadWorker$ </ID>
+    <ID>NoConsecutiveBlankLines:JsonRpcParamsTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:NotificationHelper.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:NotificationHelper.kt$NotificationHelper$ </ID>
+    <ID>NoConsecutiveBlankLines:PolicyGateEvaluator.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:PolicyGateEvaluatorTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:SettingsViewModel.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:SettingsViewModel.kt$SettingsViewModel$ </ID>
+    <ID>NoConsecutiveBlankLines:TaskReconciliationStrategy.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:TaskReconciliationStrategyTest.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:VideoPlayerScreen.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:YtdlpUpdatePolicy.kt$ </ID>
+    <ID>NoConsecutiveBlankLines:YtdlpUpdatePolicyTest.kt$ </ID>
+    <ID>NoEmptyFirstLineInMethodBlock:AddDownloadViewModel.kt$AddDownloadViewModel$ </ID>
+    <ID>NoEmptyFirstLineInMethodBlock:DownloadDetailsScreen.kt$ </ID>
+    <ID>NoEmptyFirstLineInMethodBlock:DownloadWorker.kt$DownloadWorker$ </ID>
+    <ID>NoEmptyFirstLineInMethodBlock:YoutubeDLManager.kt$YoutubeDLManager$ </ID>
+    <ID>NoMultipleSpaces:YoutubeDLManager.kt$YoutubeDLManager$ </ID>
+    <ID>NoTrailingSpaces:ActiveDownloadsWidget.kt$ActiveDownloadsWidget$ </ID>
+    <ID>NoTrailingSpaces:AddDownloadScreen.kt$ </ID>
+    <ID>NoTrailingSpaces:AddDownloadScreen.kt$// For Video, we now allow DASH formats (vcodec only) because yt-dlp </ID>
+    <ID>NoTrailingSpaces:AddDownloadViewModel.kt$AddDownloadViewModel$ </ID>
+    <ID>NoTrailingSpaces:AddDownloadViewModel.kt$AddDownloadViewModel$// Progressive streams usually have protocol 'https' or 'http' in yt-dlp, </ID>
+    <ID>NoTrailingSpaces:AppDao.kt$AppDao$ </ID>
+    <ID>NoTrailingSpaces:AppViewModel.kt$AppViewModel$ </ID>
+    <ID>NoTrailingSpaces:Aria2ProcessManager.kt$Aria2ProcessManager$ </ID>
+    <ID>NoTrailingSpaces:Aria2Service.kt$Aria2Service$ </ID>
+    <ID>NoTrailingSpaces:ClipboardMonitorService.kt$ClipboardMonitorService$ </ID>
+    <ID>NoTrailingSpaces:DashboardScreen.kt$ </ID>
+    <ID>NoTrailingSpaces:DashboardScreen.kt$/* // Hidden as per request IconButton( onClick = { onActionClick("Delete") }, modifier = Modifier.size(32.dp) ) { Icon( Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp) ) } Spacer(modifier = Modifier.width(16.dp)) */</ID>
+    <ID>NoTrailingSpaces:DashboardViewModel.kt$DashboardViewModel$ </ID>
+    <ID>NoTrailingSpaces:DashboardViewModel.kt$DashboardViewModel$// Alternatively, we check if we recently added one? </ID>
+    <ID>NoTrailingSpaces:DashboardViewModel.kt$DashboardViewModel$// Depending on DB schema, this might be heavy. </ID>
+    <ID>NoTrailingSpaces:Download.kt$Download$ </ID>
+    <ID>NoTrailingSpaces:DownloadDetailsScreen.kt$ </ID>
+    <ID>NoTrailingSpaces:DownloadDetailsScreen.kt$/* if (metadata?.formats?.isNotEmpty() == true) { val filteredFormats = metadata?.formats ?.filter { f -&gt; val res = f.resolution ?: "" val note = f.note ?: "" // Relaxed filter: show anything with resolution, note, or if it's audio only val isAudio = res.contains("audio only", ignoreCase = true) || f.abr != null (res.isNotBlank() || note.isNotBlank() || isAudio) &amp;&amp; !note.contains("storyboard", ignoreCase = true) } ?.let { formats -&gt; // Separate video and audio formats val videoFormats = formats.filter { it.resolution != null &amp;&amp; !it.resolution.contains("audio only", ignoreCase = true) } .distinctBy { it.resolution } val audioFormats = formats.filter { it.resolution?.contains("audio only", ignoreCase = true) == true || (it.abr != null &amp;&amp; it.resolution == null) } // Group audio by quality tiers: high (&gt;160kbps), medium (128-160kbps), low (&lt;128kbps) val audioByQuality = audioFormats .groupBy { val bitrate = it.abr ?: 0f when { bitrate &gt;= 160 -&gt; "high" bitrate &gt;= 128 -&gt; "medium" else -&gt; "low" } } .mapValues { (_, formats) -&gt; formats.maxByOrNull { it.abr ?: 0f } } .values .filterNotNull() // Combine and sort: videos by resolution desc, then audio by bitrate desc videoFormats.sortedByDescending { format -&gt; format.resolution?.filter { char -&gt; char.isDigit() }?.toIntOrNull() ?: 0 } + audioByQuality.sortedByDescending { it.abr ?: 0f } } ?: emptyList() if (filteredFormats.isNotEmpty() &amp;&amp; !hideQualityPreview) { item { SectionHeader("Available Resolutions / Formats") } items(filteredFormats) { format -&gt; FormatItem( format = format, isSelected = format.formatId == download?.format, showDownloadButton = true, onDownloadClick = { download?.let { dl -&gt; viewModel.startDownloadWithFormat(format.formatId, dl.gid ?: "") } }, onClick = { if (download?.status == "Pending") { download?.gid?.let { gid -&gt; viewModel.updateFormatSelection(gid, format.formatId, format.formatId) } } } ) } } } */</ID>
+    <ID>NoTrailingSpaces:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$ </ID>
+    <ID>NoTrailingSpaces:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$// Note: using repository.allDownloads as a trigger is a bit hacky, butrepository doesn't have a settings flow yet. </ID>
+    <ID>NoTrailingSpaces:DownloadPolicyManager.kt$DownloadPolicyManager$ </ID>
+    <ID>NoTrailingSpaces:DownloadPolicyManagerTest.kt$DownloadPolicyManagerTest$ </ID>
+    <ID>NoTrailingSpaces:DownloadRepository.kt$DownloadRepository$ </ID>
+    <ID>NoTrailingSpaces:DownloadRepository.kt$DownloadRepository$// For aria2, seed-ratio=0 means seed forever if it's set globally, but </ID>
+    <ID>NoTrailingSpaces:DownloadRepository.kt$DownloadRepository$// IMPORTANT: Force aria2 to check existing files when reseeding, </ID>
+    <ID>NoTrailingSpaces:DownloadRepository.kt$DownloadRepository$// If ratio is 0.0, it means seed forever. In aria2, seed-time=0 can also be used, </ID>
+    <ID>NoTrailingSpaces:DownloadRepository.kt$DownloadRepository$// Recursively remove? Or just call remove on child. </ID>
+    <ID>NoTrailingSpaces:DownloadWorker.kt$DownloadWorker$ </ID>
+    <ID>NoTrailingSpaces:MainActivity.kt$MainActivity$ </ID>
+    <ID>NoTrailingSpaces:MyApplication.kt$MyApplication$ </ID>
+    <ID>NoTrailingSpaces:NavGraph.kt$ </ID>
+    <ID>NoTrailingSpaces:NotificationHelper.kt$NotificationHelper$ </ID>
+    <ID>NoTrailingSpaces:NotificationHelper.kt$NotificationHelper$// Adaptive icons have a lot of padding (the "safe zone"). </ID>
+    <ID>NoTrailingSpaces:RabbitAccessibilityService.kt$RabbitAccessibilityService$ </ID>
+    <ID>NoTrailingSpaces:Screen.kt$Screen.Player$ </ID>
+    <ID>NoTrailingSpaces:SettingsViewModel.kt$SettingsViewModel$ </ID>
+    <ID>NoTrailingSpaces:UserAgentPresets.kt$UserAgentPresets$ </ID>
+    <ID>NoTrailingSpaces:VideoPlayerScreen.kt$ </ID>
+    <ID>NoTrailingSpaces:WidgetService.kt$ActiveDownloadsRemoteViewsFactory$ </ID>
+    <ID>NoTrailingSpaces:YoutubeDLManager.kt$YoutubeDLManager$ </ID>
+    <ID>NoTrailingSpaces:YoutubeDLManager.kt$YoutubeDLManager$// If it's a numeric format ID, we pair it with bestaudio but avoid the /b fallback </ID>
+    <ID>NoTrailingSpaces:YoutubeDLManager.kt$YoutubeDLManager$// If it's a specific format ID, we usually want to pair it with bestaudio so yt-dlp </ID>
+    <ID>NoTrailingSpaces:YoutubeDLManager.kt$YoutubeDLManager$// We also cap the bitrate based on resolution to avoid common yt-dlp estimation </ID>
+    <ID>NoUnusedImports:AddDownloadViewModel.kt$com.rabbit.downloader.ui.viewmodels.AddDownloadViewModel.kt</ID>
+    <ID>NoUnusedImports:DashboardScreen.kt$com.rabbit.downloader.ui.screens.DashboardScreen.kt</ID>
+    <ID>NoUnusedImports:MainActivity.kt$com.rabbit.downloader.MainActivity.kt</ID>
+    <ID>NoUnusedImports:MyApplication.kt$com.rabbit.downloader.MyApplication.kt</ID>
+    <ID>NoUnusedImports:NotificationHelper.kt$com.rabbit.downloader.NotificationHelper.kt</ID>
+    <ID>NoUnusedImports:RabbitAccessibilityService.kt$com.rabbit.downloader.service.RabbitAccessibilityService.kt</ID>
+    <ID>NoUnusedImports:VideoPlayerScreen.kt$com.rabbit.downloader.ui.screens.VideoPlayerScreen.kt</ID>
+    <ID>NoWildcardImports:AddDownloadScreen.kt$import androidx.compose.animation.*</ID>
+    <ID>NoWildcardImports:AddDownloadScreen.kt$import androidx.compose.animation.core.*</ID>
+    <ID>NoWildcardImports:AddDownloadScreen.kt$import androidx.compose.foundation.*</ID>
+    <ID>NoWildcardImports:AddDownloadScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>NoWildcardImports:AddDownloadScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>NoWildcardImports:AddDownloadScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>NoWildcardImports:AddDownloadViewModel.kt$import kotlinx.coroutines.*</ID>
+    <ID>NoWildcardImports:AriaNgScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>NoWildcardImports:AriaNgScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>NoWildcardImports:DashboardScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>NoWildcardImports:DashboardScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>NoWildcardImports:DownloadDetailsScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>NoWildcardImports:DownloadDetailsScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>NoWildcardImports:DownloadDetailsScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>NoWildcardImports:DownloadDetailsScreen.kt$import androidx.media3.exoplayer.*</ID>
+    <ID>NoWildcardImports:DownloadDetailsScreen.kt$import kotlin.math.*</ID>
+    <ID>NoWildcardImports:DownloadDetailsViewModel.kt$import kotlinx.coroutines.flow.*</ID>
+    <ID>NoWildcardImports:DownloadRepository.kt$import androidx.work.*</ID>
+    <ID>NoWildcardImports:DownloadWorker.kt$import kotlinx.coroutines.*</ID>
+    <ID>NoWildcardImports:OnboardingScreen.kt$import androidx.compose.animation.*</ID>
+    <ID>NoWildcardImports:OnboardingScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>NoWildcardImports:OnboardingScreen.kt$import androidx.compose.material.icons.filled.*</ID>
+    <ID>NoWildcardImports:OnboardingScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>NoWildcardImports:OnboardingScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>NoWildcardImports:VideoPlayerScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>NoWildcardImports:VideoPlayerScreen.kt$import androidx.compose.material.icons.filled.*</ID>
+    <ID>NoWildcardImports:VideoPlayerScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>NoWildcardImports:VideoPlayerScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>ParameterListWrapping:AppDao.kt$AppDao$(gid: String, status: String, progress: Float, speed: String?, uploadSpeed: String?, eta: String?, manualTimestamp: Long = 0, currentTime: Long = System.currentTimeMillis(), forceUpdateTimestamp: Boolean = false)</ID>
+    <ID>ParameterListWrapping:AppDao.kt$AppDao$(url: String, status: String, progress: Float, speed: String?, uploadSpeed: String?, eta: String?, timestamp: Long = 0)</ID>
+    <ID>ParameterListWrapping:Aria2Service.kt$Aria2Service$(@Body request: JsonRpcRequest)</ID>
+    <ID>ParameterListWrapping:AriaRpcService.kt$AriaRpcService$(request: JsonRpcRequest)</ID>
+    <ID>ParameterListWrapping:YoutubeDLManager.kt$YoutubeDLManager$(Float, Long, String?, String?, String?, String?)</ID>
+    <ID>ParameterWrapping:DownloadDetailsScreen.kt$viewModel: DownloadDetailsViewModel = viewModel(factory = DownloadDetailsViewModel.Factory(LocalContext.current.applicationContext as android.app.Application))</ID>
+    <ID>PrintStackTrace:DownloadDetailsScreen.kt$e</ID>
+    <ID>PrintStackTrace:SettingsViewModel.kt$SettingsViewModel$ex</ID>
+    <ID>PrintStackTrace:YoutubeDLManager.kt$YoutubeDLManager$e</ID>
+    <ID>PropertyWrapping:ClipboardMonitorService.kt$ClipboardMonitorService$val videoDomains = listOf("youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "x.com", "twitter.com", "facebook.com", "instagram.com")</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val removeChildReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, childGid))</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val removeChildResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, childGid))</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val removeParentReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, parentTask.gid))</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>PropertyWrapping:DownloadRepository.kt$DownloadRepository$val stoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(token, 0, 300))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val activeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellActive", params = JsonRpcParams.token(token))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val changeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = JsonRpcParams.tokenWith(token, updates))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val fullStoppedReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStopped", params = JsonRpcParams.tokenWith(rpcToken, 0, 50))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val getReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.getGlobalOption", params = JsonRpcParams.token(token))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val pauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pause", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val removeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.remove", params = JsonRpcParams.tokenWith(token, task.gid))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val removeResultReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.removeDownloadResult", params = JsonRpcParams.tokenWith(token, task.gid))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.addTorrent", params = params)</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val req = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.pauseAll", params = JsonRpcParams.token(token))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val saveReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.saveSession", params = JsonRpcParams.token(token))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val statusReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.tellStatus", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(rpcToken, task.gid))</ID>
+    <ID>PropertyWrapping:DownloadWorker.kt$DownloadWorker$val unpauseReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.unpause", params = JsonRpcParams.tokenWith(token, gid))</ID>
+    <ID>PropertyWrapping:MainActivity.kt$MainActivity$val permissions = mutableListOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_MEDIA_VIDEO)</ID>
+    <ID>PropertyWrapping:RabbitAccessibilityService.kt$RabbitAccessibilityService$val videoDomains = listOf("youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "x.com", "twitter.com", "facebook.com", "instagram.com")</ID>
+    <ID>ReturnCount:AccessibilityUtils.kt$AccessibilityUtils$fun isAccessibilityServiceEnabled(context: Context): Boolean</ID>
+    <ID>ReturnCount:Aria2ProcessManager.kt$Aria2ProcessManager$fun startAria2(): Boolean</ID>
+    <ID>ReturnCount:DownloadDetailsScreen.kt$private fun resolveExistingDownloadPath(filePath: String?, title: String?): String?</ID>
+    <ID>ReturnCount:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$private fun loadFallbackFilesFromStorage(download: Download): Boolean</ID>
+    <ID>ReturnCount:DownloadPolicyManager.kt$DownloadPolicyManager$fun canDownload(scheduledTime: Long? = null): Boolean</ID>
+    <ID>ReturnCount:DownloadPolicyManager.kt$DownloadPolicyManager$private fun isWithinTimeRange(start: String, end: String, now: String): Boolean</ID>
+    <ID>ReturnCount:DownloadRepository.kt$DownloadRepository$suspend fun restartCompletedTorrent(gid: String, selectionOption: String)</ID>
+    <ID>ReturnCount:DownloadRepository.kt$DownloadRepository$suspend fun updateStatus(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0, notify: Boolean = true)</ID>
+    <ID>ReturnCount:DownloadRepository.kt$DownloadRepository.Companion$fun isRecentlyDeleted(gid: String?): Boolean</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$fun areLimitsEqual(ariaVal: String?, dbVal: String?): Boolean</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun calculateProgress(task: Aria2Task): Float</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun calculateSelectedSizes(task: Aria2Task): Pair&lt;Long, Long&gt;</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun formatEta(seconds: Long): String</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun getAria2TaskName(task: Aria2Task): String?</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun inferCategory(download: Download): String</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun isCategoryWindowAllowed(download: Download): Boolean</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun isInternetConnected(): Boolean</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun isRetryableError(message: String?): Boolean</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun isWifiConnected(): Boolean</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private fun parseSizeToBytes(sizeStr: String): Long</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private suspend fun handleOrphanedTask(task: Aria2Task): Download?</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private suspend fun scheduleRetry(download: Download, progress: Float, reason: String): String</ID>
+    <ID>ReturnCount:DownloadWorker.kt$DownloadWorker$private suspend fun syncForegroundAndSecondaryNotifications( rawToken: String, activeTasks: List&lt;Aria2Task&gt;, downloadCache: MutableMap&lt;String, Download?&gt; )</ID>
+    <ID>ReturnCount:EngineTaskMatcher.kt$EngineTaskMatcher$fun isRepresentedInDb( task: Aria2Task, dbTasks: List&lt;Download&gt;, dbGids: Set&lt;String&gt;, dbInfoHashes: Set&lt;String&gt;, dbUrls: Set&lt;String&gt; ): Boolean</ID>
+    <ID>ReturnCount:SettingsViewModel.kt$SettingsViewModel$private fun isInternetValidated(): Boolean</ID>
+    <ID>ReturnCount:TaskReconciliationStrategy.kt$TaskReconciliationStrategy$fun resolveWaitingTask( rulesSatisfied: Boolean, engineStatus: String, dbStatus: String?, recentlyEdited: Boolean ): WaitingTaskAction</ID>
+    <ID>ReturnCount:YoutubeDLManager.kt$YoutubeDLManager$private fun detectPhase(line: String, previous: String): String</ID>
+    <ID>ReturnCount:YtdlpUpdatePolicy.kt$YtdlpUpdatePolicy$fun shouldRunStartupAutoUpdate( autoUpdateEnabled: Boolean, lastUpdateAtMs: Long, nowMs: Long, minIntervalMs: Long = DEFAULT_AUTO_UPDATE_INTERVAL_MS ): Boolean</ID>
+    <ID>SpacingAroundCurly:DownloadWorker.kt$DownloadWorker${</ID>
+    <ID>SpacingAroundKeyword:DownloadDetailsScreen.kt$catch</ID>
+    <ID>SpacingAroundKeyword:DownloadDetailsScreen.kt$else</ID>
+    <ID>SpacingAroundKeyword:NavGraph.kt$catch</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:DownloadWorker.kt$DownloadWorker$@Suppress("SpellCheckingInspection") private fun startYoutubeDLDownload(download: Download, scope: CoroutineScope)</ID>
+    <ID>SpacingBetweenDeclarationsWithAnnotations:RemoteAccessSection.kt$@Suppress("SpellCheckingInspection") val ariaNgUrl = "http://ariang.mayswind.net/latest/#!/settings/rpc/set/http/${uiState.localIp}/6800/jsonrpc/$encodedSecret"</ID>
+    <ID>StringTemplate:AriaNgScreen.kt$${localIp}</ID>
+    <ID>StringTemplate:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$${fileIndex}</ID>
+    <ID>StringTemplate:YoutubeDLManager.kt$YoutubeDLManager$${height}</ID>
+    <ID>SwallowedException:AppViewModel.kt$AppViewModel$e: Exception</ID>
+    <ID>SwallowedException:Aria2ProcessManager.kt$Aria2ProcessManager$e: Exception</ID>
+    <ID>SwallowedException:DashboardViewModel.kt$DashboardViewModel$e: Exception</ID>
+    <ID>SwallowedException:DownloadRepository.kt$DownloadRepository$e: Exception</ID>
+    <ID>SwallowedException:SettingsViewModel.kt$SettingsViewModel$e: Exception</ID>
+    <ID>ThrowsCount:YoutubeDLManager.kt$YoutubeDLManager$suspend fun startDownload( url: String, dir: File, format: String = "best", extractAudio: Boolean = false, audioQuality: String = "192k", filename: String? = null, processId: String? = null, speedLimit: String = "0", isSequential: Boolean = false, onProgress: (Float, Long, String?, String?, String?, String?) -&gt; Unit // progress, eta, speed, totalSize, downloadedSize, phase ): YoutubeDLResponse?</ID>
+    <ID>TooGenericExceptionCaught:AddDownloadViewModel.kt$AddDownloadViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AppViewModel.kt$AppViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:Aria2ProcessManager.kt$Aria2ProcessManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DashboardScreen.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DashboardViewModel.kt$DashboardViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DebugTasksViewModel.kt$DebugTasksViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DownloadDetailsScreen.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DownloadDetailsViewModel.kt$DownloadDetailsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DownloadRepository.kt$DownloadRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DownloadWorker.kt$DownloadWorker$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MyApplication.kt$MyApplication$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RabbitAccessibilityService.kt$RabbitAccessibilityService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsViewModel.kt$SettingsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsViewModel.kt$SettingsViewModel$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:TorrentDiagnosticsViewModel.kt$TorrentDiagnosticsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:WidgetService.kt$ActiveDownloadsRemoteViewsFactory$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:YoutubeDLManager.kt$YoutubeDLManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:YoutubeDLManager.kt$YoutubeDLManager$retryE: Exception</ID>
+    <ID>TooManyFunctions:AddDownloadViewModel.kt$AddDownloadViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:AppDao.kt$AppDao</ID>
+    <ID>TooManyFunctions:AppViewModel.kt$AppViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:Aria2Service.kt$Aria2Service</ID>
+    <ID>TooManyFunctions:AriaRpcService.kt$AriaRpcService</ID>
+    <ID>TooManyFunctions:DashboardViewModel.kt$DashboardViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:DownloadDetailsScreen.kt$com.rabbit.downloader.ui.screens.DownloadDetailsScreen.kt</ID>
+    <ID>TooManyFunctions:DownloadDetailsViewModel.kt$DownloadDetailsViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:DownloadRepository.kt$DownloadRepository</ID>
+    <ID>TooManyFunctions:DownloadWorker.kt$DownloadWorker : CoroutineWorker</ID>
+    <ID>TooManyFunctions:NotificationHelper.kt$NotificationHelper</ID>
+    <ID>TooManyFunctions:SettingsViewModel.kt$SettingsViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:YoutubeDLManager.kt$YoutubeDLManager</ID>
+    <ID>UnusedPrivateMember:AddDownloadViewModel.kt$AddDownloadViewModel$private fun String.equalsIgnoreCase(other: String): Boolean</ID>
+    <ID>UnusedPrivateMember:DownloadWorker.kt$DownloadWorker$private suspend fun getPriorityRank(download: Download): Int</ID>
+    <ID>UseCheckOrError:AddDownloadViewModel.kt$AddDownloadViewModel$throw IllegalStateException("Cannot encode torrent file")</ID>
+    <ID>UseCheckOrError:AddDownloadViewModel.kt$AddDownloadViewModel$throw IllegalStateException("Cannot read torrent file")</ID>
+    <ID>UtilityClassWithPublicConstructor:PolicyValidator.kt$PolicyValidator</ID>
+    <ID>WildcardImport:AddDownloadScreen.kt$import androidx.compose.animation.*</ID>
+    <ID>WildcardImport:AddDownloadScreen.kt$import androidx.compose.animation.core.*</ID>
+    <ID>WildcardImport:AddDownloadScreen.kt$import androidx.compose.foundation.*</ID>
+    <ID>WildcardImport:AddDownloadScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:AddDownloadScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:AddDownloadScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:AddDownloadViewModel.kt$import kotlinx.coroutines.*</ID>
+    <ID>WildcardImport:AriaNgScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:AriaNgScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:DashboardScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:DashboardScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:DownloadDetailsScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:DownloadDetailsScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:DownloadDetailsScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:DownloadDetailsScreen.kt$import androidx.media3.exoplayer.*</ID>
+    <ID>WildcardImport:DownloadDetailsScreen.kt$import kotlin.math.*</ID>
+    <ID>WildcardImport:DownloadDetailsViewModel.kt$import kotlinx.coroutines.flow.*</ID>
+    <ID>WildcardImport:DownloadRepository.kt$import androidx.work.*</ID>
+    <ID>WildcardImport:DownloadWorker.kt$import kotlinx.coroutines.*</ID>
+    <ID>WildcardImport:OnboardingScreen.kt$import androidx.compose.animation.*</ID>
+    <ID>WildcardImport:OnboardingScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:OnboardingScreen.kt$import androidx.compose.material.icons.filled.*</ID>
+    <ID>WildcardImport:OnboardingScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:OnboardingScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:VideoPlayerScreen.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:VideoPlayerScreen.kt$import androidx.compose.material.icons.filled.*</ID>
+    <ID>WildcardImport:VideoPlayerScreen.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:VideoPlayerScreen.kt$import androidx.compose.runtime.*</ID>
+    <ID>Wrapping:AddDownloadScreen.kt$(</ID>
+    <ID>Wrapping:AddDownloadViewModel.kt$AddDownloadViewModel$(</ID>
+    <ID>Wrapping:Aria2ProcessManager.kt$Aria2ProcessManager$(</ID>
+    <ID>Wrapping:Aria2ProcessManager.kt$Aria2ProcessManager$mkdirs()</ID>
+    <ID>Wrapping:AriaRpcServiceTest.kt$AriaRpcServiceTest$(</ID>
+    <ID>Wrapping:ClipboardMonitorService.kt$ClipboardMonitorService$lowerUrl.contains(it)</ID>
+    <ID>Wrapping:DashboardScreen.kt$Icon(Icons.Default.PauseCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>Wrapping:DashboardScreen.kt$Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>Wrapping:DashboardViewModel.kt$DashboardViewModel$(</ID>
+    <ID>Wrapping:DownloadDetailsScreen.kt$(</ID>
+    <ID>Wrapping:DownloadDetailsScreen.kt$;</ID>
+    <ID>Wrapping:DownloadDetailsScreen.kt$it.name.lowercase().endsWith(".part") || it.name.lowercase().endsWith(".aria2") || it.name.lowercase().endsWith(".ytdl") || it.name.lowercase().endsWith(".temp") || it.name.lowercase().endsWith(".tmp")</ID>
+    <ID>Wrapping:DownloadWorker.kt$DownloadWorker$(</ID>
+    <ID>Wrapping:DownloadWorker.kt$DownloadWorker$File(it)</ID>
+    <ID>Wrapping:DownloadWorker.kt$DownloadWorker$calculateProgress(it)</ID>
+    <ID>Wrapping:DownloadWorker.kt$DownloadWorker$it.progress</ID>
+    <ID>Wrapping:RabbitAccessibilityService.kt$RabbitAccessibilityService$lowerUrl.contains(it)</ID>
+    <ID>Wrapping:YoutubeDLManager.kt$YoutubeDLManager$(</ID>
+    <ID>Wrapping:YoutubeDLManager.kt$YoutubeDLManager$;</ID>
+  </CurrentIssues>
+</SmellBaseline>

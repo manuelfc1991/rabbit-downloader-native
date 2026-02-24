@@ -44,6 +44,20 @@ To switch variants in Android Studio:
 1. Open the **Build Variants** tab.
 2. Select either `playDebug`/`playRelease` or `githubDebug`/`githubRelease`.
 
+### CLI Build Commands
+
+- Compile (Play debug): `./gradlew :app:compilePlayDebugKotlin`
+- Compile (GitHub debug): `./gradlew :app:compileGithubDebugKotlin`
+- Assemble (Play debug): `./gradlew :app:assemblePlayDebug`
+- Assemble (GitHub debug): `./gradlew :app:assembleGithubDebug`
+- Run quality gate: `./gradlew :app:qualityGate`
+
+### Helper Scripts
+
+- Windows build helper: `scripts/build-debug.ps1 -Flavor github` or `scripts/build-debug.ps1 -Flavor play`
+- Environment doctor (Windows): `scripts/doctor.ps1`
+- Environment doctor (Linux/macOS): `bash scripts/doctor.sh`
+
 ## 🌐 Remote Access Setup
 
 1. Enable **Remote Access** in the app settings.

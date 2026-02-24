@@ -1,0 +1,15 @@
+build:
+  maxIssues: 0
+
+complexity:
+  LongMethod:
+    active: true
+    threshold: 80
+  LargeClass:
+    active: true
+    threshold: 800
+
+style:
+  MaxLineLength:
+    active: true
+    maxLineLength: 140

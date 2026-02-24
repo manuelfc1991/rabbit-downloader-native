@@ -32,6 +32,21 @@ data class SelfTestResult(
     val detail: String
 )
 
+enum class SettingsProfile {
+    BALANCED,
+    SPEED,
+    BATTERY
+}
+
+enum class SettingsSection {
+    APPEARANCE,
+    MEDIA_METADATA,
+    SMART_SCHEDULING,
+    NETWORK_BATTERY,
+    PERFORMANCE,
+    REMOTE_ACCESS
+}
+
 data class SettingsUiState(
     val maxConcurrentDownloads: String = "3",
     val downloadLimit: String = "0",
@@ -359,6 +374,163 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("force_clean_start", enabled.toString())
     }
 
+    fun applyProfile(profile: SettingsProfile) {
+        val updatedState = when (profile) {
+            SettingsProfile.BALANCED -> _uiState.value.copy(
+                maxConcurrentDownloads = "3",
+                downloadLimit = "0",
+                uploadLimit = "0",
+                wifiOnly = false,
+                batteryGuard = true,
+                nightOwlEnabled = false,
+                useAria2ForYtdlp = true,
+                autoResumeOnNetworkChange = true,
+                mobileTorrentCompatMode = false
+            )
+            SettingsProfile.SPEED -> _uiState.value.copy(
+                maxConcurrentDownloads = "6",
+                downloadLimit = "0",
+                uploadLimit = "0",
+                wifiOnly = false,
+                batteryGuard = false,
+                nightOwlEnabled = false,
+                useAria2ForYtdlp = true,
+                autoResumeOnNetworkChange = true,
+                mobileTorrentCompatMode = true
+            )
+            SettingsProfile.BATTERY -> _uiState.value.copy(
+                maxConcurrentDownloads = "1",
+                downloadLimit = "1024",
+                uploadLimit = "128",
+                wifiOnly = true,
+                batteryGuard = true,
+                nightOwlEnabled = true,
+                nightOwlStart = "22:00",
+                nightOwlEnd = "06:00",
+                useAria2ForYtdlp = true,
+                autoResumeOnNetworkChange = false,
+                mobileTorrentCompatMode = true
+            )
+        }
+        _uiState.value = updatedState
+        persistSettings(
+            mapOf(
+                "max_concurrent_downloads" to updatedState.maxConcurrentDownloads,
+                "download_limit" to updatedState.downloadLimit,
+                "upload_limit" to updatedState.uploadLimit,
+                "wifi_only" to updatedState.wifiOnly.toString(),
+                "battery_guard" to updatedState.batteryGuard.toString(),
+                "night_owl_enabled" to updatedState.nightOwlEnabled.toString(),
+                "night_owl_start" to updatedState.nightOwlStart,
+                "night_owl_end" to updatedState.nightOwlEnd,
+                "use_aria2_for_ytdlp" to updatedState.useAria2ForYtdlp.toString(),
+                "auto_resume_on_network_change" to updatedState.autoResumeOnNetworkChange.toString(),
+                "mobile_torrent_compat_mode" to updatedState.mobileTorrentCompatMode.toString()
+            ),
+            enqueueDownloadWork = true
+        )
+    }
+
+    fun resetSection(section: SettingsSection) {
+        val defaults = SettingsUiState()
+        val updatedState = when (section) {
+            SettingsSection.APPEARANCE -> _uiState.value.copy(
+                autoTheme = defaults.autoTheme,
+                darkMode = defaults.darkMode,
+                hapticEnabled = defaults.hapticEnabled
+            )
+            SettingsSection.MEDIA_METADATA -> _uiState.value.copy(
+                autoCategory = defaults.autoCategory,
+                hideQualityPreview = defaults.hideQualityPreview
+            )
+            SettingsSection.SMART_SCHEDULING -> _uiState.value.copy(
+                nightOwlEnabled = defaults.nightOwlEnabled,
+                nightOwlStart = defaults.nightOwlStart,
+                nightOwlEnd = defaults.nightOwlEnd
+            )
+            SettingsSection.NETWORK_BATTERY -> _uiState.value.copy(
+                wifiOnly = defaults.wifiOnly,
+                mobileTorrentCompatMode = defaults.mobileTorrentCompatMode,
+                autoTorrentFallbackMode = defaults.autoTorrentFallbackMode,
+                retryBackoffMinutes = defaults.retryBackoffMinutes,
+                retryMaxAttempts = defaults.retryMaxAttempts,
+                autoResumeOnNetworkChange = defaults.autoResumeOnNetworkChange,
+                categorySchedulerEnabled = defaults.categorySchedulerEnabled,
+                categoryRuleTorrent = defaults.categoryRuleTorrent,
+                categoryRuleVideo = defaults.categoryRuleVideo,
+                categoryRuleMusic = defaults.categoryRuleMusic,
+                categoryRuleOther = defaults.categoryRuleOther,
+                batteryGuard = defaults.batteryGuard,
+                userAgent = defaults.userAgent
+            )
+            SettingsSection.PERFORMANCE -> _uiState.value.copy(
+                useAria2ForYtdlp = defaults.useAria2ForYtdlp,
+                forceCleanStart = defaults.forceCleanStart,
+                maxConcurrentDownloads = defaults.maxConcurrentDownloads,
+                downloadLimit = defaults.downloadLimit,
+                uploadLimit = defaults.uploadLimit,
+                seedingEnabled = defaults.seedingEnabled,
+                seedRatio = defaults.seedRatio
+            )
+            SettingsSection.REMOTE_ACCESS -> _uiState.value.copy(
+                advancedDashboardEnabled = defaults.advancedDashboardEnabled,
+                remoteEnabled = defaults.remoteEnabled
+            )
+        }
+        _uiState.value = updatedState
+        val settings = when (section) {
+            SettingsSection.APPEARANCE -> mapOf(
+                "auto_theme" to updatedState.autoTheme.toString(),
+                "dark_mode" to updatedState.darkMode.toString(),
+                "haptic_enabled" to updatedState.hapticEnabled.toString()
+            )
+            SettingsSection.MEDIA_METADATA -> mapOf(
+                "auto_category" to updatedState.autoCategory.toString(),
+                "hide_quality_preview" to updatedState.hideQualityPreview.toString()
+            )
+            SettingsSection.SMART_SCHEDULING -> mapOf(
+                "night_owl_enabled" to updatedState.nightOwlEnabled.toString(),
+                "night_owl_start" to updatedState.nightOwlStart,
+                "night_owl_end" to updatedState.nightOwlEnd
+            )
+            SettingsSection.NETWORK_BATTERY -> mapOf(
+                "wifi_only" to updatedState.wifiOnly.toString(),
+                "mobile_torrent_compat_mode" to updatedState.mobileTorrentCompatMode.toString(),
+                "auto_torrent_fallback_mode" to updatedState.autoTorrentFallbackMode.toString(),
+                "retry_backoff_minutes" to updatedState.retryBackoffMinutes,
+                "retry_max_attempts" to updatedState.retryMaxAttempts,
+                "auto_resume_on_network_change" to updatedState.autoResumeOnNetworkChange.toString(),
+                "category_scheduler_enabled" to updatedState.categorySchedulerEnabled.toString(),
+                "category_rule_torrent" to updatedState.categoryRuleTorrent,
+                "category_rule_video" to updatedState.categoryRuleVideo,
+                "category_rule_music" to updatedState.categoryRuleMusic,
+                "category_rule_other" to updatedState.categoryRuleOther,
+                "battery_guard" to updatedState.batteryGuard.toString(),
+                "user_agent" to updatedState.userAgent
+            )
+            SettingsSection.PERFORMANCE -> mapOf(
+                "use_aria2_for_ytdlp" to updatedState.useAria2ForYtdlp.toString(),
+                "force_clean_start" to updatedState.forceCleanStart.toString(),
+                "max_concurrent_downloads" to updatedState.maxConcurrentDownloads,
+                "download_limit" to updatedState.downloadLimit,
+                "upload_limit" to updatedState.uploadLimit,
+                "seeding_enabled" to updatedState.seedingEnabled.toString(),
+                "seed_ratio" to updatedState.seedRatio
+            )
+            SettingsSection.REMOTE_ACCESS -> mapOf(
+                "advanced_dashboard_enabled" to updatedState.advancedDashboardEnabled.toString(),
+                "remote_enabled" to updatedState.remoteEnabled.toString()
+            )
+        }
+        val shouldEnqueueWork = section in setOf(
+            SettingsSection.SMART_SCHEDULING,
+            SettingsSection.NETWORK_BATTERY,
+            SettingsSection.PERFORMANCE,
+            SettingsSection.REMOTE_ACCESS
+        )
+        persistSettings(settings, enqueueDownloadWork = shouldEnqueueWork)
+    }
+
     fun updateYtdlpAutoUpdate(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(ytdlpAutoUpdate = enabled)
         saveSetting("ytdlp_auto_update", enabled.toString())
@@ -636,6 +808,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private fun saveSetting(key: String, value: String) {
         viewModelScope.launch {
             repository.setSetting(key, value)
+        }
+    }
+
+    private fun persistSettings(settings: Map<String, String>, enqueueDownloadWork: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            settings.forEach { (key, value) ->
+                repository.setSetting(key, value)
+            }
+            if (enqueueDownloadWork) {
+                repository.enqueueDownloadWork()
+            }
         }
     }
 

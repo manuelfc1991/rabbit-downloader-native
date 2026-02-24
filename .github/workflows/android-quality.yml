@@ -27,17 +27,23 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Assemble githubRelease
-        run: gradle :app:assembleGithubRelease --no-daemon --stacktrace --warning-mode all
+      - name: Doctor
+        run: bash scripts/doctor.sh
+
+      - name: Compile both debug flavors
+        run: ./gradlew :app:compilePlayDebugKotlin :app:compileGithubDebugKotlin --no-daemon --stacktrace --warning-mode all
+
+      - name: Assemble release flavors
+        run: ./gradlew :app:assembleGithubRelease :app:assemblePlayRelease --no-daemon --stacktrace
 
       - name: Lint githubRelease
-        run: gradle :app:lintGithubRelease --no-daemon --stacktrace
+        run: ./gradlew :app:lintGithubRelease --no-daemon --stacktrace
 
       - name: Run unit tests
-        run: gradle :app:testPlayDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew :app:testPlayDebugUnitTest :app:testGithubDebugUnitTest --no-daemon --stacktrace
 
-      - name: Run regression policy tests
-        run: gradle :app:testPlayDebugUnitTest --tests "com.rabbit.downloader.util.YtdlpUpdatePolicyTest" --tests "com.rabbit.downloader.util.DownloadStatusTransitionTest" --tests "com.rabbit.downloader.network.model.JsonRpcParamsTest" --tests "com.rabbit.downloader.network.AriaRpcServiceTest" --tests "com.rabbit.downloader.network.AriaTaskSnapshotServiceTest" --no-daemon
+      - name: Run static analysis
+        run: ./gradlew :app:ktlintCheck :app:detekt --no-daemon --stacktrace
 
       - name: Upload lint report
         if: always()
