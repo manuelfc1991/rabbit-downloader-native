@@ -37,6 +37,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _showDisclaimer = MutableStateFlow(false)
     val showDisclaimer: StateFlow<Boolean> = _showDisclaimer
+    private val _customRetryPolicyDownloadIds = MutableStateFlow<Set<Int>>(emptySet())
+    val customRetryPolicyDownloadIds: StateFlow<Set<Int>> = _customRetryPolicyDownloadIds
 
     init {
         val database = AppDatabase.getDatabase(application)
@@ -54,6 +56,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         repository.enqueueDownloadWork()
         checkDisclaimer()
         observeFeatureSettings()
+        observeRetryPolicyBadges()
     }
     
     private fun observeFeatureSettings() {
@@ -73,6 +76,20 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val prefs = getApplication<Application>().getSharedPreferences("rabbit_prefs", android.content.Context.MODE_PRIVATE)
         val accepted = prefs.getBoolean("disclaimer_accepted", false)
         _showDisclaimer.value = !accepted
+    }
+
+    private fun observeRetryPolicyBadges() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.allDownloads.collect { list ->
+                val ids = mutableSetOf<Int>()
+                list.forEach { download ->
+                    if (repository.hasDownloadRetryPolicyOverride(download.id)) {
+                        ids.add(download.id)
+                    }
+                }
+                _customRetryPolicyDownloadIds.value = ids
+            }
+        }
     }
 
     fun acceptDisclaimer() {

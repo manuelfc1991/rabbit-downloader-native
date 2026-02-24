@@ -903,6 +903,8 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     }
 
     private fun taskPriorityKey(downloadId: Int): String = "task_priority_id_$downloadId"
+    private fun retryBackoffKey(downloadId: Int): String = "retry_backoff_id_$downloadId"
+    private fun retryMaxAttemptsKey(downloadId: Int): String = "retry_max_attempts_id_$downloadId"
 
     suspend fun getTaskPriority(downloadId: Int): String {
         return appDao.getSetting(taskPriorityKey(downloadId)) ?: "Normal"
@@ -910,6 +912,37 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
     suspend fun setTaskPriority(downloadId: Int, priority: String) {
         appDao.setSetting(Setting(taskPriorityKey(downloadId), priority))
+    }
+
+    suspend fun getDownloadRetryBackoffMinutes(downloadId: Int): String? {
+        return appDao.getSetting(retryBackoffKey(downloadId))
+    }
+
+    suspend fun getDownloadRetryMaxAttempts(downloadId: Int): Int? {
+        return appDao.getSetting(retryMaxAttemptsKey(downloadId))?.toIntOrNull()
+    }
+
+    suspend fun setDownloadRetryPolicy(downloadId: Int, backoffMinutesCsv: String?, maxAttempts: Int?) {
+        val cleanBackoff = backoffMinutesCsv?.trim().orEmpty()
+        val cleanAttempts = maxAttempts?.coerceIn(0, 20)
+
+        if (cleanBackoff.isBlank()) {
+            appDao.setSetting(Setting(retryBackoffKey(downloadId), ""))
+        } else {
+            appDao.setSetting(Setting(retryBackoffKey(downloadId), cleanBackoff))
+        }
+
+        if (cleanAttempts == null) {
+            appDao.setSetting(Setting(retryMaxAttemptsKey(downloadId), ""))
+        } else {
+            appDao.setSetting(Setting(retryMaxAttemptsKey(downloadId), cleanAttempts.toString()))
+        }
+    }
+
+    suspend fun hasDownloadRetryPolicyOverride(downloadId: Int): Boolean {
+        val backoff = appDao.getSetting(retryBackoffKey(downloadId))
+        val attempts = appDao.getSetting(retryMaxAttemptsKey(downloadId))
+        return !backoff.isNullOrBlank() || !attempts.isNullOrBlank()
     }
 
     suspend fun getRpcToken(): String {

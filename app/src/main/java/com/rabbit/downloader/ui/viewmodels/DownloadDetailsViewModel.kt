@@ -52,6 +52,14 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     val useAria2ForYtdlp: StateFlow<Boolean> = _useAria2ForYtdlp.asStateFlow()
     private val _taskPriority = MutableStateFlow("Normal")
     val taskPriority: StateFlow<String> = _taskPriority.asStateFlow()
+    private val _retryBackoffMinutes = MutableStateFlow("3,5,10")
+    val retryBackoffMinutes: StateFlow<String> = _retryBackoffMinutes.asStateFlow()
+    private val _retryMaxAttempts = MutableStateFlow("3")
+    val retryMaxAttempts: StateFlow<String> = _retryMaxAttempts.asStateFlow()
+    private val _hasCustomRetryPolicy = MutableStateFlow(false)
+    val hasCustomRetryPolicy: StateFlow<Boolean> = _hasCustomRetryPolicy.asStateFlow()
+    private val _trackerList = MutableStateFlow<List<String>>(emptyList())
+    val trackerList: StateFlow<List<String>> = _trackerList.asStateFlow()
     private val _fallbackFiles = MutableStateFlow<List<Aria2File>>(emptyList())
 
     // Staged UI state for file selections: gid_fileIndex -> isSelected
@@ -89,8 +97,17 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
             if (d != null) {
                 if (d.engine == "aria2") {
                     loadFallbackFilesFromStorage(d)
+                } else {
+                    _trackerList.value = emptyList()
                 }
                 _taskPriority.value = repository.getTaskPriority(d.id)
+                _retryBackoffMinutes.value =
+                    repository.getDownloadRetryBackoffMinutes(d.id)
+                        ?: (repository.getSetting("retry_backoff_minutes", "3,5,10") ?: "3,5,10")
+                _retryMaxAttempts.value =
+                    (repository.getDownloadRetryMaxAttempts(d.id)?.toString())
+                        ?: (repository.getSetting("retry_max_attempts", "3") ?: "3")
+                _hasCustomRetryPolicy.value = repository.hasDownloadRetryPolicyOverride(d.id)
                 if (d.engine == "yt-dlp") {
                     launch { fetchVideoMetadata(d) }
                 } else if (d.engine == "aria2") {
@@ -203,6 +220,12 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
                 
                 
                 _aria2Task.value = task
+                _trackerList.value = task?.bittorrent?.announceList
+                    .orEmpty()
+                    .flatten()
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
                 if (!task?.files.isNullOrEmpty()) {
                     _fallbackFiles.value = emptyList()
                 }
@@ -443,6 +466,92 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         viewModelScope.launch {
             repository.setTaskPriority(current.id, priority)
             _taskPriority.value = priority
+        }
+    }
+
+    fun updateRetryBackoffMinutes(value: String) {
+        _retryBackoffMinutes.value = value
+    }
+
+    fun updateRetryMaxAttempts(value: String) {
+        _retryMaxAttempts.value = value
+    }
+
+    fun saveRetryPolicy() {
+        val current = _download.value ?: return
+        viewModelScope.launch {
+            val backoff = _retryBackoffMinutes.value.trim().ifBlank { null }
+            val attempts = _retryMaxAttempts.value.trim().toIntOrNull()
+            repository.setDownloadRetryPolicy(current.id, backoff, attempts)
+            _hasCustomRetryPolicy.value = repository.hasDownloadRetryPolicyOverride(current.id)
+            repository.enqueueDownloadWork()
+        }
+    }
+
+    fun addTracker(rawUrl: String) {
+        val url = rawUrl.trim()
+        if (url.isBlank()) return
+        _trackerList.value = (_trackerList.value + url).distinct()
+    }
+
+    fun removeTracker(url: String) {
+        _trackerList.value = _trackerList.value.filterNot { it == url }
+    }
+
+    fun applyTrackers() {
+        val gid = _download.value?.gid ?: return
+        viewModelScope.launch {
+            try {
+                val token = "token:${repository.getRpcToken()}"
+                val trackerCsv = _trackerList.value.joinToString(",")
+                val req = JsonRpcRequest(
+                    id = UUID.randomUUID().toString(),
+                    method = "aria2.changeOption",
+                    params = JsonRpcParams.tokenWith(token, gid, mapOf("bt-tracker" to trackerCsv))
+                )
+                val resp = Aria2Client.service.changeOption(req)
+                if (resp.isSuccessful) {
+                    fetchAria2Details(gid)
+                } else {
+                    _errorMessage.value = "Failed to update trackers (${resp.code()})"
+                    resp.errorBody()?.close()
+                }
+            } catch (e: Exception) {
+                Log.e("DetailsVM", "Failed to apply trackers", e)
+                _errorMessage.value = "Failed to update trackers"
+            }
+        }
+    }
+
+    fun reannounceTrackers() {
+        val gid = _download.value?.gid ?: return
+        viewModelScope.launch {
+            try {
+                val token = "token:${repository.getRpcToken()}"
+                val trackerCsv = _trackerList.value.joinToString(",")
+                val optionReq = JsonRpcRequest(
+                    id = UUID.randomUUID().toString(),
+                    method = "aria2.changeOption",
+                    params = JsonRpcParams.tokenWith(token, gid, mapOf("bt-tracker" to trackerCsv))
+                )
+                Aria2Client.service.changeOption(optionReq)
+                val pauseReq = JsonRpcRequest(
+                    id = UUID.randomUUID().toString(),
+                    method = "aria2.pause",
+                    params = JsonRpcParams.tokenWith(token, gid)
+                )
+                Aria2Client.service.executeStringResult(pauseReq)
+                val unpauseReq = JsonRpcRequest(
+                    id = UUID.randomUUID().toString(),
+                    method = "aria2.unpause",
+                    params = JsonRpcParams.tokenWith(token, gid)
+                )
+                Aria2Client.service.executeStringResult(unpauseReq)
+                fetchAria2Details(gid)
+            } catch (e: Exception) {
+                Log.e("DetailsVM", "Failed to reannounce trackers", e)
+                _errorMessage.value = "Failed to reannounce trackers"
+            }
         }
     }
     fun selectAllTorrentFiles(gid: String) {

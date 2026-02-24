@@ -292,7 +292,9 @@ class DownloadWorker(
     }
 
     private suspend fun syncActiveYoutubeDLJobs() {
-        val globalDownloadLimit = repository.getSetting("download_limit", "0") ?: "0"
+        val globalDownloadLimit = resolveAutoThrottleLimitK(
+            repository.getSetting("download_limit", "0") ?: "0"
+        )
         val iterator = activeYoutubeDLJobs.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
@@ -415,16 +417,16 @@ class DownloadWorker(
             "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)"
         )
         val active = repository.getDownloadsByStatusSync(activeStatuses)
-        val priorityMap = active.associate { download ->
-            val rank = when (repository.getTaskPriority(download.id)) {
-                "High" -> 0
-                "Low" -> 2
-                else -> 1
-            }
-            download.id to rank
+        val queueRankMap = active.associate { download ->
+            download.id to getQueueSourceRank(download)
         }
+        val priorityMap = active.associate { download -> download.id to getPriorityRank(download) }
         val activeSorted = active.sortedWith(
-            compareBy<Download>({ priorityMap[it.id] ?: 1 }, { it.timestamp })
+            compareBy<Download>(
+                { queueRankMap[it.id] ?: 1 },
+                { priorityMap[it.id] ?: 1 },
+                { it.timestamp }
+            )
         )
         
         if (active.isNotEmpty()) {
@@ -432,9 +434,9 @@ class DownloadWorker(
         }
 
         activeSorted.forEach { download ->
-            if (download.status == "Waiting (Retry)") {
-                if (isRetryDue(download)) {
-                    clearRetrySchedule(download)
+                if (download.status == "Waiting (Retry)") {
+                    if (isRetryDue(download)) {
+                        clearRetrySchedule(download)
                     repository.updateStatus(
                         download.gid ?: download.url,
                         "Pending",
@@ -716,7 +718,7 @@ class DownloadWorker(
                 val formatToUse = if (format == "best") "b" else format
                 
                 val speedLimit = getYtDlpSpeedLimitK(
-                    repository.getSetting("download_limit", "0") ?: "0",
+                    resolveAutoThrottleLimitK(repository.getSetting("download_limit", "0") ?: "0"),
                     download.maxDownloadSpeed
                 )
                 activeYoutubeDLSpeedLimits[gid] = speedLimit
@@ -866,14 +868,15 @@ class DownloadWorker(
             val maxConcurrent = if (maxConcurrentRaw.isNullOrBlank()) "3" else maxConcurrentRaw
             
             val downloadLimitRaw = repository.getSetting("download_limit", "0")
-            val downloadLimit = if (downloadLimitRaw.isNullOrBlank()) "0" else downloadLimitRaw
+            val configuredDownloadLimit = if (downloadLimitRaw.isNullOrBlank()) "0" else downloadLimitRaw
             
             val uploadLimitRaw = repository.getSetting("upload_limit", "0")
             val uploadLimit = if (uploadLimitRaw.isNullOrBlank()) "0" else uploadLimitRaw
             val seedingEnabled = repository.getSetting("seeding_enabled", "false")?.toBoolean() ?: false
             val seedRatio = repository.getSetting("seed_ratio", "1.0") ?: "1.0"
+            val effectiveDownloadLimit = resolveAutoThrottleLimitK(configuredDownloadLimit)
 
-            val dlLimitStr = if (downloadLimit == "0") "0" else "${downloadLimit}K"
+            val dlLimitStr = if (effectiveDownloadLimit == "0") "0" else "${effectiveDownloadLimit}K"
             val ulLimitStr = if (uploadLimit == "0") "0" else "${uploadLimit}K"
             val seedTimeStr = if (seedingEnabled) "525600" else "0"
 
@@ -910,7 +913,7 @@ class DownloadWorker(
                 if (currentSeedRatio != seedRatio) updates["seed-ratio"] = seedRatio
 
                 if (updates.isNotEmpty()) {
-                    Log.d("DownloadWorker", "Syncing global settings to Aria2: $updates (Current DL: $currentDL, DB DL: $dlLimitStr)")
+                    Log.d("DownloadWorker", "Syncing global settings to Aria2: $updates (Current DL: $currentDL, Effective DL: $dlLimitStr)")
                     val changeReq = JsonRpcRequest(id = UUID.randomUUID().toString(), method = "aria2.changeGlobalOption", params = JsonRpcParams.tokenWith(token, updates))
                     ariaRpc.changeGlobalOption(changeReq)
                 }
@@ -1806,7 +1809,8 @@ class DownloadWorker(
     }
 
     private suspend fun scheduleRetry(download: Download, progress: Float, reason: String): String {
-        val maxAttempts = cachedRetryMaxAttempts
+        val policy = getRetryPolicyForDownload(download)
+        val maxAttempts = policy.maxAttempts
         if (maxAttempts <= 0) {
             clearRetrySchedule(download)
             return "Error"
@@ -1827,7 +1831,7 @@ class DownloadWorker(
         }
 
         val attempt = currentAttemptCount + 1
-        val delayMinutes = cachedRetryBackoffMinutes[minOf(attempt - 1, cachedRetryBackoffMinutes.lastIndex)]
+        val delayMinutes = policy.backoffMinutes[minOf(attempt - 1, policy.backoffMinutes.lastIndex)]
         val nextAt = System.currentTimeMillis() + delayMinutes * 60_000L
         if (!download.gid.isNullOrBlank()) {
             repository.incrementRetryCount(download.gid)
@@ -1850,6 +1854,55 @@ class DownloadWorker(
             "Low" -> 2
             else -> 1
         }
+    }
+
+    private data class RetryPolicy(val backoffMinutes: List<Int>, val maxAttempts: Int)
+
+    private suspend fun getRetryPolicyForDownload(download: Download): RetryPolicy {
+        val globalBackoff = cachedRetryBackoffMinutes
+        val globalAttempts = cachedRetryMaxAttempts
+
+        val perDownloadBackoffRaw = repository.getDownloadRetryBackoffMinutes(download.id)
+        val perDownloadBackoff = if (perDownloadBackoffRaw.isNullOrBlank()) {
+            globalBackoff
+        } else {
+            parseRetryBackoffMinutes(perDownloadBackoffRaw)
+        }
+
+        val perDownloadAttempts = repository.getDownloadRetryMaxAttempts(download.id)
+            ?.coerceIn(0, 20)
+            ?: globalAttempts
+
+        return RetryPolicy(
+            backoffMinutes = perDownloadBackoff,
+            maxAttempts = perDownloadAttempts
+        )
+    }
+
+    private fun getQueueSourceRank(download: Download): Int {
+        val now = System.currentTimeMillis()
+        val isManual = download.lastManualAction > 0 && (now - download.lastManualAction) <= 10 * 60_000L
+        if (isManual) return 0
+
+        val isRetry = download.status == "Waiting (Retry)" || download.retryCount > 0
+        if (isRetry) return 2
+
+        val hasSchedule = (download.scheduledStartTime ?: 0L) > 0L
+        if (hasSchedule) return 1
+
+        return 1
+    }
+
+    private suspend fun resolveAutoThrottleLimitK(configuredLimitK: String): String {
+        val parsedConfigured = configuredLimitK.toIntOrNull() ?: 0
+        if (parsedConfigured > 0) return parsedConfigured.toString()
+
+        val activeCount = activeYoutubeDLJobs.size + repository.getDownloadsByStatusSync(listOf("Downloading", "Starting")).size
+        if (activeCount <= 1) return "0"
+
+        val targetPerTaskK = if (isWifiConnected()) 4096 else 1024
+        val adaptive = (targetPerTaskK * activeCount).coerceAtMost(20_480)
+        return adaptive.toString()
     }
 
     private fun inferCategory(download: Download): String {

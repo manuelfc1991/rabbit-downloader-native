@@ -88,6 +88,7 @@ fun DashboardScreen(navController: NavController) {
     val showDisclaimer by viewModel.showDisclaimer.collectAsState()
     val advancedDashboardEnabled by viewModel.advancedDashboardEnabled.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
+    val customRetryPolicyDownloadIds by viewModel.customRetryPolicyDownloadIds.collectAsState()
     
     var showMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -480,7 +481,8 @@ fun DashboardScreen(navController: NavController) {
                 onNavigateDetails = { id ->
                     navController.navigate(Screen.DownloadDetails.createRoute(id))
                 },
-                hapticEnabled = hapticEnabled
+                hapticEnabled = hapticEnabled,
+                customRetryPolicyDownloadIds = customRetryPolicyDownloadIds
             )
         }
     }
@@ -498,7 +500,8 @@ fun DownloadListContent(
     onImportTorrent: () -> Unit,
     onGoToActive: () -> Unit,
     onNavigateDetails: (Int) -> Unit,
-    hapticEnabled: Boolean
+    hapticEnabled: Boolean,
+    customRetryPolicyDownloadIds: Set<Int>
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val context = LocalContext.current
@@ -588,6 +591,7 @@ fun DownloadListContent(
             items(downloads, key = { it.id }) { download ->
                 DownloadItemCard(
                     download = download,
+                    hasCustomRetryPolicy = customRetryPolicyDownloadIds.contains(download.id),
                     onActionClick = { action ->
                         when (action) {
                             "Pause" -> {
@@ -693,6 +697,7 @@ fun DownloadListContent(
 @OptIn(ExperimentalLayoutApi::class)
 fun DownloadItemCard(
     download: Download,
+    hasCustomRetryPolicy: Boolean = false,
     onActionClick: (String) -> Unit,
     onClick: () -> Unit
 ) {
@@ -739,6 +744,21 @@ fun DownloadItemCard(
                     color = statusColor,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
+                if (hasCustomRetryPolicy) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = "RETRY CUSTOM",
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 8.sp,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                        )
+                    }
+                }
 
                 val ytPhase = extractYtPhase(download.eta)
                 if (download.engine == "yt-dlp" && ytPhase != null) {

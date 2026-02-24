@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,6 +125,11 @@ fun DownloadDetailsScreen(
     val stagedUL by viewModel.stagedUploadSpeed.collectAsState()
     val useAria2ForYtdlp by viewModel.useAria2ForYtdlp.collectAsState()
     val taskPriority by viewModel.taskPriority.collectAsState()
+    val retryBackoffMinutes by viewModel.retryBackoffMinutes.collectAsState()
+    val retryMaxAttempts by viewModel.retryMaxAttempts.collectAsState()
+    val hasCustomRetryPolicy by viewModel.hasCustomRetryPolicy.collectAsState()
+    val trackerList by viewModel.trackerList.collectAsState()
+    var newTrackerUrl by rememberSaveable(id) { mutableStateOf("") }
     val isTorrentDownload = remember(download, aria2Task) {
         val d = download
         d?.engine == "aria2" && (
@@ -374,6 +381,22 @@ fun DownloadDetailsScreen(
                                         }
                                     )
                                 }
+                                item {
+                                    TrackerManagementSection(
+                                        trackers = trackerList,
+                                        newTrackerUrl = newTrackerUrl,
+                                        onTrackerInputChange = { newTrackerUrl = it },
+                                        onAddTracker = {
+                                            if (newTrackerUrl.isNotBlank()) {
+                                                viewModel.addTracker(newTrackerUrl)
+                                                newTrackerUrl = ""
+                                            }
+                                        },
+                                        onRemoveTracker = { viewModel.removeTracker(it) },
+                                        onApplyTrackers = { viewModel.applyTrackers() },
+                                        onReannounce = { viewModel.reannounceTrackers() }
+                                    )
+                                }
                             }
 
                             item {
@@ -387,6 +410,16 @@ fun DownloadDetailsScreen(
                                 ScheduleSection(download = download, onScheduleChange = { time ->
                                     download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
                                 })
+                            }
+                            item {
+                                RetryPolicySection(
+                                    backoffMinutes = retryBackoffMinutes,
+                                    maxAttempts = retryMaxAttempts,
+                                    hasCustomPolicy = hasCustomRetryPolicy,
+                                    onBackoffChange = { viewModel.updateRetryBackoffMinutes(it) },
+                                    onMaxAttemptsChange = { viewModel.updateRetryMaxAttempts(it) },
+                                    onSave = { viewModel.saveRetryPolicy() }
+                                )
                             }
 
                             // Sequential and speed limits for aria2 tasks and yt-dlp turbo mode
@@ -586,6 +619,22 @@ fun DownloadDetailsScreen(
                                         }
                                     )
                                 }
+                                item {
+                                    TrackerManagementSection(
+                                        trackers = trackerList,
+                                        newTrackerUrl = newTrackerUrl,
+                                        onTrackerInputChange = { newTrackerUrl = it },
+                                        onAddTracker = {
+                                            if (newTrackerUrl.isNotBlank()) {
+                                                viewModel.addTracker(newTrackerUrl)
+                                                newTrackerUrl = ""
+                                            }
+                                        },
+                                        onRemoveTracker = { viewModel.removeTracker(it) },
+                                        onApplyTrackers = { viewModel.applyTrackers() },
+                                        onReannounce = { viewModel.reannounceTrackers() }
+                                    )
+                                }
                             } else {
                                 item { FileStatsSection(aria2Task, download) }
                             }
@@ -601,6 +650,16 @@ fun DownloadDetailsScreen(
                                 ScheduleSection(download = download, onScheduleChange = { time ->
                                     download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
                                 })
+                            }
+                            item {
+                                RetryPolicySection(
+                                    backoffMinutes = retryBackoffMinutes,
+                                    maxAttempts = retryMaxAttempts,
+                                    hasCustomPolicy = hasCustomRetryPolicy,
+                                    onBackoffChange = { viewModel.updateRetryBackoffMinutes(it) },
+                                    onMaxAttemptsChange = { viewModel.updateRetryMaxAttempts(it) },
+                                    onSave = { viewModel.saveRetryPolicy() }
+                                )
                             }
 
                             // Sequential Toggle (for aria2)
@@ -663,6 +722,12 @@ fun DownloadDetailsScreen(
                              // Show content section
                              if (download?.engine == "aria2") {
                                   if (files.isNotEmpty()) {
+                                      item {
+                                          TorrentFileProgressMapSection(
+                                              files = files,
+                                              parentStatus = download?.status
+                                          )
+                                      }
                                       val selectedCount = files.count { it.selected == "true" }
                                       val selectedBytes = files
                                           .filter { it.selected == "true" }
@@ -1548,6 +1613,163 @@ fun FileStatsSection(task: Aria2Task?, download: Download?) {
 }
 
 @Composable
+fun TrackerManagementSection(
+    trackers: List<String>,
+    newTrackerUrl: String,
+    onTrackerInputChange: (String) -> Unit,
+    onAddTracker: () -> Unit,
+    onRemoveTracker: (String) -> Unit,
+    onApplyTrackers: () -> Unit,
+    onReannounce: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Tracker Management",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newTrackerUrl,
+                    onValueChange = onTrackerInputChange,
+                    label = { Text("Add tracker URL") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = onAddTracker,
+                    enabled = newTrackerUrl.isNotBlank(),
+                    modifier = Modifier.height(56.dp)
+                ) {
+                    Text("Add")
+                }
+            }
+
+            if (trackers.isEmpty()) {
+                Text(
+                    text = "No trackers added yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                trackers.forEach { tracker ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = tracker,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        TextButton(onClick = { onRemoveTracker(tracker) }) {
+                            Text("Remove")
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onApplyTrackers, modifier = Modifier.weight(1f)) {
+                    Text("Apply")
+                }
+                Button(onClick = onReannounce, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Reannounce")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TorrentFileProgressMapSection(files: List<Aria2File>, parentStatus: String?) {
+    val selectedFiles = files.filter { it.selected == "true" }
+    if (selectedFiles.isEmpty()) return
+
+    fun fileProgress(file: Aria2File): Float {
+        if (parentStatus == "Completed" || parentStatus == "Seeding") return 1f
+        val total = file.length.toLongOrNull() ?: 0L
+        val completed = file.completedLength.toLongOrNull() ?: 0L
+        return if (total <= 0L) 0f else (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    }
+
+    val progressBlocks = selectedFiles.map { fileProgress(it) }
+    val completedCount = progressBlocks.count { it >= 1f }
+    val rows = progressBlocks.chunked(20)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Torrent File Progress Map",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Completed $completedCount/${selectedFiles.size} selected files",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { progress ->
+                        val color = when {
+                            progress >= 1f -> MaterialTheme.colorScheme.primary
+                            progress >= 0.5f -> MaterialTheme.colorScheme.tertiary
+                            progress > 0f -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(color)
+                        )
+                    }
+                    if (row.size < 20) {
+                        repeat(20 - row.size) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PrioritySection(current: String, onChange: (String) -> Unit) {
     val options = listOf("High", "Normal", "Low")
     Surface(
@@ -2412,6 +2634,93 @@ private fun extractYtPhase(eta: String?): String? {
 private fun stripYtPhase(eta: String?): String? {
     if (eta.isNullOrBlank()) return eta
     return eta.replace(Regex("^\\[ytphase:(video|audio|merging|merged)]"), "")
+}
+
+@Composable
+fun RetryPolicySection(
+    backoffMinutes: String,
+    maxAttempts: String,
+    hasCustomPolicy: Boolean,
+    onBackoffChange: (String) -> Unit,
+    onMaxAttemptsChange: (String) -> Unit,
+    onSave: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Retry Policy",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (hasCustomPolicy) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer
+                    ) {
+                        Text(
+                            text = "CUSTOM",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "Overrides global retry behavior for this download only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = backoffMinutes,
+                onValueChange = {
+                    if (it.all { ch -> ch.isDigit() || ch == ',' || ch == ' ' }) {
+                        onBackoffChange(it)
+                    }
+                },
+                label = { Text("Backoff Minutes (CSV)") },
+                supportingText = { Text("Example: 1,3,5,10") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+
+            OutlinedTextField(
+                value = maxAttempts,
+                onValueChange = {
+                    if (it.all { ch -> ch.isDigit() }) {
+                        onMaxAttemptsChange(it)
+                    }
+                },
+                label = { Text("Max Attempts") },
+                supportingText = { Text("0 disables auto-retry for this download") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+
+            Button(
+                onClick = onSave,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Save Retry Policy")
+            }
+        }
+    }
 }
 
 private fun openTorrentFileFromRow(
