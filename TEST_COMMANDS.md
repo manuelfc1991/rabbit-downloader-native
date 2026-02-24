@@ -5,6 +5,7 @@ Use these from project root.
 ## Quick Checks
 ```bash
 ./gradlew :app:compilePlayDebugKotlin --no-daemon
+./gradlew :app:compileGithubDebugKotlin --no-daemon
 ./gradlew :app:testPlayDebugUnitTest --no-daemon
 ./gradlew :app:qualityGate --no-daemon
 ```
@@ -52,6 +53,7 @@ Use these from project root.
 ## Build Release (Optional Verification)
 ```bash
 ./gradlew :app:assemblePlayRelease --no-daemon
+./gradlew :app:assembleGithubRelease --no-daemon
 ```
 
 ## GitHub Release Validation

@@ -56,3 +56,15 @@ The app is now virtually identical to a top-tier paid application on the Play St
 Rabbit Downloader is a masterpiece of utility engineering. It respects the user's privacy, maximizes their hardware potential, and looks beautiful while doing it. 
 
 **VERDICT: MUST LAUNCH.** 🚀🐰
+
+---
+
+## Addendum (February 24, 2026)
+
+Post-review changes now in codebase:
+- Security & Privacy section added in Settings.
+- Optional app lock gate added.
+- RPC token storage moved to encrypted device-backed store.
+- Remote-access secrets masked in notifications and hidden by default in settings field.
+- Permissions UX adjusted on Android 13+ (notifications startup prompt; media handling via contextual flows).
+- Details screen media `Files` tab now shows actual file entry card.

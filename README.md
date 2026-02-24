@@ -19,6 +19,11 @@ Rabbit Downloader is a native Android application that serves as a powerful fron
   - **Wi-Fi Only**: Save mobile data by restricting transfers to wireless networks.
   - **Auto-Categorization**: Organizes files automatically into `Music`, `Video`, `Software`, and `Documents`.
 - **Premium UI**: Modern Jetpack Compose interface with Material 3 design, dynamic themes (Day/Night), and specialized progress tracking.
+- **Security & Privacy**:
+  - Optional app lock (device credential gate on reopen).
+  - Encrypted RPC secret storage (Android Keystore-backed preferences).
+  - Network permission transparency screen in Settings.
+  - Remote access secret is masked in notifications by default.
 
 ## 🛠️ Technology Stack
 
@@ -64,6 +69,19 @@ To switch variants in Android Studio:
 2. The app will provide an IP address and an RPC Secret.
 3. Open a browser on your PC to an Aria2 Web UI (e.g., [AriaNg](http://ariang.mayswind.net/latest/)).
 4. Configure the RPC settings with your phone's IP, port `6800`, and the provided secret.
+
+## 🔐 Permission Behavior (Current)
+
+- Android 13+ startup request: `POST_NOTIFICATIONS` only.
+- `READ_MEDIA_VIDEO` is declared for compatibility but not proactively requested at startup.
+- Media/storage permission prompts are handled contextually through open/share flows and fallback guidance.
+
+## 🧾 Recent Changes (2026-02)
+
+- Settings reset buttons are now section-dirty aware (`Reset` shows only when values differ from defaults).
+- Advanced settings visibility is persisted (`show_advanced_settings`) and defaults to Basic mode.
+- Media details `Files` tab now shows file content card with open action.
+- Widget preview metadata updated (`previewLayout` + drawable preview image) for launcher compatibility.
 
 ## ⚖️ Disclaimer
 

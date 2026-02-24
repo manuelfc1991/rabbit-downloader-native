@@ -9,6 +9,7 @@ import com.rabbit.downloader.data.AppDatabase
 import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.data.DownloadRepository
 import com.rabbit.downloader.YoutubeDLManager
+import com.rabbit.downloader.PlaylistEntry
 import com.rabbit.downloader.VideoMetadata
 import com.rabbit.downloader.VideoFormat
 import android.util.Log
@@ -35,6 +36,9 @@ import java.io.File
 import retrofit2.Response
 
 class AddDownloadViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object {
+        const val MIN_YOUTUBE_VIDEO_ID_LENGTH = 11
+    }
 
     private val repository: DownloadRepository
     private val youtubeDLManager: YoutubeDLManager
@@ -56,6 +60,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _metadata = MutableStateFlow<VideoMetadata?>(null)
     val metadata: StateFlow<VideoMetadata?> = _metadata.asStateFlow()
+    private val _playlistEntries = MutableStateFlow<List<PlaylistEntry>>(emptyList())
+    val playlistEntries: StateFlow<List<PlaylistEntry>> = _playlistEntries.asStateFlow()
+    private val _selectedPlaylistEntryIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedPlaylistEntryIds: StateFlow<Set<String>> = _selectedPlaylistEntryIds.asStateFlow()
 
     private val _isFetching = MutableStateFlow(false)
     val isFetching: StateFlow<Boolean> = _isFetching.asStateFlow()
@@ -129,6 +137,20 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         _selectedFormatId.value = formatId
     }
 
+    fun togglePlaylistEntrySelection(id: String, selected: Boolean) {
+        val updated = _selectedPlaylistEntryIds.value.toMutableSet()
+        if (selected) updated.add(id) else updated.remove(id)
+        _selectedPlaylistEntryIds.value = updated
+    }
+
+    fun selectAllPlaylistEntries() {
+        _selectedPlaylistEntryIds.value = _playlistEntries.value.map { it.id }.toSet()
+    }
+
+    fun clearAllPlaylistEntries() {
+        _selectedPlaylistEntryIds.value = emptySet()
+    }
+
     fun toggleTorrentFileSelection(index: String, selected: Boolean) {
         val current = _selectedTorrentFileIndices.value.toMutableSet()
         if (selected) current.add(index) else current.remove(index)
@@ -164,6 +186,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         // Clear any previous error/metadata state when user starts typing something new
         _error.value = null
         _metadata.value = null
+        _playlistEntries.value = emptyList()
+        _selectedPlaylistEntryIds.value = emptySet()
         _selectedFormatId.value = null
         _torrentMetadata.value = null
         _torrentFiles.value = emptyList()
@@ -245,6 +269,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 _isFetching.value = true
                 _error.value = null
                 _metadata.value = null
+                _playlistEntries.value = emptyList()
+                _selectedPlaylistEntryIds.value = emptySet()
                 _torrentMetadata.value = null
                 _torrentFiles.value = emptyList()
                 _selectedTorrentFileIndices.value = emptySet()
@@ -267,10 +293,33 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                 }
 
                 val userAgent = repository.getSetting("user_agent", "Rabbit/1.0") ?: "Rabbit/1.0"
+                val isPlaylistUrl = isPotentialPlaylist(url)
+                if (isPlaylistUrl) {
+                    // Playlist/Mix URLs can hang when fetched as single-video metadata first.
+                    // Resolve playlist entries first so UI can render selectable items quickly.
+                    val playlistCandidates = youtubeDLManager.getPlaylistEntries(url, userAgent)
+                    val mixFallbackEntry = if (playlistCandidates.isEmpty()) buildYoutubeMixFallbackEntry(url) else null
+                    if (isActive) {
+                        val finalEntries = if (playlistCandidates.isNotEmpty()) playlistCandidates else listOfNotNull(mixFallbackEntry)
+                        _playlistEntries.value = finalEntries
+                        _selectedPlaylistEntryIds.value = finalEntries.map { it.id }.toSet()
+                        _metadata.value = null
+                        _selectedFormatId.value = if (_selectedFormatType.value == "Audio") "bestaudio" else "best"
+                        if (finalEntries.isEmpty()) {
+                            _error.value = buildPlaylistFetchError(url)
+                        } else {
+                            _error.value = null
+                        }
+                    }
+                    return@launch
+                }
+
                 val result = youtubeDLManager.getMetadata(url, userAgent)
                 // Don't show error for generic files if result is null, just rely on extracted name
                 if (isActive) {
                     _metadata.value = result
+                    _playlistEntries.value = emptyList()
+                    _selectedPlaylistEntryIds.value = emptySet()
                     // Default to best format if metadata exists
                     if (result != null) {
                         _selectedFormatId.value = if (_selectedFormatType.value == "Audio") "bestaudio" else "best"
@@ -725,6 +774,123 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    private fun isPotentialPlaylist(url: String): Boolean {
+        val computed = try {
+            val uri = Uri.parse(url)
+            val host = (uri.host ?: "").lowercase()
+            val path = (uri.path ?: "").lowercase()
+            val listId = uri.getQueryParameter("list")
+            val videoId = uri.getQueryParameter("v")
+
+            val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")
+            if (!isYoutube) {
+                path.contains("/playlist") || !listId.isNullOrBlank()
+            } else if (path.contains("/playlist")) {
+                // Treat explicit /playlist URLs as playlist.
+                true
+            } else if (!videoId.isNullOrBlank() && !listId.isNullOrBlank()) {
+                // For regular watch links with both v= and list=, prefer single-video flow.
+                false
+            } else {
+                !listId.isNullOrBlank()
+            }
+        } catch (_: Exception) {
+            val lower = url.lowercase()
+            lower.contains("/playlist") || lower.contains("list=")
+        }
+        return computed
+    }
+
+    private fun buildYoutubeMixFallbackEntry(url: String): PlaylistEntry? {
+        val candidate = try {
+            val uri = Uri.parse(url)
+            val host = (uri.host ?: "").lowercase()
+            val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")
+            val listId = uri.getQueryParameter("list")
+            val seedVideoId = listId
+                // Only fallback for watch-style mixes where list id is exactly "RD" + 11-char video id.
+                // Example: RD7aY6x-ztDSA -> seed video id 7aY6x-ztDSA
+                ?.takeIf { it.matches(Regex("^RD[a-zA-Z0-9_-]{11}$")) }
+                ?.removePrefix("RD")
+                ?.takeIf { it.length >= MIN_YOUTUBE_VIDEO_ID_LENGTH }
+
+            if (isYoutube && !seedVideoId.isNullOrBlank()) {
+                PlaylistEntry(
+                    id = seedVideoId,
+                    title = "YouTube Mix Seed Video",
+                    url = "https://www.youtube.com/watch?v=$seedVideoId"
+                )
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        return candidate
+    }
+
+    private fun buildPlaylistFetchError(url: String): String {
+        return try {
+            val listId = Uri.parse(url).getQueryParameter("list").orEmpty()
+            if (listId.startsWith("RDCLAK")) {
+                "This is an auto-generated YouTube Music mix (RDCLAK). It is often unviewable to yt-dlp. " +
+                    "Use a regular playlist URL (PL...) or save songs to your own playlist first."
+            } else {
+                "No playlist items found. Try a standard playlist URL or update yt-dlp engine."
+            }
+        } catch (_: Exception) {
+            "No playlist items found. Try a standard playlist URL or update yt-dlp engine."
+        }
+    }
+
+    fun addPlaylistDownloads(
+        selectedFormat: String? = null,
+        selectedFormatId: String? = null,
+        selectedQuality: String? = null,
+        isSequential: Boolean = false,
+        startImmediately: Boolean = true
+    ) {
+        viewModelScope.launch {
+            val entries = _playlistEntries.value
+            val selectedIds = _selectedPlaylistEntryIds.value
+            if (entries.isEmpty() || selectedIds.isEmpty()) return@launch
+
+            val selectedEntries = entries.filter { it.id in selectedIds }
+            withContext(NonCancellable) {
+                var inserted = 0
+                selectedEntries.forEachIndexed { index, entry ->
+                    if (PolicyValidator.isRestricted(entry.url)) return@forEachIndexed
+                    if (repository.findDuplicateDownload(url = entry.url, title = entry.title) != null) {
+                        return@forEachIndexed
+                    }
+                    repository.insertDownload(
+                        Download(
+                            url = entry.url,
+                            title = entry.title,
+                            status = if (startImmediately) "Pending" else "Paused",
+                            gid = "youtubedl_${System.currentTimeMillis()}_$index",
+                            engine = "yt-dlp",
+                            filePath = null,
+                            format = selectedFormatId
+                                ?: selectedFormat
+                                ?: if (_selectedFormatType.value == "Audio") "bestaudio" else "best",
+                            quality = selectedQuality ?: "best",
+                            isSequential = isSequential,
+                            source = "App"
+                        )
+                    )
+                    inserted += 1
+                }
+                if (inserted > 0) {
+                    repository.enqueueDownloadWork()
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(getApplication(), "Queued $inserted playlist items", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     fun addDownload(url: String, isVideo: Boolean = false, selectedFormat: String? = null, selectedFormatId: String? = null, selectedQuality: String? = null, isSequential: Boolean = false, startImmediately: Boolean = true) {
         android.util.Log.d("AddDownloadVM", "addDownload() called for $url (isVideo=$isVideo, startImmediately=$startImmediately)")
         viewModelScope.launch {
@@ -740,9 +906,6 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         url.startsWith("file://", ignoreCase = true)
                     val treatAsVideo = isVideo && !isTorrentLike
 
-                    // Check for duplicates
-                    val existing = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
-                    
                     // Handle local torrent file URI
                     if (url.startsWith("content://") || url.startsWith("file://")) {
                         val uri = url.toUri()
@@ -758,7 +921,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             }
                             if (content != null) {
                                 val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
-                                if (existing.any { it.torrentData == base64 }) {
+                                if (repository.findDuplicateDownload(url = url, title = "Torrent File", torrentData = base64) != null) {
                                     withContext(Dispatchers.Main) {
                                         android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
                                     }
@@ -782,7 +945,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         }
                     }
 
-                    if (existing.any { it.url == url }) {
+                    if (repository.findDuplicateDownload(url = url) != null) {
                          Log.d("AddDownloadVM", "Duplicate URL ignored: $url")
                          withContext(Dispatchers.Main) {
                              android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
@@ -815,6 +978,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                         }
 
                         Log.d("AddDownloadVM", "Inserting video download: ${meta?.title}")
+                        if (repository.findDuplicateDownload(url = url, title = meta?.title ?: "Video Download") != null) {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
+                        }
                         repository.insertDownload(
                             Download(
                                 url = url,
@@ -902,6 +1071,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                         val useYtDlp = !isTorrentLike && isLikelyVideo && !forceAria
                         Log.d("AddDownloadVM", "Inserting general download: $finalTitle (engine=${if (useYtDlp) "yt-dlp" else "aria2"})")
+                        if (repository.findDuplicateDownload(url = url, title = finalTitle) != null) {
+                            withContext(Dispatchers.Main) {
+                                android.widget.Toast.makeText(getApplication(), "Download already exists", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
+                        }
                         repository.insertDownload(
                             Download(
                                 url = url,
@@ -959,9 +1134,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     val selectionValue = buildTorrentSelectionValue(selectedFileIndices)
                     val persistedSelection = "torrent_select:$selectionValue"
 
-                    // Check for duplicates
-                    val existing = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
-                    if (existing.any { it.url == url }) {
+                    if (repository.findDuplicateDownload(url = url, title = metadata.name) != null) {
                         Log.d("AddDownloadVM", "Duplicate torrent URL ignored: $url")
                         withContext(Dispatchers.Main) {
                             Toast.makeText(getApplication(), "Download already exists", Toast.LENGTH_SHORT).show()

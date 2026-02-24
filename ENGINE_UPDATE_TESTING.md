@@ -118,3 +118,10 @@ The app will **always** have a working engine (the bundled one) as a fallback.
 4. **Test the update** in the app
 
 The system is now production-ready! 🐰✨
+
+---
+
+## Settings UX Notes (2026-02)
+
+- Engine controls are still in the Settings maintenance area.
+- In Basic mode, advanced settings are hidden by default; switch to Advanced mode to expose deeper diagnostics/ops controls.

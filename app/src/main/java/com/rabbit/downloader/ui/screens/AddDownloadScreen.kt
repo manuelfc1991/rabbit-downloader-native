@@ -37,6 +37,7 @@ import com.rabbit.downloader.ui.viewmodels.AddDownloadViewModel
 import com.rabbit.downloader.util.PolicyValidator
 import com.rabbit.downloader.VideoFormat
 import com.rabbit.downloader.VideoMetadata
+import com.rabbit.downloader.PlaylistEntry
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +71,8 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val selectedFormatType by viewModel.selectedFormatType.collectAsState()
     val error by viewModel.error.collectAsState()
     val selectedFormatId by viewModel.selectedFormatId.collectAsState()
+    val playlistEntries by viewModel.playlistEntries.collectAsState()
+    val selectedPlaylistEntryIds by viewModel.selectedPlaylistEntryIds.collectAsState()
     val torrentMetadata by viewModel.torrentMetadata.collectAsState()
     val torrentFiles by viewModel.torrentFiles.collectAsState()
     val selectedTorrentFileIndices by viewModel.selectedTorrentFileIndices.collectAsState()
@@ -106,6 +109,15 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
             MaterialTheme.colorScheme.background
         )
     )
+    val pasteFromClipboard: () -> Unit = {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.primaryClip?.getItemAt(0)?.text?.let {
+            val value = it.toString()
+            text = value
+            viewModel.onUrlChanged(value)
+        }
+        Unit
+    }
 
     LaunchedEffect(text) {
         val trimmed = text.trim()
@@ -136,7 +148,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
         } == true) || (extractedName?.let { name ->
             val lowerName = name.lowercase()
             mediaExtensions.any { lowerName.endsWith(".$it") || lowerName.contains(".$it?") }
-        } == true)
+        } == true) || playlistEntries.isNotEmpty()
     }
 
 
@@ -151,10 +163,19 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
             trimmed.startsWith("file://")
     }
     val requiresTorrentSelection = torrentMetadata != null && torrentFiles.isNotEmpty()
-    val canSubmit = remember(text, error, isTorrentLikeInput, requiresTorrentSelection, selectedTorrentFileIndices) {
+    val canSubmit = remember(
+        text,
+        error,
+        isTorrentLikeInput,
+        requiresTorrentSelection,
+        selectedTorrentFileIndices,
+        playlistEntries,
+        selectedPlaylistEntryIds
+    ) {
         text.isNotBlank() &&
             (error == null || isTorrentLikeInput) &&
-            (!requiresTorrentSelection || selectedTorrentFileIndices.isNotEmpty())
+            (!requiresTorrentSelection || selectedTorrentFileIndices.isNotEmpty()) &&
+            (playlistEntries.isEmpty() || selectedPlaylistEntryIds.isNotEmpty())
     }
     val inputDisplayText = remember(text, extractedName, isLocalUriInput) {
         if (isLocalUriInput) extractedName ?: "Selected Local File" else text
@@ -224,21 +245,6 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         placeholder = { Text("Paste link or magnet here...", color = MaterialTheme.colorScheme.outline) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
-                        trailingIcon = {
-                            if (!isLocalUriInput) {
-                                IconButton(
-                                    onClick = {
-                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.primaryClip?.getItemAt(0)?.text?.let {
-                                            text = it.toString()
-                                            viewModel.onUrlChanged(it.toString())
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
@@ -246,6 +252,23 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                             unfocusedContainerColor = Color.Transparent
                         )
                     )
+                }
+                if (!isLocalUriInput) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = pasteFromClipboard) {
+                            Icon(
+                                imageVector = Icons.Default.ContentPaste,
+                                contentDescription = "Paste"
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Paste")
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -271,6 +294,17 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 metadata = metadata,
                                 extractedName = extractedName,
                                 error = error
+                            )
+                        }
+
+                        if (playlistEntries.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(24.dp))
+                            PlaylistPreviewSection(
+                                entries = playlistEntries,
+                                selectedIds = selectedPlaylistEntryIds,
+                                onToggle = { id, selected -> viewModel.togglePlaylistEntrySelection(id, selected) },
+                                onSelectAll = { viewModel.selectAllPlaylistEntries() },
+                                onClearAll = { viewModel.clearAllPlaylistEntries() }
                             )
                         }
 
@@ -464,6 +498,14 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                         isSequential = isSequential,
                                         startImmediately = startImmediately,
                                         selectedFileIndices = selectedTorrentFileIndices
+                                    )
+                                } else if (playlistEntries.isNotEmpty()) {
+                                    viewModel.addPlaylistDownloads(
+                                        selectedFormat = if (selectedFormatType == "Audio") "bestaudio" else "best",
+                                        selectedFormatId = selectedFormatId,
+                                        selectedQuality = "best",
+                                        isSequential = isSequential,
+                                        startImmediately = startImmediately
                                     )
                                 } else {
                                     viewModel.addDownload(
@@ -676,6 +718,74 @@ fun TorrentPreviewSection(
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaylistPreviewSection(
+    entries: List<PlaylistEntry>,
+    selectedIds: Set<String>,
+    onToggle: (String, Boolean) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearAll: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Playlist (${entries.size} items)",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+            Text(
+                text = "Selected ${selectedIds.size}/${entries.size}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(onClick = onSelectAll, label = { Text("Select All") })
+                AssistChip(onClick = onClearAll, label = { Text("Clear") })
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    entries.forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onToggle(entry.id, entry.id !in selectedIds) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = entry.id in selectedIds,
+                                onCheckedChange = { checked -> onToggle(entry.id, checked) }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = entry.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
             }
         }
     }

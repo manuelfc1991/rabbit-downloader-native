@@ -76,9 +76,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (content != null) {
                 val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
                 
-                // Check duplicate
-                val pending = repository.getDownloadsByStatusSync(listOf("Pending", "Downloading", "Waiting", "Paused", "Completed"))
-                val isDuplicate = pending.any { it.torrentData == base64 }
+                val isDuplicate = repository.findDuplicateDownload(
+                    url = uri.toString(),
+                    title = "Torrent File",
+                    torrentData = base64
+                ) != null
 
                 if (isDuplicate) {
                     android.util.Log.d("AppViewModel", "Duplicate torrent file ignored")
@@ -121,6 +123,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun completeOnboarding() {
         viewModelScope.launch {
             repository.setSetting("onboarding_completed", "true")
+            repository.setSetting("show_advanced_settings", "false")
             _onboardingCompleted.value = true
         }
     }

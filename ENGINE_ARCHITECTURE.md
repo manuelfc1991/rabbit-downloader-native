@@ -231,6 +231,18 @@ fun updateEngine() {
 
 ---
 
+## Security & Privacy Addendum (2026-02)
+
+- **RPC Secret Storage Hardening**:
+  - RPC secret/token is now persisted via encrypted, device-backed preferences (`SecureSettingsStore`) instead of plaintext DB storage.
+  - Legacy plaintext DB token values are migrated/cleared on write path.
+- **Notification Privacy**:
+  - Remote access notifications show masked token suffix only (for example `••••1234`), not full secret.
+- **User Access Protection**:
+  - Optional app lock gate is available in Settings and enforced on app reopen.
+
+---
+
 ## Build Process
 
 ### Termux Library Extraction

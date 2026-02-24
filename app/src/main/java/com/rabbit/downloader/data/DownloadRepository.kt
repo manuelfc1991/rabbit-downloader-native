@@ -8,13 +8,16 @@ import com.rabbit.downloader.service.DownloadWorker
 import com.rabbit.downloader.network.AriaRpcService
 import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import com.rabbit.downloader.security.SecureSettingsStore
 import com.rabbit.downloader.util.DownloadStatusTransition
 import com.rabbit.downloader.util.TorrentNetworkDefaults
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 import java.util.UUID
 
 class DownloadRepository(private val appDao: AppDao, private val context: android.content.Context) {
     private val ariaRpc = AriaRpcService()
+    private val secureStore = SecureSettingsStore(context)
     private data class TorrentCleanupSnapshot(
         val filePaths: Set<String> = emptySet(),
         val infoHashes: Set<String> = emptySet(),
@@ -91,6 +94,90 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
     suspend fun insertDownload(download: Download): Long {
         return appDao.insertDownload(download)
+    }
+
+    suspend fun findDuplicateDownload(
+        url: String,
+        title: String? = null,
+        torrentData: String? = null
+    ): Download? {
+        val all = appDao.getAllDownloadsSync()
+        val normalizedUrl = normalizeUrl(url)
+        val normalizedTitle = title?.trim()?.lowercase().orEmpty()
+        return all.firstOrNull { existing ->
+            if (!torrentData.isNullOrBlank() && !existing.torrentData.isNullOrBlank() && existing.torrentData == torrentData) {
+                return@firstOrNull true
+            }
+            val sameUrl = normalizeUrl(existing.url) == normalizedUrl
+            if (sameUrl && existing.status != "Error") {
+                return@firstOrNull true
+            }
+            if (normalizedTitle.isNotBlank() && !existing.title.isNullOrBlank()) {
+                val sameTitle = existing.title.trim().lowercase() == normalizedTitle
+                if (sameTitle && existing.status != "Error") {
+                    return@firstOrNull true
+                }
+            }
+            false
+        }
+    }
+
+    suspend fun estimateFreeStorageBytes(): Long {
+        val dir = getRabbitDir()
+        if (!dir.exists()) dir.mkdirs()
+        return dir.usableSpace.coerceAtLeast(0L)
+    }
+
+    suspend fun estimateDownloadBytes(download: Download): Long {
+        val parsed = parseSizeStringToBytes(download.fileSize)
+        if (parsed > 0L) return parsed
+        return when (download.engine) {
+            "yt-dlp" -> 200L * 1024 * 1024
+            "aria2" -> 100L * 1024 * 1024
+            else -> 80L * 1024 * 1024
+        }
+    }
+
+    suspend fun listCleanupCandidates(
+        oldCompletedDays: Int = 7
+    ): Triple<Int, Int, Int> {
+        val now = System.currentTimeMillis()
+        val cutoff = now - oldCompletedDays.coerceAtLeast(1) * 24L * 60L * 60L * 1000L
+        val failedCount = appDao.getDownloadsByStatusSync(listOf("Error")).size
+        val oldCompletedCount = appDao.getDownloadsByStatusSync(listOf("Completed"))
+            .count { it.timestamp in 1 until cutoff }
+        val partialsCount = scanPartialArtifacts().size
+        return Triple(partialsCount, failedCount, oldCompletedCount)
+    }
+
+    suspend fun cleanupFailedDownloads(deleteFile: Boolean = true): Int {
+        val failed = appDao.getDownloadsByStatusSync(listOf("Error"))
+        failed.forEach { download ->
+            if (!download.gid.isNullOrBlank()) {
+                deleteDownload(download.gid, deleteFile)
+            } else {
+                deleteDownloadById(download.id, deleteFile)
+            }
+        }
+        return failed.size
+    }
+
+    suspend fun cleanupOldCompletedDownloads(
+        days: Int = 7,
+        deleteFile: Boolean = true
+    ): Int {
+        val now = System.currentTimeMillis()
+        val cutoff = now - days.coerceAtLeast(1) * 24L * 60L * 60L * 1000L
+        val oldCompleted = appDao.getDownloadsByStatusSync(listOf("Completed"))
+            .filter { it.timestamp in 1 until cutoff }
+        oldCompleted.forEach { download ->
+            if (!download.gid.isNullOrBlank()) {
+                deleteDownload(download.gid, deleteFile)
+            } else {
+                deleteDownloadById(download.id, deleteFile)
+            }
+        }
+        return oldCompleted.size
     }
 
     suspend fun updateStatus(gidOrUrl: String, status: String, progress: Float? = null, speed: String? = null, uploadSpeed: String? = null, eta: String? = null, timestamp: Long = 0, notify: Boolean = true) {
@@ -388,6 +475,54 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         } catch (e: Exception) {
             android.util.Log.e("DownloadRepository", "Failed to delete file", e)
         }
+    }
+
+    private fun getRabbitDir(): File {
+        val base = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        return File(base, "Rabbit")
+    }
+
+    private fun scanPartialArtifacts(): List<File> {
+        val root = getRabbitDir()
+        if (!root.exists()) return emptyList()
+        return root.walkTopDown()
+            .filter { it.isFile }
+            .filter { file ->
+                val n = file.name.lowercase()
+                n.endsWith(".aria2") ||
+                    n.endsWith(".part") ||
+                    n.endsWith(".tmp") ||
+                    n.endsWith(".temp") ||
+                    n.endsWith(".ytdl")
+            }
+            .toList()
+    }
+
+    private fun parseSizeStringToBytes(size: String?): Long {
+        if (size.isNullOrBlank()) return 0L
+        return try {
+            val cleaned = size.replace(",", "").trim()
+            val match = "([\\d.]+)\\s*([A-Za-z]*)".toRegex().find(cleaned) ?: return 0L
+            val number = match.groupValues[1].toDoubleOrNull() ?: return 0L
+            val unit = match.groupValues[2].uppercase()
+            val multiplier = when {
+                unit.contains("TB") || unit == "T" -> 1024L * 1024 * 1024 * 1024
+                unit.contains("GB") || unit == "G" -> 1024L * 1024 * 1024
+                unit.contains("MB") || unit == "M" -> 1024L * 1024
+                unit.contains("KB") || unit == "K" -> 1024L
+                else -> 1L
+            }
+            (number * multiplier).toLong()
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun normalizeUrl(url: String): String {
+        return url.trim()
+            .lowercase()
+            .substringBefore('#')
+            .removeSuffix("/")
     }
 
     private suspend fun cleanupTorrentMetadataFiles(download: Download) {
@@ -946,13 +1081,24 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     }
 
     suspend fun getRpcToken(): String {
-        val existing = appDao.getSetting("rpc_token")
-        if (!existing.isNullOrBlank()) return existing
-        
-        // Generate once and store
+        val secureToken = secureStore.getRpcToken()
+        if (!secureToken.isNullOrBlank()) return secureToken
+
+        val legacyToken = appDao.getSetting("rpc_token")
+        if (!legacyToken.isNullOrBlank()) {
+            secureStore.setRpcToken(legacyToken)
+            return legacyToken
+        }
+
         val newToken = "rabbit_" + UUID.randomUUID().toString().take(8)
-        appDao.setSetting(Setting("rpc_token", newToken))
+        secureStore.setRpcToken(newToken)
         return newToken
+    }
+
+    suspend fun setRpcToken(value: String) {
+        secureStore.setRpcToken(value.trim())
+        // Remove legacy plaintext token from DB if it exists.
+        appDao.setSetting(Setting("rpc_token", ""))
     }
 }
 

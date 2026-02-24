@@ -6,6 +6,7 @@ Use this before every release build.
 - [ ] Fresh app launch
 - [ ] Internet ON
 - [ ] Notification permission granted
+- [ ] Settings opens in Basic mode by default (Advanced OFF)
 
 ## Core Flow
 - [ ] Add one direct URL download
@@ -45,6 +46,20 @@ Use this before every release build.
 ## File Actions
 - [ ] Open completed file works
 - [ ] Share completed file works
+- [ ] Media details -> Files tab shows file card (not empty placeholder)
+
+## Security/Privacy
+- [ ] App lock ON: app requires credential on reopen
+- [ ] App lock OFF: app reopens without credential
+- [ ] Remote notification does not expose full RPC secret (masked)
+- [ ] Remote settings token field is masked by default and reveals only on tap
+
+## Permission Messaging
+- [ ] Android 13+: startup prompt is notifications only
+- [ ] Open/share fallback shows clear media permission guidance when blocked
+
+## Widget
+- [ ] Widget picker shows preview tile/layout (not blank)
 
 ## Final Sanity
 - [ ] No crash during add/pause/resume/network toggle

@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.work.ForegroundInfo
 import com.rabbit.downloader.R
+import com.rabbit.downloader.service.NotificationActionReceiver
 import java.util.zip.CRC32
 import kotlin.math.roundToInt
 
@@ -31,15 +32,27 @@ class NotificationHelper(private val context: Context) {
         private const val COMPLETE_CHANNEL_ID = "rabbit_download_complete_v2"
         private const val SERVICE_CHANNEL_ID = "rabbit_silent_status_v3"
         private const val LINK_CHANNEL_ID = "rabbit_link_discovery"
+        private const val ERROR_CHANNEL_ID = "rabbit_error_actions_v1"
         private const val PROGRESS_NOTIF_ID = 999
         private const val REMOTE_NOTIF_ID = 1000
         private const val LINK_NOTIF_ID = 1001
         private const val ACCESSIBILITY_PROMPT_ID = 1002
         private const val FGS_TYPE_DATA_SYNC = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        private const val ACTION_PAUSE_ALL = "com.rabbit.downloader.NOTIFICATION_PAUSE_ALL"
+        private const val ACTION_RESUME_ALL = "com.rabbit.downloader.NOTIFICATION_RESUME_ALL"
+        private const val ACTION_RETRY_DOWNLOAD = "com.rabbit.downloader.NOTIFICATION_RETRY_DOWNLOAD"
+        private const val EXTRA_DOWNLOAD_ID = "download_id"
     }
 
     init {
         createNotificationChannels()
+    }
+
+    private fun maskSecret(secret: String): String {
+        val trimmed = secret.trim()
+        if (trimmed.isEmpty()) return "••••"
+        if (trimmed.length <= 4) return "••••"
+        return "••••${trimmed.takeLast(4)}"
     }
 
     private val cachedSmallIconCompat: IconCompat? by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -107,6 +120,12 @@ class NotificationHelper(private val context: Context) {
                 setShowBadge(true)
             }
             notificationManager.createNotificationChannel(linkChannel)
+
+            val errorChannel = NotificationChannel(ERROR_CHANNEL_ID, "Download Errors", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Actionable notifications for failed downloads"
+                setShowBadge(true)
+            }
+            notificationManager.createNotificationChannel(errorChannel)
         }
     }
 
@@ -128,6 +147,7 @@ class NotificationHelper(private val context: Context) {
     }
 
     fun getRemoteAccessForegroundInfo(ip: String, token: String): ForegroundInfo {
+        val masked = maskSecret(token)
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -137,7 +157,7 @@ class NotificationHelper(private val context: Context) {
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
-            .setContentText("Remote control service is active at $ip:6800 | Secret: $token")
+            .setContentText("Remote control service is active at $ip:6800 | Secret: $masked")
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
@@ -152,6 +172,7 @@ class NotificationHelper(private val context: Context) {
 
     fun showRemoteAccessNotification(ip: String, token: String) {
         if (!canPostNotifications()) return
+        val masked = maskSecret(token)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -162,7 +183,7 @@ class NotificationHelper(private val context: Context) {
         val builder = NotificationCompat.Builder(context, SERVICE_CHANNEL_ID)
             .setColor(0xFF4DB6AC.toInt())
             .setContentTitle("Remote Access Active")
-            .setContentText("Direct: $ip:6800 | Secret: $token")
+            .setContentText("Direct: $ip:6800 | Secret: $masked")
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
@@ -217,6 +238,12 @@ class NotificationHelper(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             
         applySmallIcon(builder)
+        builder
+            .addAction(
+                android.R.drawable.ic_media_pause,
+                "Pause",
+                createBroadcastActionPendingIntent(ACTION_PAUSE_ALL, 1)
+            )
 
         if (activeCount > 1 && !lines.isNullOrEmpty()) {
             val style = NotificationCompat.InboxStyle()
@@ -255,6 +282,12 @@ class NotificationHelper(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         applySmallIcon(builder)
+        builder
+            .addAction(
+                android.R.drawable.ic_media_play,
+                "Resume",
+                createBroadcastActionPendingIntent(ACTION_RESUME_ALL, 2)
+            )
 
         return builder.build()
     }
@@ -378,6 +411,74 @@ class NotificationHelper(private val context: Context) {
 
     fun cancelProgress() {
         NotificationManagerCompat.from(context).cancel(PROGRESS_NOTIF_ID)
+    }
+
+    fun showErrorWithActions(downloadId: Int, title: String, errorMessage: String?) {
+        if (!canPostNotifications()) return
+
+        val normalizedTitle = title.ifBlank { "Download failed" }
+        val normalizedError = errorMessage?.take(120)?.ifBlank { "Tap to open details and retry." }
+            ?: "Tap to open details and retry."
+        val dedupeKey = "error_notified_${downloadId}_${normalizedError.hashCode()}"
+        val prefs = context.getSharedPreferences("rabbit_notifications", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong(dedupeKey, 0L)
+        if (now - last < 10 * 60_000L) return
+        prefs.edit().putLong(dedupeKey, now).apply()
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("id", downloadId)
+        }
+        val openPendingIntent = PendingIntent.getActivity(
+            context,
+            2000 + downloadId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val retryIntent = createBroadcastActionPendingIntent(
+            action = ACTION_RETRY_DOWNLOAD,
+            requestCode = 3000 + downloadId,
+            downloadId = downloadId
+        )
+
+        val builder = NotificationCompat.Builder(context, ERROR_CHANNEL_ID)
+            .setColor(0xFFE57373.toInt())
+            .setContentTitle("Download Error")
+            .setContentText("$normalizedTitle: $normalizedError")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$normalizedTitle\n$normalizedError"
+                )
+            )
+            .setContentIntent(openPendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(android.R.drawable.ic_popup_sync, "Retry", retryIntent)
+            .addAction(android.R.drawable.ic_menu_view, "Open", openPendingIntent)
+
+        applySmallIcon(builder)
+        notifySafely(4000 + downloadId, builder.build())
+    }
+
+    private fun createBroadcastActionPendingIntent(
+        action: String,
+        requestCode: Int,
+        downloadId: Int? = null
+    ): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).apply {
+            this.action = action
+            if (downloadId != null) {
+                putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+            }
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun getBitmapFromResource(resId: Int): Bitmap? {

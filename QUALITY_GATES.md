@@ -20,6 +20,14 @@ Release gate is PASS only when all items below are green.
 - top spacing is balanced
 - compact primary button sizing is applied
 - no `Refresh` link in Finished empty state
+- Verify Security & Privacy basics:
+- app lock gate works on reopen
+- remote secret is masked in notifications and settings field
+- Verify permission UX:
+- Android 13+ startup asks notifications only
+- media permission fallback guidance opens App Settings when blocked
+- Verify media details `Files` tab shows actual file content card.
+- Verify widget picker preview is visible.
 
 ## Stop Conditions
 

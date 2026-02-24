@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -51,6 +49,7 @@ import com.rabbit.downloader.ui.screens.settings.MediaMetadataSettingsSection
 import com.rabbit.downloader.ui.screens.settings.NetworkBatterySection
 import com.rabbit.downloader.ui.screens.settings.PerformanceSettingsSection
 import com.rabbit.downloader.ui.screens.settings.RemoteAccessSection
+import com.rabbit.downloader.ui.screens.settings.SecurityPrivacySection
 import com.rabbit.downloader.ui.screens.settings.SettingsCategory
 import com.rabbit.downloader.ui.screens.settings.SmartSchedulingSection
 import com.rabbit.downloader.ui.screens.settings.UserAgentSelectionDialog
@@ -74,8 +73,8 @@ fun SettingsScreen(
     val showNukeDialog by viewModel.showNukeDialog.collectAsState()
     val showUserAgentDialog = remember { mutableStateOf(false) }
     var backHandled by rememberSaveable { mutableStateOf(false) }
-    var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var selectedProfile by rememberSaveable { mutableStateOf(SettingsProfile.BALANCED.name) }
+    val showAdvanced = uiState.showAdvancedSettings
 
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -132,8 +131,7 @@ fun SettingsScreen(
             item {
                 SettingsCategory(
                     title = "Configuration",
-                    icon = Icons.Default.Tune,
-                    accentColor = Color(0xFF5E60CE)
+                    headingColor = MaterialTheme.colorScheme.primary
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Surface(
@@ -157,7 +155,7 @@ fun SettingsScreen(
                                 }
                                 Switch(
                                     checked = showAdvanced,
-                                    onCheckedChange = { showAdvanced = it },
+                                    onCheckedChange = { viewModel.updateShowAdvancedSettings(it) },
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = MaterialTheme.colorScheme.primary,
                                         checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
@@ -165,36 +163,41 @@ fun SettingsScreen(
                                 )
                             }
                         }
-
-                        Text("Mode", style = MaterialTheme.typography.titleSmall)
-                        Text("Quick Profiles", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SettingsProfile.values().forEach { profile ->
-                                val selected = selectedProfile == profile.name
-                                if (selected) {
-                                    Button(
-                                        onClick = { selectedProfile = profile.name },
-                                        modifier = Modifier.height(38.dp)
-                                    ) {
-                                        Text(profile.name.lowercase().replaceFirstChar { it.uppercase() })
-                                    }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { selectedProfile = profile.name },
-                                        modifier = Modifier.height(38.dp)
-                                    ) {
-                                        Text(profile.name.lowercase().replaceFirstChar { it.uppercase() })
+                        if (showAdvanced) {
+                            Text("Quick Profiles", style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SettingsProfile.values().forEach { profile ->
+                                    val selected = selectedProfile == profile.name
+                                    if (selected) {
+                                        Button(
+                                            onClick = { selectedProfile = profile.name },
+                                            modifier = Modifier.height(38.dp)
+                                        ) {
+                                            Text(profile.name.lowercase().replaceFirstChar { it.uppercase() })
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { selectedProfile = profile.name },
+                                            modifier = Modifier.height(38.dp)
+                                        ) {
+                                            Text(profile.name.lowercase().replaceFirstChar { it.uppercase() })
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Button(
-                            onClick = { viewModel.applyProfile(SettingsProfile.valueOf(selectedProfile)) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Apply ${selectedProfile.lowercase().replaceFirstChar { it.uppercase() }} Profile")
-                        }
-                        if (!showAdvanced) {
+                            Button(
+                                onClick = { viewModel.applyProfile(SettingsProfile.valueOf(selectedProfile)) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Apply ${selectedProfile.lowercase().replaceFirstChar { it.uppercase() }} Profile")
+                            }
+                        } else {
+                            Button(
+                                onClick = { viewModel.applyProfile(SettingsProfile.BALANCED) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Apply Balanced Defaults")
+                            }
                             Text(
                                 text = "Tip: Console, diagnostics tools, and deep tuning are in Advanced mode.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -219,6 +222,7 @@ fun SettingsScreen(
             item {
                 PerformanceSettingsSection(
                     uiState = uiState,
+                    viewModel = viewModel,
                     showAdvanced = showAdvanced,
                     seedingEnabled = seedingEnabled,
                     onUseAria2ForYtdlpChanged = { viewModel.updateUseAria2ForYtdlp(it) },
@@ -242,6 +246,13 @@ fun SettingsScreen(
                     )
                 }
                 item { MaintenanceSection(uiState = uiState, viewModel = viewModel) }
+            }
+            item {
+                SecurityPrivacySection(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onOpenNetworkTransparency = { navController.navigate(Screen.NetworkTransparency.route) }
+                )
             }
             item {
                 RemoteAccessSection(

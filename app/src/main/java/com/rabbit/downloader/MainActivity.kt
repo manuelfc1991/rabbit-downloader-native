@@ -1,10 +1,13 @@
 package com.rabbit.downloader
 
 import android.content.Intent
+import android.app.KeyguardManager
 import com.rabbit.downloader.R
 import android.os.Bundle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,10 +27,15 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private var appUnlocked = false
+    private var authInProgress = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -85,6 +93,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        maybeRequireAppLock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Require auth when app is reopened from background.
+        appUnlocked = false
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val appViewModel = ViewModelProvider(this, AppViewModel.Factory(application))[AppViewModel::class.java]
@@ -130,6 +149,9 @@ class MainActivity : ComponentActivity() {
                     viewModel.setPendingUrl(url)
                 }
             }
+            "com.rabbit.downloader.OPEN_ADD" -> {
+                viewModel.setPendingUrl("")
+            }
         }
         
         // Handle widget item clicks
@@ -141,19 +163,54 @@ class MainActivity : ComponentActivity() {
 
     private fun checkNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val permissions = mutableListOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_MEDIA_VIDEO)
-            
-            val toRequest = permissions.filter { 
-                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-            }
-            
-            if (toRequest.isNotEmpty()) {
-                requestPermissionsLauncher.launch(toRequest.toTypedArray())
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             }
         } else {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissionsLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
             }
+        }
+    }
+
+    private fun maybeRequireAppLock() {
+        if (authInProgress || appUnlocked) return
+        lifecycleScope.launch {
+            val (onboardingCompleted, appLockEnabled) = withContext(Dispatchers.IO) {
+                val dao = com.rabbit.downloader.data.AppDatabase.getDatabase(applicationContext).appDao()
+                val onboardingDone = (dao.getSetting("onboarding_completed") ?: "false").toBoolean()
+                val lockEnabled = (dao.getSetting("app_lock_enabled") ?: "false").toBoolean()
+                onboardingDone to lockEnabled
+            }
+            if (!onboardingCompleted || !appLockEnabled) return@launch
+            promptForAppUnlock()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun promptForAppUnlock() {
+        if (authInProgress || appUnlocked) return
+        val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        val intent = keyguardManager.createConfirmDeviceCredentialIntent(
+            "Unlock Rabbit",
+            "Authenticate to continue"
+        )
+        if (intent == null) {
+            appUnlocked = true
+            return
+        }
+        authInProgress = true
+        appLockLauncher.launch(intent)
+    }
+
+    private val appLockLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        authInProgress = false
+        if (result.resultCode == RESULT_OK) {
+            appUnlocked = true
+        } else {
+            moveTaskToBack(true)
         }
     }
 

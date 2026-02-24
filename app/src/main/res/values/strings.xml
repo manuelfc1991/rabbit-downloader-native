@@ -4,6 +4,8 @@
     <string name="widget_logo_desc">Rabbit logo</string>
     <string name="widget_active_downloads">Active Downloads</string>
     <string name="widget_refresh">Refresh</string>
+    <string name="widget_quick_add">Quick add</string>
+    <string name="widget_queue_summary_placeholder">Queue: 0 · Active: 0 · Errors: 0</string>
     <string name="widget_no_active_downloads">No active downloads</string>
     <string name="widget_empty_icon_desc">Empty downloads icon</string>
     <string name="widget_sample_title">Download Title</string>

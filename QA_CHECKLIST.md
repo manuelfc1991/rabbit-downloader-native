@@ -106,12 +106,16 @@ Use this checklist before release candidates and production builds.
 - [ ] Completion alert appears once on completion
 - [ ] No fake `100%` terminal state while only waiting
 
+### 6.4 Remote Access Secret Privacy
+- [ ] Remote-access notification masks RPC secret (no full token disclosure)
+
 ## 7. File Actions and Deletion
 
 ### 7.1 Open/Share
 - [ ] Completed file opens from list/details
 - [ ] Share works from list/details
 - [ ] Handles fallback path rescue if direct path missing
+- [ ] If blocked by permission/security policy, user gets clear settings CTA message
 
 ### 7.2 Delete
 - [ ] Delete removes DB entry
@@ -124,6 +128,7 @@ Use this checklist before release candidates and production builds.
 - [ ] Active downloads shown in widget
 - [ ] Recent completed shown as expected
 - [ ] Widget refreshes after status changes
+- [ ] Widget preview appears in launcher picker (no blank preview)
 
 ### 8.2 Worker Lifecycle
 - [ ] Worker stays active while downloads/remote mode require it
@@ -135,6 +140,14 @@ Use this checklist before release candidates and production builds.
 - [ ] Enable remote access and verify notification
 - [ ] Disable remote access and verify notification cleanup
 - [ ] No conflict between remote state and local pause/resume
+- [ ] RPC token field is masked by default and reveal toggle works
+
+## 9.1 Security & Permission UX
+
+- [ ] Security & Privacy section present in Settings
+- [ ] App lock toggle behaves correctly with/without device credential configured
+- [ ] Android 13+ startup requests only notification permission
+- [ ] Network Transparency screen messaging matches actual runtime behavior
 
 ## 10. Regression Smoke Test (15-20 minutes)
 

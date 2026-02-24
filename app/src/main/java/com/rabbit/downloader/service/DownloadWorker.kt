@@ -63,7 +63,7 @@ class DownloadWorker(
         )
         private val QUEUED_STATUSES = listOf(
             "Pending", "Starting", "Waiting",
-            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)"
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Low Storage)"
         )
         private val orphanTorrentFirstSeen = ConcurrentHashMap<String, Long>()
     }
@@ -100,6 +100,8 @@ class DownloadWorker(
     private var cachedCategoryRuleVideo = ""
     private var cachedCategoryRuleMusic = ""
     private var cachedCategoryRuleOther = ""
+    private var cachedLowStorageGuardEnabled = true
+    private var cachedLowStorageReserveMb = 512
     private var cachedDebugMode = false
     private var lastTrackerDebugLogAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -355,7 +357,7 @@ class DownloadWorker(
 
         val managedStatuses = listOf(
             "Pending", "Starting", "Downloading",
-            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)"
+            "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)", "Waiting (Low Storage)"
         )
         // Avoid redundant DB writes if everything is already in the target waiting reason.
         val needsUpdate = repository.getDownloadsByStatusSync(managedStatuses).any { it.status != reason }
@@ -387,6 +389,12 @@ class DownloadWorker(
             cachedCategoryRuleVideo = repository.getSetting("category_rule_video", "") ?: ""
             cachedCategoryRuleMusic = repository.getSetting("category_rule_music", "") ?: ""
             cachedCategoryRuleOther = repository.getSetting("category_rule_other", "") ?: ""
+            cachedLowStorageGuardEnabled =
+                repository.getSetting("low_storage_guard_enabled", "true")?.toBoolean() ?: true
+            cachedLowStorageReserveMb =
+                (repository.getSetting("low_storage_reserve_mb", "512") ?: "512").toIntOrNull()
+                    ?.coerceIn(64, 8192)
+                    ?: 512
             cachedDebugMode = repository.getSetting("debug_mode", "false")?.toBoolean() ?: false
             lastPolicySettingsRefreshAt = now
         } catch (e: Exception) {
@@ -414,7 +422,7 @@ class DownloadWorker(
 
         val activeStatuses = listOf(
             "Pending", "Starting", "Downloading", "Waiting",
-            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)"
+            "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)", "Waiting (Retry)", "Waiting (Category Rule)", "Waiting (Low Storage)"
         )
         val active = repository.getDownloadsByStatusSync(activeStatuses)
         val queueRankMap = active.associate { download ->
@@ -565,13 +573,17 @@ class DownloadWorker(
         val key = download.gid ?: download.url
         try {
             val options = repository.getAria2Options(download)
+            val targetDir = options["dir"]?.let { File(it) }
+                ?: File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit")
+            if (!passesLowStoragePreflight(download, targetDir)) {
+                return
+            }
 
             // UNIVERSAL Pre-check for existing files to avoid Code 15 (Permission Denied)
             val fileName = download.title
             if (!fileName.isNullOrBlank() && !isPlaceholderTitle(fileName)) {
                 
                 // On modern Android, if a file exists that we don't own, Aria2 will hit "Permission Denied".
-                val targetDir = options["dir"]?.let { File(it) } ?: File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Rabbit")
                 val checkFile = File(targetDir, fileName)
                 if (checkFile.exists() && checkFile.length() > 0) {
                      // Check if there is an .aria2 control file. If there is, we might be resuming.
@@ -657,6 +669,9 @@ class DownloadWorker(
                 }
                 
                 if (!targetDir.exists()) targetDir.mkdirs()
+                if (!passesLowStoragePreflight(download, targetDir)) {
+                    return@launch
+                }
 
                 // If started too early, title might be generic. Try to fetch real title/metadata if missing.
                 if (download.title == "Video Download (Pending)" || download.title.isNullOrBlank() || download.thumbnailUrl.isNullOrBlank()) {
@@ -1533,6 +1548,7 @@ class DownloadWorker(
         val currentActiveCount = trackedActiveAria2.size + youtubeDLActive.size
         val queuedDownloads = repository.getDownloadsByStatusSync(QUEUED_STATUSES)
         val queuedOrWaitingCount = queuedDownloads.size
+        notifyErrorActionableNotifications()
 
         if (currentActiveCount > 0) {
             val aria2Speed = trackedActiveAria2.sumOf { parseAriaLong(it.downloadSpeed) }
@@ -1648,6 +1664,28 @@ class DownloadWorker(
             lastNotificationProgressId = null
             lastCompletedTitleForNotification = null
         }
+    }
+
+    private suspend fun notifyErrorActionableNotifications() {
+        val errored = repository.getDownloadsByStatusSync(listOf("Error"))
+        if (errored.isEmpty()) return
+        val now = System.currentTimeMillis()
+        errored
+            .filter { now - it.timestamp <= 24 * 60 * 60 * 1000L }
+            .take(5)
+            .forEach { download ->
+                val message = when {
+                    download.eta?.contains("403", ignoreCase = true) == true -> "Access denied (403). Try another source/format."
+                    download.eta?.contains("429", ignoreCase = true) == true -> "Rate limited (429). Retry later."
+                    download.eta?.contains("network", ignoreCase = true) == true -> "Network issue. Retry when connection is stable."
+                    else -> download.eta
+                }
+                notificationHelper.showErrorWithActions(
+                    downloadId = download.id,
+                    title = download.title ?: "Download",
+                    errorMessage = message
+                )
+            }
     }
 
     private suspend fun handleOrphanedTask(task: Aria2Task): Download? {
@@ -1998,6 +2036,7 @@ class DownloadWorker(
             queuedDownloads.any { it.status == "Waiting for Wi-Fi" } -> "Waiting for network (Wi-Fi required)"
             queuedDownloads.any { it.status == "Waiting (Category Rule)" } -> "Waiting for category schedule"
             queuedDownloads.any { it.status == "Waiting (Retry)" } -> "Waiting for retry window"
+            queuedDownloads.any { it.status == "Waiting (Low Storage)" } -> "Waiting for free storage"
             queuedDownloads.any { it.status == "Waiting" } -> "Waiting for network"
             queuedDownloads.any { it.status == "Waiting (Low Battery)" } -> "Waiting for battery level"
             queuedDownloads.any { it.status == "Waiting (Scheduled)" } -> "Waiting for scheduled start time"
@@ -2193,6 +2232,43 @@ class DownloadWorker(
             }
             return (value * multiplier).toLong()
         } catch (_: Exception) { return 0L }
+    }
+
+    private suspend fun passesLowStoragePreflight(download: Download, targetDir: File): Boolean {
+        if (!cachedLowStorageGuardEnabled) return true
+        try {
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val freeBytes = targetDir.usableSpace.coerceAtLeast(0L)
+            val reserveBytes = cachedLowStorageReserveMb * 1024L * 1024L
+            val estimatedBytes = repository.estimateDownloadBytes(download).coerceAtLeast(50L * 1024L * 1024L)
+            val requiredBytes = reserveBytes + estimatedBytes
+            if (freeBytes < requiredBytes) {
+                val key = download.gid ?: download.url
+                repository.updateStatus(
+                    key,
+                    "Waiting (Low Storage)",
+                    progress = download.progress,
+                    speed = null,
+                    eta = "Need ${formatSize(requiredBytes)} free (available ${formatSize(freeBytes)}).",
+                    notify = false
+                )
+                return false
+            }
+            if (download.status == "Waiting (Low Storage)") {
+                val key = download.gid ?: download.url
+                repository.updateStatus(
+                    key,
+                    "Pending",
+                    progress = download.progress,
+                    speed = null,
+                    eta = "Storage check passed.",
+                    notify = false
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("DownloadWorker", "Low storage preflight failed safely: ${e.message}")
+        }
+        return true
     }
 }
 

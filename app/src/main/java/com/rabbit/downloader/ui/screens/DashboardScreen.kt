@@ -633,6 +633,8 @@ fun DownloadListContent(
                                                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
                                             context.startActivity(intent)
+                                        } catch (e: SecurityException) {
+                                            showMediaPermissionSettingsHint(context)
                                         } catch (e: Exception) { 
                                             android.widget.Toast.makeText(context, "Error opening file: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                                         }
@@ -674,6 +676,8 @@ fun DownloadListContent(
                                                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
                                             context.startActivity(android.content.Intent.createChooser(shareIntent, "Share via"))
+                                        } catch (e: SecurityException) {
+                                            showMediaPermissionSettingsHint(context)
                                         } catch (e: Exception) { 
                                             android.widget.Toast.makeText(context, "Error sharing: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                                         }
@@ -690,6 +694,21 @@ fun DownloadListContent(
                 )
             }
         }
+    }
+}
+
+private fun showMediaPermissionSettingsHint(context: android.content.Context) {
+    android.widget.Toast.makeText(
+        context,
+        "Media permission required for this action. Grant Photos/Videos access in App Settings.",
+        android.widget.Toast.LENGTH_LONG
+    ).show()
+    try {
+        val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = android.net.Uri.parse("package:${context.packageName}")
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
     }
 }
 

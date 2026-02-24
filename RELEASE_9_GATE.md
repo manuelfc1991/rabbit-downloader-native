@@ -41,6 +41,9 @@ Ship only when every gate below is green.
 - [ ] `QA_CHECKLIST.md` completed.
 - [ ] Build/version/date/tester recorded.
 - [ ] Zero open P0/P1 issues.
+- [ ] Permission UX validated on Android 13+ (notifications-only startup prompt + media fallback guidance).
+- [ ] Security/privacy checks validated (app lock + masked secrets).
+- [ ] Widget preview visible in launcher picker.
 
 ## 7. Release Hygiene
 - [ ] Changelog updated (fixed + known issues).

@@ -2,9 +2,12 @@ package com.rabbit.downloader.ui.viewmodels
 
 import android.Manifest
 import android.app.Application
+import android.app.KeyguardManager
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
@@ -74,7 +77,7 @@ data class SettingsUiState(
     val seedRatio: String = "1.0",
     val localIp: String = "Detecting...",
     val rpcToken: String = "Loading...",
-    val ytdlpAutoUpdate: Boolean = false,
+    val ytdlpAutoUpdate: Boolean = true,
     val isUpdatingEngine: Boolean = false,
     val ytdlpVersion: String = "Loading...",
     val ytdlpLatestVersion: String? = null,
@@ -85,9 +88,16 @@ data class SettingsUiState(
     val rabbitMagicEnabled: Boolean = false,
     val advancedDashboardEnabled: Boolean = false,
     val debugMode: Boolean = false,
+    val showAdvancedSettings: Boolean = false,
+    val appLockEnabled: Boolean = false,
     val hapticEnabled: Boolean = true,
     val useAria2ForYtdlp: Boolean = true,
     val forceCleanStart: Boolean = false,
+    val lowStorageGuardEnabled: Boolean = true,
+    val lowStorageReserveMb: String = "512",
+    val cleanupPartialsCount: Int = 0,
+    val cleanupFailedCount: Int = 0,
+    val cleanupOldCompletedCount: Int = 0,
     val selfTestRunning: Boolean = false,
     val selfTestSummary: String = "",
     val selfTestResults: List<SelfTestResult> = emptyList()
@@ -117,6 +127,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         loadSettings()
         fetchEngineVersions()
         checkRabbitMagicStatus()
+        refreshCleanupAssistant()
     }
 
     fun checkRabbitMagicStatus() {
@@ -158,14 +169,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 hideQualityPreview = (settings["hide_quality_preview"] ?: "false").toBoolean(),
                 seedRatio = settings["seed_ratio"] ?: "1.0",
                 rpcToken = rpcToken,
-                ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "false").toBoolean(),
-                userAgent = settings["user_agent"] ?: "Rabbit/1.0",
+                ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "true").toBoolean(),
+                userAgent = settings["user_agent"] ?: SettingsUiState().userAgent,
                 seedingEnabled = (settings["seeding_enabled"] ?: "false").toBoolean(),
                 advancedDashboardEnabled = (settings["advanced_dashboard_enabled"] ?: "false").toBoolean(),
                 debugMode = (settings["debug_mode"] ?: "false").toBoolean(),
+                showAdvancedSettings = (settings["show_advanced_settings"] ?: "false").toBoolean(),
+                appLockEnabled = (settings["app_lock_enabled"] ?: "false").toBoolean(),
                 hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean(),
                 useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean(),
                 forceCleanStart = (settings["force_clean_start"] ?: "false").toBoolean()
+                ,
+                lowStorageGuardEnabled = (settings["low_storage_guard_enabled"] ?: "true").toBoolean(),
+                lowStorageReserveMb = settings["low_storage_reserve_mb"] ?: "512"
             )
             
             withContext(Dispatchers.Main) {
@@ -333,8 +349,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateRpcToken(value: String) {
-        _uiState.value = _uiState.value.copy(rpcToken = value)
-        saveSetting("rpc_token", value)
+        val normalized = value.trim()
+        _uiState.value = _uiState.value.copy(rpcToken = normalized)
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setRpcToken(normalized)
+        }
     }
 
     fun updateUserAgent(value: String) {
@@ -359,6 +378,34 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("debug_mode", enabled.toString())
     }
 
+    fun updateShowAdvancedSettings(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(showAdvancedSettings = enabled)
+        saveSetting("show_advanced_settings", enabled.toString())
+    }
+
+    fun updateAppLockEnabled(enabled: Boolean) {
+        if (enabled) {
+            val keyguardManager = getApplication<Application>().getSystemService(KeyguardManager::class.java)
+            val secure = keyguardManager?.isDeviceSecure == true
+            if (!secure) {
+                Toast.makeText(getApplication(), "Set a device PIN/Pattern/Password first to use App Lock.", Toast.LENGTH_LONG).show()
+                try {
+                    val intent = Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    getApplication<Application>().startActivity(intent)
+                } catch (_: Exception) {
+                    // Ignore; settings screen not always available on custom ROMs.
+                }
+                _uiState.value = _uiState.value.copy(appLockEnabled = false)
+                saveSetting("app_lock_enabled", "false")
+                return
+            }
+        }
+        _uiState.value = _uiState.value.copy(appLockEnabled = enabled)
+        saveSetting("app_lock_enabled", enabled.toString())
+    }
+
     fun updateHapticEnabled(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(hapticEnabled = enabled)
         saveSetting("haptic_enabled", enabled.toString())
@@ -372,6 +419,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun updateForceCleanStart(enabled: Boolean) {
         _uiState.value = _uiState.value.copy(forceCleanStart = enabled)
         saveSetting("force_clean_start", enabled.toString())
+    }
+
+    fun updateLowStorageGuardEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(lowStorageGuardEnabled = enabled)
+        saveSetting("low_storage_guard_enabled", enabled.toString())
+        viewModelScope.launch { repository.enqueueDownloadWork() }
+    }
+
+    fun updateLowStorageReserveMb(value: String) {
+        if (!value.all { it.isDigit() }) return
+        _uiState.value = _uiState.value.copy(lowStorageReserveMb = value)
+        saveSetting("low_storage_reserve_mb", value.ifBlank { "512" })
+        viewModelScope.launch { repository.enqueueDownloadWork() }
     }
 
     fun applyProfile(profile: SettingsProfile) {
@@ -529,6 +589,48 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             SettingsSection.REMOTE_ACCESS
         )
         persistSettings(settings, enqueueDownloadWork = shouldEnqueueWork)
+    }
+
+    fun isSectionModified(section: SettingsSection, state: SettingsUiState = _uiState.value): Boolean {
+        val defaults = SettingsUiState()
+        return when (section) {
+            SettingsSection.APPEARANCE ->
+                state.autoTheme != defaults.autoTheme ||
+                    state.darkMode != defaults.darkMode ||
+                    state.hapticEnabled != defaults.hapticEnabled
+            SettingsSection.MEDIA_METADATA ->
+                state.autoCategory != defaults.autoCategory ||
+                    state.hideQualityPreview != defaults.hideQualityPreview
+            SettingsSection.SMART_SCHEDULING ->
+                state.nightOwlEnabled != defaults.nightOwlEnabled ||
+                    state.nightOwlStart != defaults.nightOwlStart ||
+                    state.nightOwlEnd != defaults.nightOwlEnd
+            SettingsSection.NETWORK_BATTERY ->
+                state.wifiOnly != defaults.wifiOnly ||
+                    state.mobileTorrentCompatMode != defaults.mobileTorrentCompatMode ||
+                    state.autoTorrentFallbackMode != defaults.autoTorrentFallbackMode ||
+                    state.retryBackoffMinutes != defaults.retryBackoffMinutes ||
+                    state.retryMaxAttempts != defaults.retryMaxAttempts ||
+                    state.autoResumeOnNetworkChange != defaults.autoResumeOnNetworkChange ||
+                    state.categorySchedulerEnabled != defaults.categorySchedulerEnabled ||
+                    state.categoryRuleTorrent != defaults.categoryRuleTorrent ||
+                    state.categoryRuleVideo != defaults.categoryRuleVideo ||
+                    state.categoryRuleMusic != defaults.categoryRuleMusic ||
+                    state.categoryRuleOther != defaults.categoryRuleOther ||
+                    state.batteryGuard != defaults.batteryGuard ||
+                    state.userAgent != defaults.userAgent
+            SettingsSection.PERFORMANCE ->
+                state.useAria2ForYtdlp != defaults.useAria2ForYtdlp ||
+                    state.forceCleanStart != defaults.forceCleanStart ||
+                    state.maxConcurrentDownloads != defaults.maxConcurrentDownloads ||
+                    state.downloadLimit != defaults.downloadLimit ||
+                    state.uploadLimit != defaults.uploadLimit ||
+                    state.seedingEnabled != defaults.seedingEnabled ||
+                    state.seedRatio != defaults.seedRatio
+            SettingsSection.REMOTE_ACCESS ->
+                state.advancedDashboardEnabled != defaults.advancedDashboardEnabled ||
+                    state.remoteEnabled != defaults.remoteEnabled
+        }
     }
 
     fun updateYtdlpAutoUpdate(enabled: Boolean) {
@@ -899,12 +1001,63 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 withContext(Dispatchers.Main) {
                     Toast.makeText(getApplication(), "Cleaned $count orphaned downloads", Toast.LENGTH_SHORT).show()
                 }
+                refreshCleanupAssistant()
                 Log.d("SettingsVM", "CLEANUP: Finished. Removed $count sets of orphaned files.")
             } catch (e: Exception) {
                 Log.e("SettingsVM", "CLEANUP CRITICAL ERROR", e)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(getApplication(), "Cleanup failed: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    fun cleanupFailedDownloads() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val removed = repository.cleanupFailedDownloads(deleteFile = true)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(getApplication(), "Removed $removed failed download(s)", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(getApplication(), "Failed cleanup error: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                refreshCleanupAssistant()
+            }
+        }
+    }
+
+    fun cleanupOldCompletedDownloads(days: Int = 7) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val removed = repository.cleanupOldCompletedDownloads(days = days, deleteFile = true)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(getApplication(), "Removed $removed old completed download(s)", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(getApplication(), "Old cleanup failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                refreshCleanupAssistant()
+            }
+        }
+    }
+
+    fun refreshCleanupAssistant() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (partials, failed, oldCompleted) = repository.listCleanupCandidates(oldCompletedDays = 7)
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(
+                        cleanupPartialsCount = partials,
+                        cleanupFailedCount = failed,
+                        cleanupOldCompletedCount = oldCompleted
+                    )
+                }
+            } catch (_: Exception) {
             }
         }
     }
@@ -962,6 +1115,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 withContext(Dispatchers.Main) {
                     Toast.makeText(getApplication(), "All data wiped successfully", Toast.LENGTH_SHORT).show()
                 }
+                refreshCleanupAssistant()
                 Log.d("SettingsVM", "NUCLEAR: Wipe complete.")
             } catch (e: Exception) {
                 Log.e("SettingsVM", "NUCLEAR CRITICAL ERROR", e)

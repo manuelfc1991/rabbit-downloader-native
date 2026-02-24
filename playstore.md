@@ -25,6 +25,12 @@ Whether it’s a direct HTTP/HTTPS link, a Magnet link, or a .torrent file, Rabb
 **🌐 ADVANCED REMOTE ACCESS**
 Control your downloads from anywhere. Rabbit features a built-in RPC service, allowing you to manage your phone's download queue from your PC browser or any compatible Aria2 Web UI.
 
+**🔐 SECURITY & PRIVACY**
+• Optional app lock to protect access when reopening the app.
+• RPC secret is stored in encrypted device-backed storage.
+• Remote status notifications mask sensitive secret values by default.
+• Built-in network permission transparency screen.
+
 **🌙 SMART FEATURES**
 • **Night Owl Mode:** Schedule your downloads to run only during specific hours (e.g., when data is cheaper).
 • **Auto-Categorization:** Automatically organizes your files into Movies, Music, and Documents folders.
@@ -61,6 +67,7 @@ Rabbit is a technical utility tool. We do not provide, host, or search for any c
 
 ### Data Safety
 *   **Data Collection:** No (Select "No, this app does not collect or share user data").
+*   **Sensitive Settings:** RPC token is stored encrypted on-device.
 
 ### Target Audience
 *   **Age:** 18 and over (Recommended for fastest approval).

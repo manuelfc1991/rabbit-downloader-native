@@ -28,6 +28,10 @@ The following settings are **always** controlled by the app:
 - `enable-rpc`, `rpc-listen-all`, `rpc-allow-origin-all`
 - `rpc-secret`, `rpc-listen-port`, `rpc-max-request-size`
 
+Note: RPC secret management is now privacy-hardened in app UX/storage:
+- Secret is stored encrypted in device-backed secure preferences.
+- Remote-access notifications mask secret by default.
+
 ### Download Settings
 - `dir` (download directory)
 - `max-concurrent-downloads`

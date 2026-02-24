@@ -18,6 +18,12 @@ data class VideoMetadata(
     val formats: List<VideoFormat> = emptyList()
 )
 
+data class PlaylistEntry(
+    val id: String,
+    val title: String,
+    val url: String
+)
+
 data class VideoFormat(
     val formatId: String,
     val ext: String,
@@ -427,6 +433,145 @@ class YoutubeDLManager(private val context: Context) {
         
         return (dlRegex.find(line)?.groupValues?.get(1)
             ?: ariaRegex.find(line)?.groupValues?.get(1))?.trim()
+    }
+
+    suspend fun getPlaylistEntries(url: String, userAgent: String? = null): List<PlaylistEntry> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = YoutubeDLRequest(normalizeYoutubePlaylistUrl(url))
+                request.addOption("--flat-playlist")
+                request.addOption("--yes-playlist")
+                request.addOption("--playlist-end", "120")
+                request.addOption("--print", "%(id)s\\t%(title)s\\t%(webpage_url)s")
+                request.addOption("--no-check-certificate")
+                request.addOption("--no-cache-dir")
+                request.addOption("--force-ipv4")
+                request.addOption("--no-update")
+                if (!userAgent.isNullOrBlank()) {
+                    request.addOption("--user-agent", userAgent)
+                } else {
+                    request.addOption("--user-agent", DEFAULT_USER_AGENT)
+                }
+
+                val response = YoutubeDL.getInstance().execute(request)
+                if (response.exitCode != 0 || response.out.isBlank()) return@withContext emptyList()
+
+                val compact = parseCompactPlaylistLines(response.out)
+                if (compact.isNotEmpty()) return@withContext compact
+
+                // Fallback for extractors that ignore --print format.
+                val map = parsePlaylistJsonObject(response.out) ?: return@withContext emptyList()
+                mapPlaylistEntriesFromJson(map)
+            } catch (e: Exception) {
+                android.util.Log.e("YoutubeDLManager", "Failed to fetch playlist metadata", e)
+                emptyList()
+            }
+        }
+    }
+
+    private fun mapPlaylistEntriesFromJson(map: Map<String, Any>): List<PlaylistEntry> {
+        @Suppress("UNCHECKED_CAST")
+        val rawEntries = map["entries"] as? List<Map<String, Any>> ?: emptyList()
+        if (rawEntries.isEmpty()) return emptyList()
+
+        return rawEntries.mapNotNull { entry ->
+            val id = (entry["id"] as? String).orEmpty()
+            val title = (entry["title"] as? String)?.takeIf { it.isNotBlank() } ?: "Playlist item"
+            val webpageUrl = (entry["webpage_url"] as? String)
+                ?: (entry["webpage_url_url"] as? String)
+                ?: (entry["original_url"] as? String)
+                ?: (entry["url"] as? String)?.let { raw ->
+                    if (raw.startsWith("http")) {
+                        raw
+                    } else {
+                        "https://www.youtube.com/watch?v=$raw"
+                    }
+                }
+            if (webpageUrl.isNullOrBlank()) {
+                null
+            } else {
+                PlaylistEntry(
+                    id = id.ifBlank { webpageUrl },
+                    title = title,
+                    url = webpageUrl
+                )
+            }
+        }
+    }
+
+    private fun parseCompactPlaylistLines(rawOut: String): List<PlaylistEntry> {
+        return rawOut.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("[") && !it.startsWith("WARNING", ignoreCase = true) }
+            .mapNotNull { line ->
+                val parts = line.split('\t')
+                if (parts.isEmpty()) return@mapNotNull null
+                val id = parts.getOrNull(0)?.trim().orEmpty()
+                val title = parts.getOrNull(1)?.trim().takeUnless { it.isNullOrBlank() } ?: "Playlist item"
+                val rawUrl = parts.getOrNull(2)?.trim().orEmpty()
+                val url = when {
+                    rawUrl.startsWith("http") -> rawUrl
+                    id.isNotBlank() -> "https://www.youtube.com/watch?v=$id"
+                    else -> ""
+                }
+                if (url.isBlank()) {
+                    null
+                } else {
+                    PlaylistEntry(
+                        id = id.ifBlank { url },
+                        title = title,
+                        url = url
+                    )
+                }
+            }
+            .distinctBy { it.url }
+            .toList()
+    }
+
+    private fun parsePlaylistJsonObject(rawOut: String): Map<String, Any>? {
+        @Suppress("UNCHECKED_CAST")
+        fun asMap(json: String): Map<String, Any>? = gson.fromJson(json, Map::class.java) as? Map<String, Any>
+
+        val direct = try {
+            asMap(rawOut)
+        } catch (_: Exception) {
+            null
+        }
+        if (direct?.containsKey("entries") == true) {
+            return direct
+        }
+
+        // Some yt-dlp outputs can include non-JSON lines; pick the last valid JSON object with entries.
+        val lines = rawOut.lineSequence().map { it.trim() }.filter { it.startsWith("{") && it.endsWith("}") }.toList()
+        var resolved: Map<String, Any>? = null
+        for (i in lines.indices.reversed()) {
+            val candidate = try {
+                asMap(lines[i])
+            } catch (_: Exception) {
+                null
+            }
+            if (candidate?.containsKey("entries") == true) {
+                resolved = candidate
+                break
+            }
+        }
+        return resolved
+    }
+
+    private fun normalizeYoutubePlaylistUrl(url: String): String {
+        return try {
+            val uri = android.net.Uri.parse(url.trim())
+            val host = (uri.host ?: "").lowercase()
+            val listId = uri.getQueryParameter("list")
+            val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")
+            if (isYoutube && !listId.isNullOrBlank()) {
+                "https://www.youtube.com/playlist?list=$listId"
+            } else {
+                url
+            }
+        } catch (_: Exception) {
+            url
+        }
     }
 
     private fun detectPhase(line: String, previous: String): String {

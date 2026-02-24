@@ -14,9 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,9 +46,9 @@ fun SmartSchedulingSection(
 ) {
     SettingsCategory(
         title = "Smart Scheduling",
-        icon = Icons.Default.Schedule,
-        accentColor = Color(0xFF9B6DFF),
-        onReset = { viewModel.resetSection(SettingsSection.SMART_SCHEDULING) }
+        headingColor = MaterialTheme.colorScheme.primary,
+        onReset = { viewModel.resetSection(SettingsSection.SMART_SCHEDULING) },
+        showReset = viewModel.isSectionModified(SettingsSection.SMART_SCHEDULING, uiState)
     ) {
         SettingSwitchItem(
             title = "Night Owl Mode",
@@ -171,9 +168,9 @@ fun NetworkBatterySection(
 ) {
     SettingsCategory(
         title = "Network & Battery",
-        icon = Icons.Default.Wifi,
-        accentColor = Color(0xFF2A9D8F),
-        onReset = { viewModel.resetSection(SettingsSection.NETWORK_BATTERY) }
+        headingColor = MaterialTheme.colorScheme.primary,
+        onReset = { viewModel.resetSection(SettingsSection.NETWORK_BATTERY) },
+        showReset = viewModel.isSectionModified(SettingsSection.NETWORK_BATTERY, uiState)
     ) {
         SettingSwitchItem(
             title = "Auto-Link Detection",

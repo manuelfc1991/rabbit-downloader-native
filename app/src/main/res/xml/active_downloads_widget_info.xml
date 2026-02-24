@@ -5,7 +5,8 @@
     android:minHeight="110dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="70dp"
-    android:previewImage="@mipmap/ic_launcher"
+    android:previewImage="@drawable/ic_launcher_foreground"
+    android:previewLayout="@layout/widget_layout"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

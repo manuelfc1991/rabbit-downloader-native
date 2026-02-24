@@ -14,16 +14,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -36,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,12 +43,11 @@ import com.rabbit.downloader.util.UserAgentPresets
 @Composable
 fun SettingsCategory(
     title: String,
-    icon: ImageVector? = null,
-    accentColor: Color? = null,
+    headingColor: Color = MaterialTheme.colorScheme.primary,
     onReset: (() -> Unit)? = null,
+    showReset: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val resolvedAccent = accentColor ?: MaterialTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -58,26 +55,13 @@ fun SettingsCategory(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (icon != null) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = resolvedAccent.copy(alpha = 0.16f)
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = resolvedAccent,
-                            modifier = Modifier.padding(6.dp)
-                        )
-                    }
-                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = resolvedAccent
+                    color = headingColor
                 )
             }
-            if (onReset != null) {
+            if (onReset != null && showReset) {
                 TextButton(onClick = onReset) {
                     Text("Reset")
                 }

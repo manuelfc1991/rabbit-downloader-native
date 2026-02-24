@@ -48,3 +48,14 @@ Rabbit is built on a "failure-resistant" architecture. We've implemented several
 **Rabbit Downloader** is a high-caliber professional utility. It distinguishes itself from "amateur" tools through its engine choice (Aria2/yt-dlp), its remote control capabilities (RPC), and its refined feedback loops (Starting states/Animated progress).
 
 **The app is optimized for high-performance devices while remaining battery-safe for everyday use. It is ready for the premium market.** 🚀🐰
+
+---
+
+## Addendum (February 24, 2026)
+
+- Added app lock option and runtime lock gate on reopen.
+- Hardened RPC secret persistence with encrypted secure storage.
+- Added network permission transparency screen.
+- Added secret masking in remote notifications and settings UI reveal toggle.
+- Improved permission messaging edge cases and app-settings fallback guidance.
+- Updated widget metadata for better launcher preview visibility.

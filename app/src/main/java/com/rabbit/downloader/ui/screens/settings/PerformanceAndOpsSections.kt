@@ -10,15 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -29,12 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.rabbit.downloader.ui.viewmodels.SettingsSection
 import com.rabbit.downloader.ui.viewmodels.SettingsUiState
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
 
 @Composable
 fun PerformanceSettingsSection(
     uiState: SettingsUiState,
+    viewModel: SettingsViewModel,
     showAdvanced: Boolean,
     seedingEnabled: Boolean,
     onUseAria2ForYtdlpChanged: (Boolean) -> Unit,
@@ -48,9 +47,9 @@ fun PerformanceSettingsSection(
 ) {
     SettingsCategory(
         title = "Performance",
-        icon = Icons.Default.Speed,
-        accentColor = Color(0xFFFF8C42),
-        onReset = onReset
+        headingColor = MaterialTheme.colorScheme.primary,
+        onReset = onReset,
+        showReset = viewModel.isSectionModified(SettingsSection.PERFORMANCE, uiState)
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             SettingSwitchItem(
@@ -158,8 +157,7 @@ fun DiagnosticsSection(
 ) {
     SettingsCategory(
         title = "Diagnostics",
-        icon = Icons.Default.BugReport,
-        accentColor = Color(0xFFE76F51)
+        headingColor = MaterialTheme.colorScheme.primary
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showAdvanced) {
@@ -254,8 +252,7 @@ fun MaintenanceSection(
 ) {
     SettingsCategory(
         title = "Maintenance",
-        icon = Icons.Default.Build,
-        accentColor = Color(0xFF6C757D)
+        headingColor = MaterialTheme.colorScheme.primary
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             SettingSwitchItem(
@@ -316,6 +313,63 @@ fun MaintenanceSection(
             Spacer(modifier = Modifier.height(8.dp))
 
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Storage Protection",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SettingSwitchItem(
+                    title = "Low-Storage Guard",
+                    description = "Pause new starts when estimated size would leave less than reserved free space.",
+                    checked = uiState.lowStorageGuardEnabled,
+                    onCheckedChange = { viewModel.updateLowStorageGuardEnabled(it) }
+                )
+                OutlinedTextField(
+                    value = uiState.lowStorageReserveMb,
+                    onValueChange = { viewModel.updateLowStorageReserveMb(it) },
+                    label = { Text("Reserved Free Space (MB)") },
+                    supportingText = { Text("Default: 512MB. Downloads wait when free storage gets lower.") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Cleanup Assistant",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Partials: ${uiState.cleanupPartialsCount}  •  Failed: ${uiState.cleanupFailedCount}  •  Old Completed: ${uiState.cleanupOldCompletedCount}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = { viewModel.cleanupFailedDownloads() },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Text("Clean Failed Downloads")
+                }
+                Button(
+                    onClick = { viewModel.cleanupOldCompletedDownloads(7) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Text("Clean Old Completed (7d+)")
+                }
                 Button(
                     onClick = { viewModel.showClearPartialsDialog() },
                     modifier = Modifier.fillMaxWidth(),
@@ -325,6 +379,12 @@ fun MaintenanceSection(
                     )
                 ) {
                     Text("Clear Partial Downloads")
+                }
+                OutlinedButton(
+                    onClick = { viewModel.refreshCleanupAssistant() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Refresh Cleanup Assistant")
                 }
                 Button(
                     onClick = { viewModel.showNukeDialog() },

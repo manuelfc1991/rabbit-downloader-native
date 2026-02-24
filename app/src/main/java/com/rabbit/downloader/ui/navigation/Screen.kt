@@ -4,6 +4,7 @@ sealed class Screen(val route: String) {
     object Onboarding : Screen("onboarding")
     object Dashboard : Screen("dashboard")
     object Settings : Screen("settings")
+    object NetworkTransparency : Screen("network_transparency")
     object TorrentDiagnostics : Screen("torrent_diagnostics")
     object DebugTasks : Screen("debug_tasks")
     object AddDownload : Screen("add_download?url={url}") {

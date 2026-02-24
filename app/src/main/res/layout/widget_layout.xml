@@ -31,6 +31,16 @@
             android:textStyle="bold" />
 
         <ImageView
+            android:id="@+id/widget_quick_add"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="10dp"
+            android:padding="2dp"
+            android:src="@android:drawable/ic_input_add"
+            android:contentDescription="@string/widget_quick_add"
+            app:tint="@color/widget_on_background" />
+
+        <ImageView
             android:id="@+id/widget_refresh"
             android:layout_width="20dp"
             android:layout_height="20dp"
@@ -39,6 +49,17 @@
             android:contentDescription="@string/widget_refresh"
             app:tint="@color/widget_on_background" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_queue_summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="6dp"
+        android:text="@string/widget_queue_summary_placeholder"
+        android:textColor="@color/widget_secondary_text"
+        android:textSize="11sp" />
 
     <ListView
         android:id="@+id/widget_list"

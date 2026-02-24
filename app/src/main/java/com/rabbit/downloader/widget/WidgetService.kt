@@ -30,7 +30,7 @@ class ActiveDownloadsRemoteViewsFactory(private val context: Context) : RemoteVi
                 val statuses = listOf(
                     "Downloading", "Pending", "Starting", "Seeding", 
                     "Waiting", "Waiting for Wi-Fi", "Waiting (Low Battery)", "Waiting (Scheduled)",
-                    "Completed"
+                    "Waiting (Low Storage)", "Completed"
                 )
                 val allRelevant = db.appDao().getDownloadsByStatusSync(statuses)
                 // Only show "Completed" if they finished recently (last 5 minutes)

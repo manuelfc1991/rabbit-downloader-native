@@ -1,10 +1,7 @@
 package com.rabbit.downloader.ui.screens.settings
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
 import com.rabbit.downloader.ui.viewmodels.SettingsSection
 import com.rabbit.downloader.ui.viewmodels.SettingsUiState
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
@@ -16,9 +13,9 @@ fun AppearanceSettingsSection(
 ) {
     SettingsCategory(
         title = "Appearance",
-        icon = Icons.Default.Palette,
-        accentColor = Color(0xFF4C8BF5),
-        onReset = { viewModel.resetSection(SettingsSection.APPEARANCE) }
+        headingColor = MaterialTheme.colorScheme.primary,
+        onReset = { viewModel.resetSection(SettingsSection.APPEARANCE) },
+        showReset = viewModel.isSectionModified(SettingsSection.APPEARANCE, uiState)
     ) {
         SettingSwitchItem(
             title = "Auto Theme (System)",
@@ -48,9 +45,9 @@ fun MediaMetadataSettingsSection(
 ) {
     SettingsCategory(
         title = "Media & Metadata",
-        icon = Icons.Default.Movie,
-        accentColor = Color(0xFF00A896),
-        onReset = { viewModel.resetSection(SettingsSection.MEDIA_METADATA) }
+        headingColor = MaterialTheme.colorScheme.primary,
+        onReset = { viewModel.resetSection(SettingsSection.MEDIA_METADATA) },
+        showReset = viewModel.isSectionModified(SettingsSection.MEDIA_METADATA, uiState)
     ) {
         SettingSwitchItem(
             title = "Auto-Categorize Files",
