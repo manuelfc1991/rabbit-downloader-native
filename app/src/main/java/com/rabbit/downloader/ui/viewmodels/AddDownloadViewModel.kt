@@ -94,6 +94,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _hapticEnabled = MutableStateFlow(true)
     val hapticEnabled: StateFlow<Boolean> = _hapticEnabled.asStateFlow()
+    private val _useBuiltinVideoPlayer = MutableStateFlow(true)
+    val useBuiltinVideoPlayer: StateFlow<Boolean> = _useBuiltinVideoPlayer.asStateFlow()
     private var metadataDiscoveryGid: String? = null
     private var metadataDiscoveryInfoHash: String? = null
     private var metadataDiscoveryTempDir: File? = null
@@ -118,6 +120,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
             val haptic = repository.getSetting("haptic_enabled", "true")?.toBoolean() ?: true
             _hapticEnabled.value = haptic
+
+            val useBuiltinPlayer = repository.getSetting("use_builtin_video_player", "true")?.toBoolean() ?: true
+            _useBuiltinVideoPlayer.value = useBuiltinPlayer
         }
     }
 
@@ -683,6 +688,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             val realFiles = TorrentDiscoveryPolicy.filterRealFiles(resolvedTask)
                             if (realFiles.isNotEmpty()) {
                                 val totalLength = resolvedTask.totalLength.toLongOrNull()
+                                    ?.takeIf { it > 0L }
                                     ?: realFiles.sumOf { it.length.toLongOrNull() ?: 0L }
                                 val infoName = resolvedTask.bittorrent?.info?.name ?: task.bittorrent?.info?.name
                                 val taskName = infoName ?: _extractedName.value ?: "Torrent Download"
@@ -776,7 +782,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun isPotentialPlaylist(url: String): Boolean {
         val computed = try {
-            val uri = Uri.parse(url)
+            val uri = url.toUri()
             val host = (uri.host ?: "").lowercase()
             val path = (uri.path ?: "").lowercase()
             val listId = uri.getQueryParameter("list")
@@ -803,7 +809,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun buildYoutubeMixFallbackEntry(url: String): PlaylistEntry? {
         val candidate = try {
-            val uri = Uri.parse(url)
+            val uri = url.toUri()
             val host = (uri.host ?: "").lowercase()
             val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")
             val listId = uri.getQueryParameter("list")
@@ -831,7 +837,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun buildPlaylistFetchError(url: String): String {
         return try {
-            val listId = Uri.parse(url).getQueryParameter("list").orEmpty()
+            val listId = url.toUri().getQueryParameter("list").orEmpty()
             if (listId.startsWith("RDCLAK")) {
                 "This is an auto-generated YouTube Music mix (RDCLAK). It is often unviewable to yt-dlp. " +
                     "Use a regular playlist URL (PL...) or save songs to your own playlist first."

@@ -17,6 +17,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.edit
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.work.ForegroundInfo
@@ -37,7 +38,6 @@ class NotificationHelper(private val context: Context) {
         private const val REMOTE_NOTIF_ID = 1000
         private const val LINK_NOTIF_ID = 1001
         private const val ACCESSIBILITY_PROMPT_ID = 1002
-        private const val FGS_TYPE_DATA_SYNC = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         private const val ACTION_PAUSE_ALL = "com.rabbit.downloader.NOTIFICATION_PAUSE_ALL"
         private const val ACTION_RESUME_ALL = "com.rabbit.downloader.NOTIFICATION_RESUME_ALL"
         private const val ACTION_RETRY_DOWNLOAD = "com.rabbit.downloader.NOTIFICATION_RETRY_DOWNLOAD"
@@ -138,12 +138,12 @@ class NotificationHelper(private val context: Context) {
         lines: List<String>? = null
     ): ForegroundInfo {
         val notification = createProgressNotification(filename, progress, speed, activeCount, lines)
-        return ForegroundInfo(PROGRESS_NOTIF_ID, notification, FGS_TYPE_DATA_SYNC)
+        return ForegroundInfo(PROGRESS_NOTIF_ID, notification, foregroundServiceTypeDataSync)
     }
 
     fun getWaitingForegroundInfo(title: String, reason: String): ForegroundInfo {
         val notification = createWaitingNotification(title, reason)
-        return ForegroundInfo(PROGRESS_NOTIF_ID, notification, FGS_TYPE_DATA_SYNC)
+        return ForegroundInfo(PROGRESS_NOTIF_ID, notification, foregroundServiceTypeDataSync)
     }
 
     fun getRemoteAccessForegroundInfo(ip: String, token: String): ForegroundInfo {
@@ -167,7 +167,7 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        return ForegroundInfo(REMOTE_NOTIF_ID, builder.build(), FGS_TYPE_DATA_SYNC)
+        return ForegroundInfo(REMOTE_NOTIF_ID, builder.build(), foregroundServiceTypeDataSync)
     }
 
     fun showRemoteAccessNotification(ip: String, token: String) {
@@ -406,7 +406,7 @@ class NotificationHelper(private val context: Context) {
 
         applySmallIcon(builder)
 
-        return ForegroundInfo(1005, builder.build(), FGS_TYPE_DATA_SYNC)
+        return ForegroundInfo(1005, builder.build(), foregroundServiceTypeDataSync)
     }
 
     fun cancelProgress() {
@@ -424,7 +424,7 @@ class NotificationHelper(private val context: Context) {
         val now = System.currentTimeMillis()
         val last = prefs.getLong(dedupeKey, 0L)
         if (now - last < 10 * 60_000L) return
-        prefs.edit().putLong(dedupeKey, now).apply()
+        prefs.edit { putLong(dedupeKey, now) }
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -501,3 +501,9 @@ class NotificationHelper(private val context: Context) {
 }
 
 
+    private val foregroundServiceTypeDataSync: Int
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }

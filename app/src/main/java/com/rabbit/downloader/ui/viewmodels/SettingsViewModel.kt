@@ -74,6 +74,7 @@ data class SettingsUiState(
     val nightOwlEnd: String = "06:00",
     val autoCategory: Boolean = false,
     val hideQualityPreview: Boolean = false,
+    val useBuiltinVideoPlayer: Boolean = true,
     val seedRatio: String = "1.0",
     val localIp: String = "Detecting...",
     val rpcToken: String = "Loading...",
@@ -167,6 +168,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 nightOwlEnd = settings["night_owl_end"] ?: "06:00",
                 autoCategory = (settings["auto_category"] ?: "false").toBoolean(),
                 hideQualityPreview = (settings["hide_quality_preview"] ?: "false").toBoolean(),
+                useBuiltinVideoPlayer = (settings["use_builtin_video_player"] ?: "true").toBoolean(),
                 seedRatio = settings["seed_ratio"] ?: "1.0",
                 rpcToken = rpcToken,
                 ytdlpAutoUpdate = (settings["ytdlp_auto_update"] ?: "true").toBoolean(),
@@ -343,6 +345,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         saveSetting("hide_quality_preview", enabled.toString())
     }
 
+    fun updateUseBuiltinVideoPlayer(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(useBuiltinVideoPlayer = enabled)
+        saveSetting("use_builtin_video_player", enabled.toString())
+    }
+
     fun updateSeedRatio(value: String) {
         _uiState.value = _uiState.value.copy(seedRatio = value)
         saveSetting("seed_ratio", value)
@@ -501,7 +508,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             )
             SettingsSection.MEDIA_METADATA -> _uiState.value.copy(
                 autoCategory = defaults.autoCategory,
-                hideQualityPreview = defaults.hideQualityPreview
+                hideQualityPreview = defaults.hideQualityPreview,
+                useBuiltinVideoPlayer = defaults.useBuiltinVideoPlayer
             )
             SettingsSection.SMART_SCHEDULING -> _uiState.value.copy(
                 nightOwlEnabled = defaults.nightOwlEnabled,
@@ -546,7 +554,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             )
             SettingsSection.MEDIA_METADATA -> mapOf(
                 "auto_category" to updatedState.autoCategory.toString(),
-                "hide_quality_preview" to updatedState.hideQualityPreview.toString()
+                "hide_quality_preview" to updatedState.hideQualityPreview.toString(),
+                "use_builtin_video_player" to updatedState.useBuiltinVideoPlayer.toString()
             )
             SettingsSection.SMART_SCHEDULING -> mapOf(
                 "night_owl_enabled" to updatedState.nightOwlEnabled.toString(),
@@ -600,7 +609,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     state.hapticEnabled != defaults.hapticEnabled
             SettingsSection.MEDIA_METADATA ->
                 state.autoCategory != defaults.autoCategory ||
-                    state.hideQualityPreview != defaults.hideQualityPreview
+                    state.hideQualityPreview != defaults.hideQualityPreview ||
+                    state.useBuiltinVideoPlayer != defaults.useBuiltinVideoPlayer
             SettingsSection.SMART_SCHEDULING ->
                 state.nightOwlEnabled != defaults.nightOwlEnabled ||
                     state.nightOwlStart != defaults.nightOwlStart ||

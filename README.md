@@ -1,5 +1,8 @@
 # 🐰 Rabbit Downloader
 
+> Last Updated: 2026-02-25
+
+
 A premium, high-performance, multi-protocol download manager for Android. Built with a focus on speed, management, and professional flexibility.
 
 ## 🚀 Overview
@@ -73,14 +76,16 @@ To switch variants in Android Studio:
 ## 🔐 Permission Behavior (Current)
 
 - Android 13+ startup request: `POST_NOTIFICATIONS` only.
-- `READ_MEDIA_VIDEO` is declared for compatibility but not proactively requested at startup.
+- `READ_MEDIA_VIDEO` is not used/declared in the current build.
+- `READ_MEDIA_VISUAL_USER_SELECTED` is optional and only relevant for selected-media access on Android 14+.
 - Media/storage permission prompts are handled contextually through open/share flows and fallback guidance.
 
 ## 🧾 Recent Changes (2026-02)
 
 - Settings reset buttons are now section-dirty aware (`Reset` shows only when values differ from defaults).
 - Advanced settings visibility is persisted (`show_advanced_settings`) and defaults to Basic mode.
-- Media details `Files` tab now shows file content card with open action.
+- `Files` tab is now torrent-only in details; media/file details use Overview/Network/Advanced.
+- Added `Use Built-in Video Player` setting to control internal player vs external app chooser (open + streaming flows).
 - Widget preview metadata updated (`previewLayout` + drawable preview image) for launcher compatibility.
 
 ## ⚖️ Disclaimer

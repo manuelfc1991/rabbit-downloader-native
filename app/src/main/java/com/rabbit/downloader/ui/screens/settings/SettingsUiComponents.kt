@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rabbit.downloader.util.UserAgentPresets
+import com.rabbit.downloader.ui.theme.AppElevation
+import com.rabbit.downloader.ui.theme.AppShape
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 
 @Composable
 fun SettingsCategory(
@@ -48,16 +54,17 @@ fun SettingsCategory(
     showReset: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(SettingsUiTokens.categoryGap)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsUiTokens.categoryHeaderPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SettingsUiTokens.categoryGap)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = headingColor
                 )
             }
@@ -69,11 +76,11 @@ fun SettingsCategory(
         }
         Card(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(AppShape.sectionCard),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(AppElevation.sectionCard)
             ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(content = content)
         }
@@ -83,13 +90,16 @@ fun SettingsCategory(
 @Composable
 fun SettingSwitchItem(
     title: String,
-    description: String? = null,
     checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onCheckedChange: (Boolean) -> Unit
+    description: String? = null
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth().padding(
+            horizontal = SettingsUiTokens.rowPaddingHorizontal,
+            vertical = SettingsUiTokens.rowPaddingVertical
+        ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -100,7 +110,7 @@ fun SettingSwitchItem(
                 color = MaterialTheme.colorScheme.onSurface
             )
             if (description != null) {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.xxs))
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
@@ -113,9 +123,11 @@ fun SettingSwitchItem(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.primary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
                 uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                checkedBorderColor = Color.Transparent
             )
         )
     }
@@ -131,7 +143,7 @@ fun SettingClickableItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(SettingsUiTokens.rowPaddingHorizontal),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -142,7 +154,7 @@ fun SettingClickableItem(
                 color = MaterialTheme.colorScheme.onSurface
             )
             if (description != null) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(SettingsUiTokens.categoryHeaderPadding))
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,

@@ -56,11 +56,15 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.core.net.toUri
 import androidx.navigation.NavController
 import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.data.DownloadStatus
 import com.rabbit.downloader.data.isWaiting
 import com.rabbit.downloader.ui.navigation.Screen
+import com.rabbit.downloader.ui.theme.AppShape
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
 import androidx.compose.ui.window.DialogProperties
@@ -88,6 +92,7 @@ fun DashboardScreen(navController: NavController) {
     val showDisclaimer by viewModel.showDisclaimer.collectAsState()
     val advancedDashboardEnabled by viewModel.advancedDashboardEnabled.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
+    val useBuiltinVideoPlayer by viewModel.useBuiltinVideoPlayer.collectAsState()
     val customRetryPolicyDownloadIds by viewModel.customRetryPolicyDownloadIds.collectAsState()
     
     var showMenu by remember { mutableStateOf(false) }
@@ -112,22 +117,22 @@ fun DashboardScreen(navController: NavController) {
             text = {
                 Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     Text("Welcome to Rabbit Downloader!", style = MaterialTheme.typography.titleSmall)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                     Text("IMPORTANT LEGAL NOTICE:", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text("This app is a general-purpose download manager tool. By using this app, you agree to:")
                     Text("1. Only download content you have legal rights to access")
                     Text("2. Comply with all applicable copyright laws")
                     Text("3. Respect the terms of service of content providers")
                     Text("4. Not use this app for piracy or illegal activities")
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                     Text("Rabbit Downloader is designed for legitimate uses such as:")
                     Text("• Downloading open-source software")
                     Text("• Downloading Linux distributions")
                     Text("• Downloading public domain content")
                     Text("• Downloading your own content from various platforms")
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                     Text("DISCLAIMER: The developers of Rabbit Downloader are not responsible for how you use this tool. Downloading copyrighted material without permission is illegal.", color = MaterialTheme.colorScheme.error)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                     Text("By proceeding, you acknowledge that you have read, understood, and agree to be bound by these terms.")
                 }
             },
@@ -186,7 +191,11 @@ fun DashboardScreen(navController: NavController) {
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("Rabbit Downloader") },
+                    title = {
+                        Text(
+                            "Rabbit Downloader"
+                        )
+                    },
                     navigationIcon = {},
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -277,7 +286,7 @@ fun DashboardScreen(navController: NavController) {
                         title = { 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(AppSpacing.md))
                                 Text("About Rabbit", color = MaterialTheme.colorScheme.onSurface) 
                             }
                         },
@@ -291,50 +300,50 @@ fun DashboardScreen(navController: NavController) {
                                     },
                                     modifier = Modifier.size(64.dp)
                                 )
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.lg))
                                 Text("Rabbit Downloader", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                                 val versionName = try {
                                     context.packageManager.getPackageInfo(context.packageName, 0).versionName
                                 } catch (_: Exception) { "Unknown" }
                                 Text("Version $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.lg))
                                 
                                 Text("Rabbit is a premium, native interface for high-performance downloading. It is powered by independent, world-class open-source engines:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
                                 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.lg))
                                 
                                 OutlinedCard(
                                     modifier = Modifier.fillMaxWidth().clickable { uriHandler.openUri("https://github.com/aria2/aria2") },
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(AppShape.chip)
                                 ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
+                                    Column(modifier = Modifier.padding(AppSpacing.md)) {
                                         Text("aria2 Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                         Text("License: GPLv2", style = MaterialTheme.typography.bodySmall)
                                         Text("Tap to view source code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     }
                                 }
                                 
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.sm))
                                 
                                 OutlinedCard(
                                     modifier = Modifier.fillMaxWidth().clickable { uriHandler.openUri("https://github.com/yt-dlp/yt-dlp") },
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(AppShape.chip)
                                 ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
+                                    Column(modifier = Modifier.padding(AppSpacing.md)) {
                                         Text("yt-dlp Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                         Text("License: The Unlicense", style = MaterialTheme.typography.bodySmall)
                                         Text("Tap to view source code", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.lg))
                                 
                                 Text(
                                     "Rabbit Downloader is an aggregate work. Engines are used via isolated RPC calls and are not part of the proprietary UI codebase.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.lg))
                                 Text("© 2026 Rabbit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                             }
                         },
@@ -354,7 +363,7 @@ fun DashboardScreen(navController: NavController) {
                         text = { 
                             Column {
                                 Text("Are you sure you want to delete this download? This action cannot be undone.")
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(AppSpacing.lg))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.clickable { deleteFile = !deleteFile }
@@ -363,7 +372,7 @@ fun DashboardScreen(navController: NavController) {
                                         checked = deleteFile,
                                         onCheckedChange = { deleteFile = it }
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(AppSpacing.sm))
                                     Text("Also delete file from storage")
                                 }
                             }
@@ -440,7 +449,7 @@ fun DashboardScreen(navController: NavController) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 14.dp),
+                        .padding(vertical = AppSpacing.s14),
                     contentAlignment = Alignment.Center
                 ) {
                     val statusText = if (selectedTabIndex == 0) {
@@ -481,6 +490,11 @@ fun DashboardScreen(navController: NavController) {
                 onNavigateDetails = { id ->
                     navController.navigate(Screen.DownloadDetails.createRoute(id))
                 },
+                onPlayVideo = { path, title ->
+                    val uri = if (path.startsWith("/")) "file://$path" else path
+                    navController.navigate(Screen.Player.createRoute(uri, title))
+                },
+                useBuiltinVideoPlayer = useBuiltinVideoPlayer,
                 hapticEnabled = hapticEnabled,
                 customRetryPolicyDownloadIds = customRetryPolicyDownloadIds
             )
@@ -500,6 +514,8 @@ fun DownloadListContent(
     onImportTorrent: () -> Unit,
     onGoToActive: () -> Unit,
     onNavigateDetails: (Int) -> Unit,
+    onPlayVideo: (String, String) -> Unit,
+    useBuiltinVideoPlayer: Boolean,
     hapticEnabled: Boolean,
     customRetryPolicyDownloadIds: Set<Int>
 ) {
@@ -518,7 +534,12 @@ fun DownloadListContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 28.dp, end = 28.dp, top = 32.dp, bottom = 24.dp),
+            .padding(
+                start = SettingsUiTokens.listHorizontalPadding,
+                end = SettingsUiTokens.listHorizontalPadding,
+                top = SettingsUiTokens.listBottomPadding,
+                bottom = SettingsUiTokens.sectionSpacing
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
@@ -537,7 +558,7 @@ fun DownloadListContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.xl))
 
             Text(
                 text = title,
@@ -545,7 +566,7 @@ fun DownloadListContent(
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.s10))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -560,25 +581,25 @@ fun DownloadListContent(
                     onClick = onAddLink,
                     modifier = Modifier
                         .fillMaxWidth(0.62f)
-                        .height(40.dp),
+                        .height(AppSpacing.s40),
                     shape = RoundedCornerShape(50)
                 ) {
-                    Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(AppSpacing.lg))
+                    Spacer(modifier = Modifier.width(AppSpacing.s6))
                     Text("Add Link", fontSize = 14.sp)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
                 TextButton(onClick = onImportTorrent) { Text("Import .torrent file") }
             } else {
                 Button(
                     onClick = onGoToActive,
                     modifier = Modifier
                         .fillMaxWidth(0.62f)
-                        .height(40.dp),
+                        .height(AppSpacing.s40),
                     shape = RoundedCornerShape(50)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(AppSpacing.lg))
+                    Spacer(modifier = Modifier.width(AppSpacing.s6))
                     Text("Go to Active", fontSize = 14.sp)
                 }
             }
@@ -624,15 +645,27 @@ fun DownloadListContent(
                                     val file = java.io.File(path)
                                     if (file.exists()) {
                                         try {
-                                            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                            val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())
-                                            val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-                                            
-                                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, type)
-                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            if (useBuiltinVideoPlayer && isPlayableMediaPath(path)) {
+                                                onPlayVideo(path, download.title ?: "Video")
+                                            } else {
+                                                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                                val ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(android.net.Uri.fromFile(file).toString())
+                                                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+
+                                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, type)
+                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                try {
+                                                    context.startActivity(android.content.Intent.createChooser(intent, "Open with"))
+                                                } catch (_: android.content.ActivityNotFoundException) {
+                                                    val fallbackIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(uri, "*/*")
+                                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(android.content.Intent.createChooser(fallbackIntent, "Open with"))
+                                                }
                                             }
-                                            context.startActivity(intent)
                                         } catch (e: SecurityException) {
                                             showMediaPermissionSettingsHint(context)
                                         } catch (e: Exception) { 
@@ -705,11 +738,21 @@ private fun showMediaPermissionSettingsHint(context: android.content.Context) {
     ).show()
     try {
         val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = android.net.Uri.parse("package:${context.packageName}")
+            data = "package:${context.packageName}".toUri()
         }
         context.startActivity(intent)
     } catch (_: Exception) {
     }
+}
+
+private fun isPlayableMediaPath(path: String): Boolean {
+    val lower = path.lowercase()
+    return lower.endsWith(".mp4") ||
+        lower.endsWith(".mkv") ||
+        lower.endsWith(".webm") ||
+        lower.endsWith(".mov") ||
+        lower.endsWith(".avi") ||
+        lower.endsWith(".m4v")
 }
 
 @Composable
@@ -723,15 +766,15 @@ fun DownloadItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)
             .clickable(onClick = onClick),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(AppShape.large),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 10.dp)) {
+        Column(modifier = Modifier.padding(start = AppSpacing.lg, top = AppSpacing.lg, end = AppSpacing.lg, bottom = AppSpacing.s10)) {
             Text(
                 text = download.title ?: "Fetching Metadata...",
                 style = MaterialTheme.typography.titleMedium,
@@ -740,7 +783,7 @@ fun DownloadItemCard(
                 overflow = TextOverflow.Ellipsis
             )
             
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.s6))
             val normalizedStatus = DownloadStatus.fromRaw(download.status)
             val statusColor = when {
                 normalizedStatus.isWaiting() -> Color(0xFFFB8C00) // Orange
@@ -754,8 +797,8 @@ fun DownloadItemCard(
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s6),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
                 Text(
                     text = download.status ?: "Pending",
@@ -766,11 +809,11 @@ fun DownloadItemCard(
                 if (hasCustomRetryPolicy) {
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(4.dp)
+                        shape = RoundedCornerShape(AppShape.tiny)
                     ) {
                         Text(
                             text = "RETRY CUSTOM",
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = AppSpacing.xs, vertical = AppSpacing.xxs),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 8.sp,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -789,7 +832,7 @@ fun DownloadItemCard(
                             else -> Icons.Default.Movie
                         },
                         contentDescription = ytPhase,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(AppSpacing.s14),
                         tint = statusColor
                     )
                 }
@@ -830,11 +873,11 @@ fun DownloadItemCard(
                 if (download.isSequential) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(4.dp)
+                        shape = RoundedCornerShape(AppShape.tiny)
                     ) {
                         Text(
                             text = "SEQUENTIAL",
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = AppSpacing.xs, vertical = AppSpacing.xxs),
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 8.sp,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -847,11 +890,11 @@ fun DownloadItemCard(
                 Surface(
                     color = if (download.source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
                             else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(4.dp)
+                    shape = RoundedCornerShape(AppShape.tiny)
                 ) {
                     Text(
                         text = (download.source ?: "App").uppercase(),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = AppSpacing.xs, vertical = AppSpacing.xxs),
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 8.sp,
                         color = if (download.source == "Remote") MaterialTheme.colorScheme.onTertiaryContainer 
@@ -861,7 +904,7 @@ fun DownloadItemCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.md))
             
             val animatedProgress by animateFloatAsState(
                 targetValue = download.progress / 100f,
@@ -873,13 +916,13 @@ fun DownloadItemCard(
                 progress = animatedProgress,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp),
+                    .height(AppSpacing.xs),
                 color = statusColor,
                 trackColor = statusColor.copy(alpha = 0.2f),
                 strokeCap = StrokeCap.Round
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.sm))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -911,23 +954,23 @@ fun DownloadItemCard(
                     // Hidden as per request
                     IconButton(
                         onClick = { onActionClick("Delete") },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(AppSpacing.xxl)
                     ) {
                         Icon(
                             Icons.Default.Delete, 
                             contentDescription = "Delete", 
                             tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(AppSpacing.s20)
                         )
                     }
                     
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(AppSpacing.lg))
                     */
 
                     if (download.status == "Completed") {
                         IconButton(
                             onClick = { onActionClick("Share") },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(AppSpacing.xxl)
                         ) {
                             Icon(
                                 Icons.Default.Share, 
@@ -937,17 +980,17 @@ fun DownloadItemCard(
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.lg))
 
                         IconButton(
                             onClick = { onActionClick("Open") },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(AppSpacing.xxl)
                         ) {
                             Icon(
                                 Icons.Default.OpenInNew, 
                                 contentDescription = "Open", 
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(AppSpacing.xl)
                             )
                         }
                     } else {
@@ -966,7 +1009,7 @@ fun DownloadItemCard(
                                 imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                                 contentDescription = if (isPaused) "Resume" else "Pause",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(AppSpacing.s20)
                             )
                         }
                     }

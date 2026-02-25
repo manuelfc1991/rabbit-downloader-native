@@ -1,5 +1,8 @@
 # Engine Update System - Testing Guide
 
+> Last Updated: 2026-02-25
+
+
 ## How Version Checking Works
 
 The `EngineUpdateManager` now intelligently checks for updates before downloading:

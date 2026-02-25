@@ -1,5 +1,8 @@
 # Rabbit Downloader - Engine Architecture Documentation
 
+> Last Updated: 2026-02-25
+
+
 ## Overview
 This document details the complete architecture of Rabbit's dual-engine download system, including implementation details, update mechanisms, and legal considerations.
 

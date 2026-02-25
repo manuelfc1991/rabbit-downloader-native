@@ -34,6 +34,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     
     private val _hapticEnabled = MutableStateFlow(true)
     val hapticEnabled: StateFlow<Boolean> = _hapticEnabled
+    private val _useBuiltinVideoPlayer = MutableStateFlow(true)
+    val useBuiltinVideoPlayer: StateFlow<Boolean> = _useBuiltinVideoPlayer
 
     private val _showDisclaimer = MutableStateFlow(false)
     val showDisclaimer: StateFlow<Boolean> = _showDisclaimer
@@ -68,6 +70,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             repository.getSettingFlow("haptic_enabled").collect { value ->
                 _hapticEnabled.value = value?.toBoolean() ?: true
+            }
+        }
+        viewModelScope.launch {
+            repository.getSettingFlow("use_builtin_video_player").collect { value ->
+                _useBuiltinVideoPlayer.value = value?.toBoolean() ?: true
             }
         }
     }

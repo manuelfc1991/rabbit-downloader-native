@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.rabbit.downloader.ui.theme.AppShape
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import com.rabbit.downloader.ui.viewmodels.TorrentDiagnosticsTaskRow
 import com.rabbit.downloader.ui.viewmodels.TorrentDiagnosticsViewModel
 import java.util.Locale
@@ -88,9 +91,9 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = SettingsUiTokens.listHorizontalPadding),
+            contentPadding = PaddingValues(top = AppSpacing.lg, bottom = AppSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             item {
                 if (uiState.isLoading) {
@@ -154,7 +157,7 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     )
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                         Text("Hints", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         uiState.hints.forEach { hint ->
                             Text(
@@ -164,7 +167,7 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
                             )
                         }
                         uiState.errorMessage?.let {
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(AppSpacing.xxs))
                             Text(
                                 "Error: $it",
                                 style = MaterialTheme.typography.bodySmall,
@@ -192,7 +195,7 @@ fun TorrentDiagnosticsScreen(navController: NavController) {
                     ) {
                         Text(
                             text = "No torrent tasks found. Start a magnet or .torrent download, then refresh.",
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(AppSpacing.md),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -234,12 +237,12 @@ private fun HealthCard(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         )
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     Text(
                         "Overall Health",
                         style = MaterialTheme.typography.titleSmall,
@@ -278,7 +281,7 @@ private fun StatCard(title: String, entries: List<Pair<String, String>>) {
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         )
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             entries.forEach { (label, value) ->
                 Row(
@@ -286,7 +289,7 @@ private fun StatCard(title: String, entries: List<Pair<String, String>>) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(AppSpacing.sm))
                     Text(
                         value,
                         style = MaterialTheme.typography.bodySmall,
@@ -322,7 +325,7 @@ private fun TaskRowCard(task: TorrentDiagnosticsTaskRow) {
             containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -334,14 +337,14 @@ private fun TaskRowCard(task: TorrentDiagnosticsTaskRow) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(AppSpacing.sm))
                 Surface(
                     color = statusContainer,
-                    shape = MaterialTheme.shapes.small
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(AppShape.chip)
                 ) {
                     Text(
                         text = task.status.uppercase(Locale.US),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xxs),
                         style = MaterialTheme.typography.labelSmall,
                         color = statusContent,
                         fontWeight = FontWeight.SemiBold

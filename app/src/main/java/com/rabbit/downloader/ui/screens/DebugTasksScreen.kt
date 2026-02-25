@@ -42,6 +42,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.rabbit.downloader.data.Download
 import com.rabbit.downloader.network.model.Aria2Task
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import com.rabbit.downloader.ui.viewmodels.DebugTasksViewModel
 
 @Composable
@@ -66,7 +68,7 @@ fun DebugTasksScreen(navController: NavController) {
                     Button(
                         onClick = { viewModel.refresh() },
                         enabled = !uiState.isLoading,
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier.padding(end = AppSpacing.sm)
                     ) {
                         Text(if (uiState.isLoading) "Loading..." else "Refresh")
                     }
@@ -82,8 +84,8 @@ fun DebugTasksScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(SettingsUiTokens.rowPaddingHorizontal),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             item {
                 Text(
@@ -92,7 +94,7 @@ fun DebugTasksScreen(navController: NavController) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (!uiState.errorMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                     Text(
                         text = uiState.errorMessage ?: "",
                         style = MaterialTheme.typography.bodySmall,
@@ -188,7 +190,7 @@ fun DebugTasksScreen(navController: NavController) {
                             }
                         )
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
                             Text("gid=${result.gid}", style = MaterialTheme.typography.labelSmall)
                             Text(
                                 text = if (result.removed) "REMOVED" else "REMAINING",
@@ -219,7 +221,7 @@ fun DebugTasksScreen(navController: NavController) {
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
                     )
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(AppSpacing.md)) {
                         Text(
                             text = "Ignoring orphaned task ${task.gid} as it appears to be a metadata discovery task.",
                             style = MaterialTheme.typography.bodySmall,
@@ -241,7 +243,7 @@ private fun SectionTitle(text: String) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.xs))
         Divider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
@@ -252,7 +254,7 @@ private fun DbTaskRow(task: Download) {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
             Text("id=${task.id} gid=${task.gid ?: "null"}", style = MaterialTheme.typography.labelSmall)
             Text("status=${task.status ?: "null"} engine=${task.engine ?: "null"} progress=${"%.1f".format(task.progress)}", style = MaterialTheme.typography.labelSmall)
             Text(
@@ -274,7 +276,7 @@ private fun EngineTaskRow(task: Aria2Task) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(AppSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -287,7 +289,7 @@ private fun EngineTaskRow(task: Aria2Task) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.sm))
             Text(
                 text = "${task.completedLength}/${task.totalLength}",
                 style = MaterialTheme.typography.labelSmall

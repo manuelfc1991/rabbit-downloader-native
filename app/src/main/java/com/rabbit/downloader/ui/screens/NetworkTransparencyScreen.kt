@@ -30,7 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.navigation.NavController
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 
 private data class PermissionAuditItem(
     val label: String,
@@ -59,9 +62,9 @@ fun NetworkTransparencyScreen(navController: NavController) {
             purpose = "Shows progress, pause/resume actions, completion, and failure alerts."
         ),
         PermissionAuditItem(
-            label = "Media/Storage Read",
-            permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE,
-            purpose = "Used when opening media outside app-owned access. App-created files may still open without this."
+            label = "Media Access (Optional)",
+            permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED else Manifest.permission.READ_EXTERNAL_STORAGE,
+            purpose = "Optional on Android 14+: lets you grant selected media access from system picker flows."
         )
     )
 
@@ -84,9 +87,9 @@ fun NetworkTransparencyScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = SettingsUiTokens.listHorizontalPadding),
+            contentPadding = PaddingValues(top = AppSpacing.md, bottom = AppSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             item {
                 Text(
@@ -109,7 +112,7 @@ fun NetworkTransparencyScreen(navController: NavController) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(AppSpacing.md),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
@@ -139,7 +142,7 @@ fun NetworkTransparencyScreen(navController: NavController) {
                     onClick = {
                         context.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = android.net.Uri.parse("package:${context.packageName}")
+                                data = "package:${context.packageName}".toUri()
                             }
                         )
                     },

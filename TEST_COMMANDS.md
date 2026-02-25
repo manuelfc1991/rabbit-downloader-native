@@ -1,5 +1,8 @@
 # Test Commands
 
+> Last Updated: 2026-02-25
+
+
 Use these from project root.
 
 ## Quick Checks

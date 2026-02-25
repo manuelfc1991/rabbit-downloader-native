@@ -73,6 +73,7 @@ import android.net.NetworkCapabilities
 import android.widget.Toast
 import android.content.Context
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -97,6 +98,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.ContextWrapper
 import android.view.WindowManager
+import com.rabbit.downloader.ui.theme.AppShape
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,24 +144,21 @@ fun DownloadDetailsScreen(
                 d.url.contains(".torrent", ignoreCase = true)
             )
     }
-    val torrentRootName = aria2Task?.bittorrent?.info?.name ?: download?.title
-    val torrentTreeEntries = remember(files, torrentRootName) {
-        buildTorrentFileTreeEntries(files, torrentRootName)
+    val detailsTabs = if (isTorrentDownload) {
+        listOf("Overview", "Files", "Network", "Advanced")
+    } else {
+        listOf("Overview", "Network", "Advanced")
     }
-    var expandedFolderIds by rememberSaveable(id, torrentRootName) { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(torrentTreeEntries) {
-        val validIds = torrentTreeEntries.asSequence().filter { it.isDirectory }.map { it.id }.toSet()
-        expandedFolderIds = expandedFolderIds.intersect(validIds)
-    }
-    val visibleTorrentEntries = remember(torrentTreeEntries, expandedFolderIds) {
-        filterVisibleTorrentEntries(torrentTreeEntries, expandedFolderIds)
-    }
-    val detailsTabs = listOf("Overview", "Files", "Network", "Advanced")
     var selectedTab by rememberSaveable(id) { mutableStateOf("Overview") }
     val showOverview = selectedTab == "Overview"
     val showFiles = selectedTab == "Files"
     val showNetwork = selectedTab == "Network"
     val showAdvanced = selectedTab == "Advanced"
+    LaunchedEffect(selectedTab) {
+        if (selectedTab !in detailsTabs) {
+            selectedTab = "Overview"
+        }
+    }
 
     val context = LocalContext.current
 
@@ -169,7 +170,7 @@ fun DownloadDetailsScreen(
             text = { 
                 Column {
                     Text("Are you sure you want to delete this download? This action cannot be undone.")
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.lg))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable { deleteFile = !deleteFile }
@@ -178,7 +179,7 @@ fun DownloadDetailsScreen(
                             checked = deleteFile,
                             onCheckedChange = { deleteFile = it }
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
                         Text("Also delete file from storage")
                     }
                 }
@@ -224,11 +225,11 @@ fun DownloadDetailsScreen(
                     Text(title, fontWeight = FontWeight.Bold) 
                 },
                 navigationIcon = {
-                    Box(modifier = Modifier.padding(start = 8.dp)) {
+                    Box(modifier = Modifier.padding(start = AppSpacing.sm)) {
                         IconButton(
                             onClick = { navController.popBackStack() },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(AppShape.chip))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         ) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "Back")
@@ -237,8 +238,8 @@ fun DownloadDetailsScreen(
                 },
                 actions = {
                     Row(
-                        modifier = Modifier.padding(end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(end = AppSpacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (download?.status == "Completed") {
@@ -267,7 +268,7 @@ fun DownloadDetailsScreen(
                                     }
                                 },
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(AppShape.chip))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                             ) {
                                 Icon(Icons.Default.Share, contentDescription = "Share", tint = MaterialTheme.colorScheme.primary)
@@ -286,7 +287,7 @@ fun DownloadDetailsScreen(
                                 shareText(context, shareUrl)
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(AppShape.chip))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         ) {
                             Icon(Icons.Default.Link, contentDescription = "Share Link", tint = MaterialTheme.colorScheme.primary)
@@ -297,7 +298,7 @@ fun DownloadDetailsScreen(
                                 showDeleteConfirmation = true
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(AppShape.chip))
                                 .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f))
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
@@ -341,10 +342,10 @@ fun DownloadDetailsScreen(
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(
-                            top = if (showNetwork) 20.dp else 12.dp,
+                            top = 0.dp,
                             bottom = 160.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (showNetwork) 14.dp else 12.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (showNetwork) AppSpacing.s14 else AppSpacing.md)
                     ) {
                         if (isVideo) {
                             if (showOverview) {
@@ -457,13 +458,13 @@ fun DownloadDetailsScreen(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .padding(horizontal = SettingsUiTokens.rowPaddingHorizontal, vertical = AppSpacing.sm)
+                                                    .clip(RoundedCornerShape(AppShape.chip))
                                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                                     .clickable(enabled = canEdit) { 
                                                         viewModel.toggleSequential(dl.gid ?: dl.url, !dl.isSequential) 
                                                     }
-                                                    .padding(16.dp),
+                                                    .padding(SettingsUiTokens.rowPaddingHorizontal),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
@@ -514,7 +515,7 @@ fun DownloadDetailsScreen(
                                                     enabled = canEdit
                                                 )
                                                 if (seedingEnabled) {
-                                                    Spacer(modifier = Modifier.height(8.dp))
+                                                    Spacer(modifier = Modifier.height(AppSpacing.sm))
                                                     SpeedLimitSection(
                                                         title = "Upload Speed Limit",
                                                         currentValue = stagedUL ?: dl.maxUploadSpeed,
@@ -527,42 +528,12 @@ fun DownloadDetailsScreen(
                                                         text = "Pause download to apply new limits",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.error,
-                                                        modifier = Modifier.padding(start = 24.dp, bottom = 8.dp)
+                                                        modifier = Modifier.padding(start = AppSpacing.xl, bottom = AppSpacing.sm)
                                                     )
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            }
-                            if (showFiles) {
-                                val dl = download
-                                if (dl != null) {
-                                    val resolvedPath = resolveExistingDownloadPath(dl.filePath, dl.title)
-                                    val displayPath = resolvedPath ?: dl.filePath
-                                    item { SectionHeader("Files") }
-                                    item {
-                                        MediaFileEntry(
-                                            title = dl.title ?: "Media File",
-                                            path = displayPath,
-                                            size = dl.fileSize ?: "Unknown size",
-                                            status = dl.status,
-                                            onOpen = {
-                                                if (!resolvedPath.isNullOrBlank()) {
-                                                    openTorrentFileFromRow(
-                                                        navController = navController,
-                                                        context = context,
-                                                        path = resolvedPath,
-                                                        title = dl.title ?: "Media File"
-                                                    )
-                                                } else {
-                                                    Toast.makeText(context, "File path not available yet", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        )
-                                    }
-                                } else {
-                                    item { EmptyDetailsTabState("No file entries available yet.") }
                                 }
                             }
                             if (showNetwork && !(download?.engine == "aria2" && aria2Task?.bittorrent != null) && !showAriaControls) {
@@ -736,9 +707,9 @@ fun DownloadDetailsScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                                                .padding(16.dp),
+                                                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(AppShape.large))
+                                                .padding(AppSpacing.lg),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
@@ -768,7 +739,7 @@ fun DownloadDetailsScreen(
                                     }
                                 }
                             }
-                            if (showNetwork && download?.engine == "aria2") {
+                             if (showNetwork && download?.engine == "aria2") {
                                 item {
                                     download?.let { dl ->
                                         SpeedLimitSection(
@@ -777,7 +748,7 @@ fun DownloadDetailsScreen(
                                             onValueChange = { viewModel.setStagedDownloadSpeed(it) }
                                         )
                                         if (seedingEnabled) {
-                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Spacer(modifier = Modifier.height(AppSpacing.sm))
                                             SpeedLimitSection(
                                                 title = "Upload Speed Limit",
                                                 currentValue = stagedUL ?: dl.maxUploadSpeed,
@@ -787,122 +758,122 @@ fun DownloadDetailsScreen(
                                     }
                                 }
                             }
-                            
-                             // Show content section
-                             if (showFiles && isTorrentDownload && download?.engine == "aria2") {
-                                  if (files.isNotEmpty()) {
-                                      item {
-                                          TorrentFileProgressMapSection(
-                                              files = files,
-                                              parentStatus = download?.status
-                                          )
-                                      }
-                                      val selectedCount = files.count { it.selected == "true" }
-                                      val selectedBytes = files
-                                          .filter { it.selected == "true" }
-                                          .sumOf { it.length.toLongOrNull() ?: 0L }
+                            if (showFiles && isTorrentDownload && download?.engine == "aria2") {
+                                if (files.isNotEmpty()) {
+                                    item {
+                                        TorrentFileProgressMapSection(
+                                            files = files,
+                                            parentStatus = download?.status
+                                        )
+                                    }
+                                    val selectedCount = files.count { it.selected == "true" }
+                                    val selectedBytes = files
+                                        .filter { it.selected == "true" }
+                                        .sumOf { it.length.toLongOrNull() ?: 0L }
+                                    val torrentRootName = aria2Task?.bittorrent?.info?.name ?: download?.title
+                                    val torrentTreeEntries = buildTorrentFileTreeEntries(files, torrentRootName)
+                                    val visibleTorrentEntries = filterVisibleTorrentEntries(
+                                        entries = torrentTreeEntries,
+                                        expandedDirectoryIds = torrentTreeEntries
+                                            .asSequence()
+                                            .filter { it.isDirectory }
+                                            .map { it.id }
+                                            .toSet()
+                                    )
 
-                                      item { SectionHeader("Content (${files.size} files)") }
-                                      item {
-                                          Surface(
-                                              modifier = Modifier
-                                                  .fillMaxWidth()
-                                                  .padding(horizontal = 16.dp, vertical = 6.dp),
-                                              shape = RoundedCornerShape(14.dp),
-                                              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                                          ) {
-                                              Column(modifier = Modifier.padding(12.dp)) {
-                                                  Text(
-                                                      text = "Selected $selectedCount/${files.size} • ${formatSize(selectedBytes)}",
-                                                      style = MaterialTheme.typography.bodySmall,
-                                                      color = MaterialTheme.colorScheme.primary,
-                                                      fontWeight = FontWeight.Bold
-                                                  )
-                                                  Spacer(modifier = Modifier.height(8.dp))
-                                                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                      AssistChip(
-                                                          enabled = aria2Task != null,
-                                                          onClick = {
-                                                              download?.gid?.let { gid ->
-                                                                  viewModel.selectAllTorrentFiles(gid)
-                                                              }
-                                                          },
-                                                          label = { Text("Select All") }
-                                                      )
-                                                      AssistChip(
-                                                          enabled = aria2Task != null,
-                                                          onClick = {
-                                                              download?.gid?.let { gid ->
-                                                                  viewModel.clearAllTorrentFiles(gid)
-                                                              }
-                                                          },
-                                                          label = { Text("Uncheck All") }
-                                                      )
-                                                  }
-                                              }
-                                          }
-                                      }
+                                    item { SectionHeader("Content (${files.size} files)") }
+                                    item {
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.s6),
+                                            shape = RoundedCornerShape(AppShape.mediumPlus),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                                        ) {
+                                            Column(modifier = Modifier.padding(AppSpacing.md)) {
+                                                Text(
+                                                    text = "Selected $selectedCount/${files.size} • ${formatSize(selectedBytes)}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Spacer(modifier = Modifier.height(AppSpacing.sm))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                                                    AssistChip(
+                                                        enabled = aria2Task != null,
+                                                        onClick = {
+                                                            download?.gid?.let { gid ->
+                                                                viewModel.selectAllTorrentFiles(gid)
+                                                            }
+                                                        },
+                                                        label = { Text("Select All") }
+                                                    )
+                                                    AssistChip(
+                                                        enabled = aria2Task != null,
+                                                        onClick = {
+                                                            download?.gid?.let { gid ->
+                                                                viewModel.clearAllTorrentFiles(gid)
+                                                            }
+                                                        },
+                                                        label = { Text("Uncheck All") }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
 
-                                      items(
-                                          items = visibleTorrentEntries,
-                                          key = { it.id }
-                                      ) { entry ->
-                                          if (entry.isDirectory) {
-                                              TorrentDirectoryItem(
-                                                  name = entry.name,
-                                                  depth = entry.depth,
-                                                  expanded = entry.id in expandedFolderIds,
-                                                  onClick = {
-                                                      expandedFolderIds = if (entry.id in expandedFolderIds) {
-                                                          expandedFolderIds - entry.id
-                                                      } else {
-                                                          expandedFolderIds + entry.id
-                                                      }
-                                                  }
-                                              )
-                                          } else {
-                                              val ariaFile = entry.file ?: return@items
-                                              val canOpenFromRow = download?.status == "Completed" || download?.status == "Seeding"
-                                              val showCheckbox = !canOpenFromRow
-                                              SelectableTorrentFileItem(
-                                                  ariaFile = ariaFile,
-                                                  parentStatus = download?.status,
-                                                  isChecked = ariaFile.selected == "true",
-                                                  displayName = entry.name,
-                                                  depth = entry.depth,
-                                                  enabled = aria2Task != null,
-                                                  showCheckbox = showCheckbox,
-                                                  onFileClick = if (canOpenFromRow) {
-                                                      {
-                                                          openTorrentFileFromRow(
-                                                              navController = navController,
-                                                              context = context,
-                                                              path = ariaFile.path,
-                                                              title = entry.name
-                                                          )
-                                                      }
-                                                  } else null,
-                                                  onToggle = { isChecked ->
-                                                      download?.gid?.let { gid ->
-                                                          viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
-                                                      }
-                                                  }
-                                              )
-                                          }
-                                      }
-                                  }
-                                  if (files.isEmpty()) {
-                                      item { EmptyDetailsTabState("No file entries available yet.") }
-                                  }
-                             } else if (showFiles) {
-                                 item { EmptyDetailsTabState("File-level controls are available for Aria2 downloads.") }
-                             }
+                                    items(
+                                        items = visibleTorrentEntries,
+                                        key = { it.id }
+                                    ) { entry ->
+                                        if (entry.isDirectory) {
+                                            TorrentDirectoryItem(
+                                                name = entry.name,
+                                                depth = entry.depth,
+                                                expanded = true,
+                                                onClick = { }
+                                            )
+                                        } else {
+                                            val ariaFile = entry.file ?: return@items
+                                            val canOpenFromRow = download?.status == "Completed" || download?.status == "Seeding"
+                                            val showCheckbox = !canOpenFromRow
+                                            SelectableTorrentFileItem(
+                                                ariaFile = ariaFile,
+                                                parentStatus = download?.status,
+                                                isChecked = ariaFile.selected == "true",
+                                                displayName = entry.name,
+                                                depth = entry.depth,
+                                                enabled = aria2Task != null,
+                                                showCheckbox = showCheckbox,
+                                                onFileClick = if (canOpenFromRow) {
+                                                    {
+                                                        openTorrentFileFromRow(
+                                                            navController = navController,
+                                                            context = context,
+                                                            path = ariaFile.path,
+                                                            title = entry.name
+                                                        )
+                                                    }
+                                                } else null,
+                                                onToggle = { isChecked ->
+                                                    download?.gid?.let { gid ->
+                                                        viewModel.toggleFileSelection(gid, ariaFile.index, isChecked)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                if (files.isEmpty()) {
+                                    item { EmptyDetailsTabState("No file entries available yet.") }
+                                }
+                            }
                         }
                         
                         if (error != null && metadata == null && aria2Task == null && files.isEmpty()) {
                             item {
-                                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(AppSpacing.xxl), contentAlignment = Alignment.Center) {
                                     Text(error!!, color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
@@ -924,18 +895,18 @@ fun DownloadDetailsScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, bottom = 32.dp, top = 16.dp),
-                        shape = RoundedCornerShape(24.dp),
+                            .padding(start = AppSpacing.xl, end = AppSpacing.xl, bottom = AppSpacing.xxl, top = AppSpacing.lg),
+                        shape = RoundedCornerShape(AppShape.sectionCard),
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                        tonalElevation = 8.dp,
-                        shadowElevation = 12.dp,
+                        tonalElevation = AppSpacing.sm,
+                        shadowElevation = AppSpacing.md,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                .padding(AppSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // Discard Button - More subtle
@@ -944,14 +915,14 @@ fun DownloadDetailsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(AppShape.cardCompact),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             ) {
                                 Icon(Icons.Default.Close, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(AppSpacing.sm))
                                 Text("Discard", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
 
@@ -961,15 +932,15 @@ fun DownloadDetailsScreen(
                                 modifier = Modifier
                                     .weight(1.5f)
                                     .height(48.dp),
-                                shape = RoundedCornerShape(20.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                                shape = RoundedCornerShape(AppShape.cardCompact),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = AppSpacing.xs),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             ) {
-                                Icon(Icons.Default.Check, null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Icon(Icons.Default.Check, null, modifier = Modifier.size(AppSpacing.s20))
+                                Spacer(Modifier.width(AppSpacing.sm))
                                 Text("Apply Changes", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
@@ -977,7 +948,7 @@ fun DownloadDetailsScreen(
                 }
  else {
                     // Normal Padding for the main buttons when no changes staged
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(AppSpacing.xl))
                 }
 
                 val status = download?.status
@@ -995,8 +966,8 @@ fun DownloadDetailsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(start = AppSpacing.xl, end = AppSpacing.xl, bottom = AppSpacing.s28),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                     ) {
                         if (seedingEnabled && isCompleted && isTorrent) {
                             Button(
@@ -1013,11 +984,11 @@ fun DownloadDetailsScreen(
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 ),
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                                shape = RoundedCornerShape(AppShape.sectionCard),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = AppSpacing.xxs)
                             ) {
-                                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(AppSpacing.s20))
+                                Spacer(modifier = Modifier.width(AppSpacing.sm))
                                 Text("Seed", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
@@ -1060,8 +1031,8 @@ fun DownloadDetailsScreen(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            shape = RoundedCornerShape(24.dp),
-                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                            shape = RoundedCornerShape(AppShape.sectionCard),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = AppSpacing.xxs)
                         ) {
                             val isMedia = download?.let { dl ->
                                 dl.engine == "yt-dlp" || isPlayableMediaPath(resolveExistingDownloadPath(dl.filePath, dl.title))
@@ -1087,7 +1058,7 @@ fun DownloadDetailsScreen(
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(AppSpacing.sm))
                             Text(
                                 text = text, 
                                 color = MaterialTheme.colorScheme.onPrimary, 
@@ -1110,7 +1081,7 @@ fun DetailsTabBar(
 ) {
     ScrollableTabRow(
         selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
-        edgePadding = 12.dp,
+        edgePadding = AppSpacing.md,
         containerColor = MaterialTheme.colorScheme.background
     ) {
         tabs.forEachIndexed { index, label ->
@@ -1133,29 +1104,29 @@ fun EmptyDetailsTabState(message: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(12.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.s10),
+        shape = RoundedCornerShape(AppShape.medium),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(14.dp)
+            modifier = Modifier.padding(AppSpacing.s14)
         )
     }
 }
 
 @Composable
 fun SectionHeader(text: String) {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column(modifier = Modifier.padding(AppSpacing.lg)) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.SemiBold
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.md))
     }
 }
 
@@ -1242,12 +1213,12 @@ fun VideoPlayerPreview(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(64.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), RoundedCornerShape(32.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), RoundedCornerShape(AppShape.pillLarge))
                 ) {
                     Icon(
                         Icons.Default.PlayArrow, 
                         contentDescription = "Play Preview",
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(AppSpacing.s40),
                         tint = Color.White
                     )
                 }
@@ -1337,7 +1308,7 @@ fun VideoPlayerPreview(
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(16.dp),
+                            .padding(AppSpacing.lg),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(Icons.Default.Warning, contentDescription = null, tint = Color.White)
@@ -1354,8 +1325,8 @@ fun VideoPlayerPreview(
                 onClick = { isPlaying = false },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .padding(AppSpacing.sm)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(AppShape.small))
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Close Preview", tint = Color.White)
             }
@@ -1393,7 +1364,7 @@ fun VideoThumbnailHeader(thumbnail: String?) {
 
 @Composable
 fun VideoInfoSection(title: String, url: String, duration: String, res: String, size: String, source: String? = "App") {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column(modifier = Modifier.padding(AppSpacing.lg)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = title,
@@ -1403,16 +1374,16 @@ fun VideoInfoSection(title: String, url: String, duration: String, res: String, 
                 modifier = Modifier.weight(1f)
             )
             
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.sm))
             
             Surface(
                 color = if (source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
                         else MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(4.dp)
+                shape = RoundedCornerShape(AppShape.tiny)
             ) {
                 Text(
                     text = (source ?: "App").uppercase(),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = AppSpacing.s6, vertical = AppSpacing.xxs),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
                     color = if (source == "Remote") MaterialTheme.colorScheme.onTertiaryContainer 
@@ -1421,7 +1392,7 @@ fun VideoInfoSection(title: String, url: String, duration: String, res: String, 
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
         Text(
             text = url,
             style = MaterialTheme.typography.bodySmall,
@@ -1429,7 +1400,7 @@ fun VideoInfoSection(title: String, url: String, duration: String, res: String, 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.xl))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
@@ -1444,14 +1415,14 @@ fun VideoInfoSection(title: String, url: String, duration: String, res: String, 
 @Composable
 @Suppress("unused")
 fun TorrentHeader(title: String, hash: String?) {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column(modifier = Modifier.padding(AppSpacing.lg)) {
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.Bold
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
         hash?.let {
             Text(
                 text = "Hash: $it",
@@ -1461,7 +1432,7 @@ fun TorrentHeader(title: String, hash: String?) {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.xl))
     }
 }
 
@@ -1474,7 +1445,7 @@ fun TorrentStatsSection(
 ) {
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             InfoItem("Peers", task?.connections ?: "0")
@@ -1494,7 +1465,7 @@ fun TorrentStatsSection(
             onRetryTorrent = onRetryTorrent
         )
     }
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(AppSpacing.xl))
 }
 
 @Composable
@@ -1588,18 +1559,18 @@ private fun TorrentDiagnosticsInline(
         if (isEmpty()) add(Triple("No obvious per-torrent blocker detected.", null, null))
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(AppSpacing.md))
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = AppSpacing.lg),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.s6)
         ) {
             Text(
                 text = "Torrent Diagnostics",
@@ -1628,7 +1599,7 @@ private fun TorrentDiagnosticsInline(
                     )
                     val hintAction = hint.third
                     if (!hint.second.isNullOrBlank() && hintAction != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
                         TextButton(onClick = hintAction) {
                             Text(
                                 text = hint.second ?: "",
@@ -1644,12 +1615,12 @@ private fun TorrentDiagnosticsInline(
 
 @Composable
 fun FileHeader(title: String, url: String?, source: String? = "App") {
-    Column(modifier = Modifier.padding(16.dp)) {
+    Column(modifier = Modifier.padding(AppSpacing.lg)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(AppShape.medium))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
@@ -1660,7 +1631,7 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 tint = MaterialTheme.colorScheme.primary
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.lg))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = title,
@@ -1670,16 +1641,16 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 modifier = Modifier.weight(1f)
             )
             
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.sm))
             
             Surface(
                 color = if (source == "Remote") MaterialTheme.colorScheme.tertiaryContainer 
                         else MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(4.dp)
+                shape = RoundedCornerShape(AppShape.tiny)
             ) {
                 Text(
                     text = (source ?: "App").uppercase(),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = AppSpacing.s6, vertical = AppSpacing.xxs),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
                     color = if (source == "Remote") MaterialTheme.colorScheme.onTertiaryContainer 
@@ -1688,7 +1659,7 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
         url?.let {
             Text(
                 text = it,
@@ -1698,7 +1669,7 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.xl))
     }
 }
 
@@ -1714,7 +1685,7 @@ fun InfoItem(label: String, value: String) {
 fun FileStatsSection(task: Aria2Task?, download: Download?) {
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             val size = formatSize(task?.totalLength?.toLongOrNull() ?: 0L)
@@ -1727,7 +1698,7 @@ fun FileStatsSection(task: Aria2Task?, download: Download?) {
             }
         }
     }
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(AppSpacing.xl))
 }
 
 @Composable
@@ -1747,13 +1718,13 @@ fun TrackerManagementSection(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(14.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+        shape = RoundedCornerShape(AppShape.mediumPlus),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.s10)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1774,7 +1745,7 @@ fun TrackerManagementSection(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = newTrackerUrl,
                     onValueChange = onTrackerInputChange,
@@ -1799,16 +1770,16 @@ fun TrackerManagementSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s6)) {
                     visibleTrackers.forEach { tracker ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(AppShape.smPlus),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = AppSpacing.s10, vertical = AppSpacing.sm),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -1839,13 +1810,13 @@ fun TrackerManagementSection(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 OutlinedButton(onClick = onApplyTrackers, modifier = Modifier.weight(1f)) {
                     Text("Apply")
                 }
                 Button(onClick = onReannounce, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(AppSpacing.lg))
+                    Spacer(modifier = Modifier.width(AppSpacing.s6))
                     Text("Reannounce")
                 }
             }
@@ -1872,13 +1843,13 @@ fun TorrentFileProgressMapSection(files: List<Aria2File>, parentStatus: String?)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.s6),
+        shape = RoundedCornerShape(AppShape.mediumPlus),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             Text(
                 text = "Torrent File Progress Map",
@@ -1891,7 +1862,7 @@ fun TorrentFileProgressMapSection(files: List<Aria2File>, parentStatus: String?)
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             rows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     row.forEach { progress ->
                         val color = when {
                             progress >= 1f -> MaterialTheme.colorScheme.primary
@@ -1902,7 +1873,7 @@ fun TorrentFileProgressMapSection(files: List<Aria2File>, parentStatus: String?)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(10.dp)
+                                .height(AppSpacing.s10)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(color)
                         )
@@ -1912,7 +1883,7 @@ fun TorrentFileProgressMapSection(files: List<Aria2File>, parentStatus: String?)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(10.dp)
+                                    .height(AppSpacing.s10)
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(Color.Transparent)
                             )
@@ -1936,12 +1907,12 @@ fun MediaFileEntry(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(AppShape.medium)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.s14), verticalArrangement = Arrangement.spacedBy(AppSpacing.s6)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 Icon(
                     imageVector = Icons.Default.Description,
                     contentDescription = null,
@@ -1978,7 +1949,7 @@ fun MediaFileEntry(
                 onClick = onOpen,
                 enabled = canOpen,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(AppShape.smPlus)
             ) {
                 Text(if (canOpen) "Open File" else "File Not Ready")
             }
@@ -1992,18 +1963,18 @@ fun PrioritySection(current: String, onChange: (String) -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(14.dp)
+        shape = RoundedCornerShape(AppShape.mediumPlus)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
             Text(
                 text = "Queue Priority",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 options.forEach { p ->
                     FilterChip(
                         selected = current == p,
@@ -2026,13 +1997,13 @@ fun TorrentDirectoryItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(AppShape.smPlus))
             .clickable(onClick = onClick)
             .padding(
-                start = (depth * 16).dp + 24.dp,
-                end = 16.dp,
+                start = (depth * 16).dp + AppSpacing.xl,
+                end = AppSpacing.lg,
                 top = 9.dp,
-                bottom = 8.dp
+                bottom = AppSpacing.sm
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2040,16 +2011,16 @@ fun TorrentDirectoryItem(
             imageVector = if (expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(AppSpacing.lg)
         )
-        Spacer(modifier = Modifier.width(2.dp))
+        Spacer(modifier = Modifier.width(AppSpacing.xxs))
         Icon(
             imageVector = Icons.Default.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(AppSpacing.lg)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(AppSpacing.sm))
         Text(
             text = name,
             style = MaterialTheme.typography.labelMedium,
@@ -2093,10 +2064,10 @@ fun SelectableTorrentFileItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = (depth * 16).dp + 16.dp,
-                end = 16.dp,
-                top = 4.dp,
-                bottom = 4.dp
+                start = (depth * 16).dp + AppSpacing.lg,
+                end = AppSpacing.lg,
+                top = AppSpacing.xs,
+                bottom = AppSpacing.xs
             )
             .then(
                 if (onFileClick != null) {
@@ -2106,10 +2077,10 @@ fun SelectableTorrentFileItem(
                 }
             ),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(AppShape.medium),
         border = if (isChecked) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (showCheckbox) {
                     Checkbox(
@@ -2121,7 +2092,7 @@ fun SelectableTorrentFileItem(
                             uncheckedColor = MaterialTheme.colorScheme.outline
                         )
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(AppSpacing.sm))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -2140,7 +2111,7 @@ fun SelectableTorrentFileItem(
                 }
             }
             if (showCheckbox && isChecked) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.md))
                 val fileStatus = when {
                     progress >= 1.0 -> "Completed"
                     parentStatus == "Paused" || parentStatus == "Stopped" -> "Paused"
@@ -2158,7 +2129,7 @@ fun SelectableTorrentFileItem(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = AppSpacing.s40),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -2173,13 +2144,13 @@ fun SelectableTorrentFileItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
                 LinearProgressIndicator(
                     progress = animatedProgress,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 40.dp)
-                        .height(8.dp),
+                        .padding(start = AppSpacing.s40)
+                        .height(AppSpacing.sm),
                     color = fileStatusColor,
                     trackColor = fileStatusColor.copy(alpha = 0.2f),
                     strokeCap = StrokeCap.Round
@@ -2240,12 +2211,20 @@ private fun openFile(context: Context, path: String) {
     try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val ext = file.extension.lowercase()
-        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, type)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(intent)
+        try {
+            context.startActivity(Intent.createChooser(intent, "Open with"))
+        } catch (_: ActivityNotFoundException) {
+            val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(fallbackIntent, "Open with"))
+        }
     } catch (_: SecurityException) {
         showMediaPermissionSettingsHint(context)
     } catch (e: Exception) { 
@@ -2262,7 +2241,7 @@ private fun showMediaPermissionSettingsHint(context: Context) {
     ).show()
     try {
         val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = android.net.Uri.parse("package:${context.packageName}")
+            data = "package:${context.packageName}".toUri()
         }
         context.startActivity(intent)
     } catch (_: Exception) {
@@ -2319,14 +2298,14 @@ fun FormatItem(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs)
             .clickable { onClick() },
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(AppShape.medium),
         border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(AppSpacing.lg),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -2364,15 +2343,15 @@ fun FormatItem(
             }
             
             if (showDownloadButton) {
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(AppSpacing.md))
                 Button(
                     onClick = onDownloadClick,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(AppShape.small),
+                    contentPadding = PaddingValues(horizontal = AppSpacing.md, vertical = AppSpacing.s6)
                 ) {
                     Text("Download", style = MaterialTheme.typography.labelSmall)
                 }
@@ -2394,7 +2373,7 @@ fun MainProgressBar(download: Download?) {
     
     val progress = download.progress
     
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)) {
         val normalizedStatus = DownloadStatus.fromRaw(download.status)
         val statusColor = when {
             normalizedStatus.isWaiting() -> Color(0xFFFB8C00) // Orange
@@ -2418,7 +2397,7 @@ fun MainProgressBar(download: Download?) {
             )
             val ytPhase = extractYtPhase(download.eta)
             if (download.engine == "yt-dlp" && ytPhase != null) {
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(AppSpacing.s6))
                 Icon(
                     imageVector = when (ytPhase) {
                         "audio" -> Icons.Default.Audiotrack
@@ -2427,7 +2406,7 @@ fun MainProgressBar(download: Download?) {
                         else -> Icons.Default.Movie
                     },
                     contentDescription = ytPhase,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(AppSpacing.s14),
                     tint = statusColor
                 )
             }
@@ -2464,7 +2443,7 @@ fun MainProgressBar(download: Download?) {
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
         
         val animatedProgress by animateFloatAsState(
             targetValue = progress / 100f,
@@ -2478,12 +2457,12 @@ fun MainProgressBar(download: Download?) {
             progress = animatedProgress,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp),
+                .height(AppSpacing.sm),
             color = statusColor,
             trackColor = statusColor.copy(alpha = 0.2f),
             strokeCap = StrokeCap.Round
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.lg))
     }
 }
 
@@ -2503,10 +2482,10 @@ fun SpeedLimitSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)
+            .clip(RoundedCornerShape(AppShape.sectionCard))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-            .padding(16.dp)
+            .padding(AppSpacing.lg)
             .alpha(alpha)
     ) {
         Row(
@@ -2517,8 +2496,8 @@ fun SpeedLimitSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(AppSpacing.xxl)
+                        .clip(RoundedCornerShape(AppShape.small))
                         .background(accentColor.copy(alpha = 0.1f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2529,7 +2508,7 @@ fun SpeedLimitSection(
                         fontSize = 18.sp
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(AppSpacing.md))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
@@ -2545,7 +2524,7 @@ fun SpeedLimitSection(
             )
         }
         
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
         
         val sliderValue = remember(currentValue) {
             if (currentValue <= 0L) 0f
@@ -2579,8 +2558,8 @@ fun SpeedLimitSection(
                 // Vertical bar thumb as seen in modern M3 sliders
                 Box(
                     modifier = Modifier
-                        .size(width = 4.dp, height = 32.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .size(width = AppSpacing.xs, height = AppSpacing.xxl)
+                        .clip(RoundedCornerShape(AppSpacing.xxs))
                         .background(if (enabled) accentColor else accentColor.copy(alpha = 0.5f))
                 )
             },
@@ -2613,7 +2592,7 @@ fun SpeedLimitSection(
         // Presets
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             val presets = listOf(
                 Pair("Unlimited", 0L),
@@ -2627,13 +2606,13 @@ fun SpeedLimitSection(
                 
                 Surface(
                     modifier = Modifier.clickable(enabled = enabled) { onValueChange(value) },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(AppShape.medium),
                     color = if (isSelected) accentColor else Color.Transparent,
                     border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 ) {
                     Text(
                         text = label,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = AppSpacing.s10, vertical = AppSpacing.s6),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
@@ -2704,7 +2683,7 @@ fun ScheduleSection(
                     TimePicker(state = timeState)
                 }
                 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
                 
                 IconButton(
                     onClick = { isInputMode = !isInputMode },
@@ -2722,12 +2701,12 @@ fun ScheduleSection(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppShape.cardCompact),
         border = if (download.scheduledStartTime != null) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.lg)) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2735,8 +2714,8 @@ fun ScheduleSection(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(AppSpacing.s40)
+                        .clip(RoundedCornerShape(AppShape.medium))
                         .background(
                             if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
@@ -2747,10 +2726,10 @@ fun ScheduleSection(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
                         tint = if (download.scheduledStartTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(AppSpacing.s20)
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(AppSpacing.md))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Delayed Start",
@@ -2769,20 +2748,20 @@ fun ScheduleSection(
                     IconButton(
                         onClick = { onScheduleChange(null) },
                         modifier = Modifier
-                            .size(32.dp)
-                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .size(AppSpacing.xxl)
+                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f), RoundedCornerShape(AppShape.small))
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(AppSpacing.lg))
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.lg))
 
             // Quick Presets
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
                 val presets = listOf(
                     Triple("+1 Hour", { 
@@ -2807,37 +2786,37 @@ fun ScheduleSection(
                         modifier = Modifier
                             .weight(1f)
                             .clickable { onScheduleChange(timeCalc()) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppShape.medium),
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            modifier = Modifier.padding(vertical = AppSpacing.sm),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(AppSpacing.s14), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.md))
 
             // Custom Button
             Button(
                 onClick = { showPicker = true },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(AppShape.medium),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 ),
-                contentPadding = PaddingValues(12.dp)
+                contentPadding = PaddingValues(AppSpacing.md)
             ) {
                 Icon(Icons.Default.Event, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(AppSpacing.sm))
                 Text("Pick Custom Time", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
             }
         }
@@ -2882,11 +2861,11 @@ fun RetryPolicySection(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        shape = RoundedCornerShape(20.dp)
+        shape = RoundedCornerShape(AppShape.cardCompact)
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2899,12 +2878,12 @@ fun RetryPolicySection(
                 )
                 if (hasCustomPolicy) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(AppShape.small),
                         color = MaterialTheme.colorScheme.tertiaryContainer
                     ) {
                         Text(
                             text = "CUSTOM",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             fontWeight = FontWeight.Bold
@@ -2949,7 +2928,7 @@ fun RetryPolicySection(
             Button(
                 onClick = onSave,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(AppShape.medium)
             ) {
                 Text("Save Retry Policy")
             }
@@ -2983,7 +2962,15 @@ private fun openTorrentFileFromRow(
             setDataAndType(uri, type)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Open with"))
+        try {
+            context.startActivity(Intent.createChooser(intent, "Open with"))
+        } catch (_: ActivityNotFoundException) {
+            val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(fallbackIntent, "Open with"))
+        }
     } catch (_: SecurityException) {
         showMediaPermissionSettingsHint(context)
     } catch (e: Exception) {

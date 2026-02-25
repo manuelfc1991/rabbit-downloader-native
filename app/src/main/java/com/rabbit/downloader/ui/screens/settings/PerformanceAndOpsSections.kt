@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import com.rabbit.downloader.ui.viewmodels.SettingsSection
 import com.rabbit.downloader.ui.viewmodels.SettingsUiState
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
@@ -51,7 +53,7 @@ fun PerformanceSettingsSection(
         onReset = onReset,
         showReset = viewModel.isSectionModified(SettingsSection.PERFORMANCE, uiState)
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(vertical = AppSpacing.sm)) {
             SettingSwitchItem(
                 title = "Turbo Download Mode",
                 description = "Use aria2c to accelerate media downloads with multiple connections.",
@@ -68,7 +70,10 @@ fun PerformanceSettingsSection(
                 )
             }
 
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.padding(SettingsUiTokens.rowPaddingHorizontal),
+                verticalArrangement = Arrangement.spacedBy(SettingsUiTokens.rowPaddingHorizontal)
+            ) {
                 OutlinedTextField(
                     value = uiState.maxConcurrentDownloads,
                     onValueChange = { if (it.all { char -> char.isDigit() }) onMaxConcurrentChanged(it) },
@@ -159,7 +164,10 @@ fun DiagnosticsSection(
         title = "Diagnostics",
         headingColor = MaterialTheme.colorScheme.primary
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.padding(SettingsUiTokens.rowPaddingHorizontal),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
             if (showAdvanced) {
                 SettingSwitchItem(
                     title = "Debug Mode",
@@ -194,7 +202,7 @@ fun DiagnosticsSection(
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.sm))
                         Text("Running Self Test...")
                     } else {
                         Text("Run Self Test")
@@ -254,7 +262,7 @@ fun MaintenanceSection(
         title = "Maintenance",
         headingColor = MaterialTheme.colorScheme.primary
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(vertical = AppSpacing.sm)) {
             SettingSwitchItem(
                 title = "Continuous Engine Updates",
                 description = "Keep the download engine updated with the latest site fixes. Disable if you experience stability issues.",
@@ -262,7 +270,12 @@ fun MaintenanceSection(
                 onCheckedChange = { viewModel.updateYtdlpAutoUpdate(it) }
             )
 
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = SettingsUiTokens.rowPaddingHorizontal,
+                    vertical = AppSpacing.sm
+                )
+            ) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("yt-dlp version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(uiState.ytdlpVersion, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -277,14 +290,19 @@ fun MaintenanceSection(
                 } else if (uiState.ytdlpLatestVersion == uiState.ytdlpVersion) {
                     Text("Engine is up to date", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4CAF50))
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.xs))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("aria2 version:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(uiState.aria2Version, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
 
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = SettingsUiTokens.rowPaddingHorizontal,
+                    vertical = AppSpacing.sm
+                )
+            ) {
                 Button(
                     onClick = { viewModel.forceUpdateEngine() },
                     modifier = Modifier.fillMaxWidth(),
@@ -300,7 +318,7 @@ fun MaintenanceSection(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             strokeWidth = 2.dp
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.md))
                         Text("Updating Engine...")
                     } else {
                         Text(if (uiState.ytdlpLatestVersion != null && uiState.ytdlpLatestVersion != uiState.ytdlpVersion) "Update Engine Now" else "Check for Engine Updates")
@@ -308,11 +326,21 @@ fun MaintenanceSection(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            Divider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.sm))
+            Divider(
+                modifier = Modifier.padding(horizontal = SettingsUiTokens.rowPaddingHorizontal),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            Spacer(modifier = Modifier.height(AppSpacing.sm))
 
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = SettingsUiTokens.rowPaddingHorizontal,
+                    vertical = AppSpacing.sm
+                ),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
                 Text(
                     text = "Storage Protection",
                     style = MaterialTheme.typography.titleSmall,
@@ -339,7 +367,7 @@ fun MaintenanceSection(
                     )
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.sm))
                 Text(
                     text = "Cleanup Assistant",
                     style = MaterialTheme.typography.titleSmall,

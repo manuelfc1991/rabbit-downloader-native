@@ -1,5 +1,8 @@
 # Maintainability Notes
 
+> Last Updated: 2026-02-25
+
+
 ## Current Boundaries
 - `DownloadRepository`: persistence and local state update orchestration.
 - `DownloadWorker`: runtime reconciliation between DB state and aria2/yt-dlp engines.

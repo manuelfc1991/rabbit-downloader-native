@@ -3,6 +3,8 @@ package com.rabbit.downloader.data
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.storage.StorageManager
 import androidx.work.*
 import com.rabbit.downloader.service.DownloadWorker
 import com.rabbit.downloader.network.AriaRpcService
@@ -125,7 +127,19 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     suspend fun estimateFreeStorageBytes(): Long {
         val dir = getRabbitDir()
         if (!dir.exists()) dir.mkdirs()
-        return dir.usableSpace.coerceAtLeast(0L)
+        return estimateAvailableBytes(dir)
+    }
+
+    private fun estimateAvailableBytes(dir: File): Long {
+        val fallbackBytes = dir.usableSpace.coerceAtLeast(0L)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return fallbackBytes
+        return try {
+            val storageManager = context.getSystemService(StorageManager::class.java) ?: return fallbackBytes
+            val allocatableBytes = storageManager.getAllocatableBytes(storageManager.getUuidForPath(dir))
+            allocatableBytes.coerceAtLeast(fallbackBytes)
+        } catch (_: Exception) {
+            fallbackBytes
+        }
     }
 
     suspend fun estimateDownloadBytes(download: Download): Long {

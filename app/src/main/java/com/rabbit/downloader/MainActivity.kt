@@ -16,18 +16,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.navigation.compose.rememberNavController
 import com.rabbit.downloader.ui.navigation.NavGraph
 import com.rabbit.downloader.ui.theme.RabbitDownloaderTheme
 import com.rabbit.downloader.ui.viewmodels.AppViewModel
 import com.rabbit.downloader.ui.navigation.Screen
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +48,8 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private var appUnlocked = false
     private var authInProgress = false
+    private val _hideAppContentForLock = MutableStateFlow(false)
+    private val hideAppContentForLock: StateFlow<Boolean> = _hideAppContentForLock.asStateFlow()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -47,6 +62,10 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent, appViewModel)
         
         checkNotificationPermission()
+
+        lifecycleScope.launch {
+            refreshAppLockState(promptIfNeeded = false)
+        }
         
         // Initialize worker on startup if there's anything to do
         appViewModel.enqueueDownloadWork()
@@ -60,6 +79,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 val navController = rememberNavController()
                 val pendingUrl by appViewModel.pendingUrl.collectAsState()
+                val hideContent by hideAppContentForLock.collectAsState()
                 
                 LaunchedEffect(pendingUrl) {
                     pendingUrl?.let { url ->
@@ -80,14 +100,18 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val seedingEnabled = false
-                    val onboardingCompleted by appViewModel.onboardingCompleted.collectAsState()
-                    NavGraph(
-                        navController = navController,
-                        startDestination = if (onboardingCompleted) Screen.Dashboard.route else Screen.Onboarding.route,
-                        appViewModel = appViewModel,
-                        seedingEnabled = seedingEnabled
-                    )
+                    if (hideContent) {
+                        LockedContentOverlay(onUnlockClicked = { maybeRequireAppLock(forcePrompt = true) })
+                    } else {
+                        val seedingEnabled = false
+                        val onboardingCompleted by appViewModel.onboardingCompleted.collectAsState()
+                        NavGraph(
+                            navController = navController,
+                            startDestination = if (onboardingCompleted) Screen.Dashboard.route else Screen.Onboarding.route,
+                            appViewModel = appViewModel,
+                            seedingEnabled = seedingEnabled
+                        )
+                    }
                 }
             }
         }
@@ -95,13 +119,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        maybeRequireAppLock()
+        maybeRequireAppLock(forcePrompt = false)
     }
 
     override fun onStop() {
         super.onStop()
         // Require auth when app is reopened from background.
         appUnlocked = false
+        _hideAppContentForLock.value = true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -173,18 +198,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun maybeRequireAppLock() {
+    private fun maybeRequireAppLock(forcePrompt: Boolean) {
         if (authInProgress || appUnlocked) return
         lifecycleScope.launch {
-            val (onboardingCompleted, appLockEnabled) = withContext(Dispatchers.IO) {
-                val dao = com.rabbit.downloader.data.AppDatabase.getDatabase(applicationContext).appDao()
-                val onboardingDone = (dao.getSetting("onboarding_completed") ?: "false").toBoolean()
-                val lockEnabled = (dao.getSetting("app_lock_enabled") ?: "false").toBoolean()
-                onboardingDone to lockEnabled
+            val requiresLock = refreshAppLockState(promptIfNeeded = false)
+            if (!requiresLock) return@launch
+            if (forcePrompt || !appUnlocked) {
+                promptForAppUnlock()
             }
-            if (!onboardingCompleted || !appLockEnabled) return@launch
+        }
+    }
+
+    private suspend fun refreshAppLockState(promptIfNeeded: Boolean): Boolean {
+        val (onboardingCompleted, appLockEnabled) = withContext(Dispatchers.IO) {
+            val dao = com.rabbit.downloader.data.AppDatabase.getDatabase(applicationContext).appDao()
+            val onboardingDone = (dao.getSetting("onboarding_completed") ?: "false").toBoolean()
+            val lockEnabled = (dao.getSetting("app_lock_enabled") ?: "false").toBoolean()
+            onboardingDone to lockEnabled
+        }
+        val requiresLock = onboardingCompleted && appLockEnabled
+        _hideAppContentForLock.value = requiresLock && !appUnlocked
+        if (promptIfNeeded && requiresLock && !appUnlocked) {
             promptForAppUnlock()
         }
+        return requiresLock
     }
 
     @Suppress("DEPRECATION")
@@ -209,7 +246,9 @@ class MainActivity : ComponentActivity() {
         authInProgress = false
         if (result.resultCode == RESULT_OK) {
             appUnlocked = true
+            _hideAppContentForLock.value = false
         } else {
+            _hideAppContentForLock.value = true
             moveTaskToBack(true)
         }
     }
@@ -222,6 +261,33 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.d("MainActivity", "Permission $permission granted")
             } else {
                 android.util.Log.w("MainActivity", "Permission $permission denied")
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun LockedContentOverlay(onUnlockClicked: () -> Unit) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "App locked",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Text(
+                    text = "Unlock your device to view Rabbit Downloader.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+                Button(onClick = onUnlockClicked) {
+                    Text("Unlock")
+                }
             }
         }
     }

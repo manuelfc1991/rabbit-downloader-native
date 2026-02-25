@@ -41,7 +41,9 @@ import android.net.NetworkRequest
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Build
 import android.os.PowerManager
+import android.os.storage.StorageManager
 
 class DownloadWorker(
     private val context: Context,
@@ -2238,7 +2240,7 @@ class DownloadWorker(
         if (!cachedLowStorageGuardEnabled) return true
         try {
             if (!targetDir.exists()) targetDir.mkdirs()
-            val freeBytes = targetDir.usableSpace.coerceAtLeast(0L)
+            val freeBytes = estimateAvailableBytes(targetDir)
             val reserveBytes = cachedLowStorageReserveMb * 1024L * 1024L
             val estimatedBytes = repository.estimateDownloadBytes(download).coerceAtLeast(50L * 1024L * 1024L)
             val requiredBytes = reserveBytes + estimatedBytes
@@ -2269,6 +2271,18 @@ class DownloadWorker(
             Log.w("DownloadWorker", "Low storage preflight failed safely: ${e.message}")
         }
         return true
+    }
+
+    private fun estimateAvailableBytes(dir: File): Long {
+        val fallbackBytes = dir.usableSpace.coerceAtLeast(0L)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return fallbackBytes
+        return try {
+            val storageManager = applicationContext.getSystemService(StorageManager::class.java) ?: return fallbackBytes
+            val allocatableBytes = storageManager.getAllocatableBytes(storageManager.getUuidForPath(dir))
+            allocatableBytes.coerceAtLeast(fallbackBytes)
+        } catch (_: Exception) {
+            fallbackBytes
+        }
     }
 }
 

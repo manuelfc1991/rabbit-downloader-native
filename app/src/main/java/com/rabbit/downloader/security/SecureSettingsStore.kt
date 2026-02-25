@@ -2,6 +2,7 @@ package com.rabbit.downloader.security
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -22,7 +23,7 @@ class SecureSettingsStore(context: Context) {
     fun getRpcToken(): String? = prefs.getString(KEY_RPC_TOKEN, null)
 
     fun setRpcToken(token: String) {
-        prefs.edit().putString(KEY_RPC_TOKEN, token).apply()
+        prefs.edit { putString(KEY_RPC_TOKEN, token) }
     }
 
     companion object {

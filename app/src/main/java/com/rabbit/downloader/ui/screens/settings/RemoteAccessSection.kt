@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import com.rabbit.downloader.ui.viewmodels.SettingsSection
 import com.rabbit.downloader.ui.viewmodels.SettingsUiState
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
@@ -55,7 +57,7 @@ fun RemoteAccessSection(
         onReset = { viewModel.resetSection(SettingsSection.REMOTE_ACCESS) },
         showReset = viewModel.isSectionModified(SettingsSection.REMOTE_ACCESS, uiState)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(SettingsUiTokens.rowPaddingHorizontal)) {
             if (showAdvanced) {
                 SettingSwitchItem(
                     title = "Console",
@@ -72,7 +74,7 @@ fun RemoteAccessSection(
             )
             if (uiState.remoteEnabled) {
                 var revealSecret by rememberSaveable { mutableStateOf(false) }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.lg))
                 OutlinedTextField(
                     value = uiState.rpcToken,
                     onValueChange = { viewModel.updateRpcToken(it) },
@@ -97,15 +99,15 @@ fun RemoteAccessSection(
                     )
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.lg))
                 val secret = uiState.rpcToken
                 val encodedSecret = android.util.Base64.encodeToString(secret.toByteArray(), android.util.Base64.NO_WRAP)
                 @Suppress("SpellCheckingInspection")
                 val ariaNgUrl = "http://ariang.mayswind.net/latest/#!/settings/rpc/set/http/${uiState.localIp}/6800/jsonrpc/$encodedSecret"
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     OutlinedCard(colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent)) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(AppSpacing.md)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,13 +124,13 @@ fun RemoteAccessSection(
                                     Icon(Icons.Default.ContentCopy, contentDescription = "Copy All", modifier = Modifier.size(16.dp))
                                 }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Text("Host IP: ${uiState.localIp}", style = MaterialTheme.typography.bodySmall)
                             Text("Port: 6800", style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                         Button(
                             onClick = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

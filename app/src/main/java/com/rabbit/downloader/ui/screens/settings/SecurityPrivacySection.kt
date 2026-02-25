@@ -4,8 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import com.rabbit.downloader.ui.viewmodels.SettingsUiState
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
 
@@ -34,7 +35,10 @@ fun SecurityPrivacySection(
             text = "Secret storage: RPC token is encrypted with device-backed keystore protection.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(
+                horizontal = SettingsUiTokens.rowPaddingHorizontal,
+                vertical = AppSpacing.sm
+            )
         )
     }
 }

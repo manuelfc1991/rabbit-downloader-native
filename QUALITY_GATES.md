@@ -1,5 +1,8 @@
 # Quality Gates
 
+> Last Updated: 2026-02-25
+
+
 Release gate is PASS only when all items below are green.
 
 ## Automated
@@ -26,7 +29,7 @@ Release gate is PASS only when all items below are green.
 - Verify permission UX:
 - Android 13+ startup asks notifications only
 - media permission fallback guidance opens App Settings when blocked
-- Verify media details `Files` tab shows actual file content card.
+- Verify torrent details `Files` tab shows actual file content/list.
 - Verify widget picker preview is visible.
 
 ## Stop Conditions

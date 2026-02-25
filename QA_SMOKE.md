@@ -1,5 +1,8 @@
 # Rabbit Downloader Quick Smoke (5-10 min)
 
+> Last Updated: 2026-02-25
+
+
 Use this before every release build.
 
 ## Setup
@@ -46,7 +49,7 @@ Use this before every release build.
 ## File Actions
 - [ ] Open completed file works
 - [ ] Share completed file works
-- [ ] Media details -> Files tab shows file card (not empty placeholder)
+- [ ] Torrent details -> Files tab shows torrent content/file list correctly
 
 ## Security/Privacy
 - [ ] App lock ON: app requires credential on reopen

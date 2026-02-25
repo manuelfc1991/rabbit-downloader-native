@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 import com.rabbit.downloader.ui.viewmodels.SettingsSection
 import com.rabbit.downloader.ui.viewmodels.SettingsUiState
 import com.rabbit.downloader.ui.viewmodels.SettingsViewModel
@@ -82,7 +84,7 @@ fun SmartSchedulingSection(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (isInputMode) TimeInput(state = state) else TimePicker(state = state)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(AppSpacing.sm))
                         IconButton(onClick = { isInputMode = !isInputMode }, modifier = Modifier.align(Alignment.Start)) {
                             Icon(
                                 imageVector = if (isInputMode) Icons.Default.AccessTime else Icons.Default.Keyboard,
@@ -115,7 +117,7 @@ fun SmartSchedulingSection(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (isInputMode) TimeInput(state = state) else TimePicker(state = state)
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(AppSpacing.sm))
                         IconButton(onClick = { isInputMode = !isInputMode }, modifier = Modifier.align(Alignment.Start)) {
                             Icon(
                                 imageVector = if (isInputMode) Icons.Default.AccessTime else Icons.Default.Keyboard,
@@ -127,8 +129,8 @@ fun SmartSchedulingSection(
             }
 
             Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(SettingsUiTokens.rowPaddingHorizontal),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
                 OutlinedTextField(
                     value = formatTimeDisplay(uiState.nightOwlStart),
@@ -216,8 +218,11 @@ fun NetworkBatterySection(
             )
 
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(
+                    horizontal = SettingsUiTokens.rowPaddingHorizontal,
+                    vertical = AppSpacing.xs
+                ),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
             ) {
                 OutlinedTextField(
                     value = uiState.retryBackoffMinutes,
@@ -249,8 +254,11 @@ fun NetworkBatterySection(
 
             if (uiState.categorySchedulerEnabled) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(
+                        horizontal = SettingsUiTokens.rowPaddingHorizontal,
+                        vertical = AppSpacing.xs
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
                 ) {
                     OutlinedTextField(
                         value = uiState.categoryRuleTorrent,

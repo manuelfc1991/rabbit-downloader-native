@@ -7,6 +7,7 @@ import com.rabbit.downloader.util.YtdlpUpdatePolicy
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.YoutubeDLResponse
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -46,6 +47,7 @@ class YoutubeDLManager(private val context: Context) {
 
     companion object {
         const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+        private val YOUTUBE_VIDEO_ID_REGEX = Regex("[A-Za-z0-9_-]{11}")
     }
 
     private suspend fun isYtdlpAutoUpdateEnabled(): Boolean {
@@ -435,14 +437,22 @@ class YoutubeDLManager(private val context: Context) {
             ?: ariaRegex.find(line)?.groupValues?.get(1))?.trim()
     }
 
-    suspend fun getPlaylistEntries(url: String, userAgent: String? = null): List<PlaylistEntry> {
+    suspend fun getPlaylistEntries(
+        url: String,
+        userAgent: String? = null,
+        maxEntries: Int = 120
+    ): List<PlaylistEntry> {
         return withContext(Dispatchers.IO) {
             try {
                 val request = YoutubeDLRequest(normalizeYoutubePlaylistUrl(url))
                 request.addOption("--flat-playlist")
                 request.addOption("--yes-playlist")
-                request.addOption("--playlist-end", "120")
-                request.addOption("--print", "%(id)s\\t%(title)s\\t%(webpage_url)s")
+                request.addOption("--ignore-errors")
+                request.addOption("--extractor-retries", "3")
+                if (maxEntries > 0) {
+                    request.addOption("--playlist-end", maxEntries.toString())
+                }
+                request.addOption("--print", "%(id)s\t%(title)s\t%(webpage_url)s")
                 request.addOption("--no-check-certificate")
                 request.addOption("--no-cache-dir")
                 request.addOption("--force-ipv4")
@@ -454,7 +464,21 @@ class YoutubeDLManager(private val context: Context) {
                 }
 
                 val response = YoutubeDL.getInstance().execute(request)
-                if (response.exitCode != 0 || response.out.isBlank()) return@withContext emptyList()
+                if (response.out.isBlank()) {
+                    if (response.exitCode != 0) {
+                        android.util.Log.e(
+                            "YoutubeDLManager",
+                            "Playlist fetch failed (exit ${response.exitCode}): ${response.err}"
+                        )
+                    }
+                    return@withContext emptyList()
+                }
+                if (response.exitCode != 0) {
+                    android.util.Log.w(
+                        "YoutubeDLManager",
+                        "Playlist fetch returned non-zero exit ${response.exitCode}, attempting partial parse"
+                    )
+                }
 
                 val compact = parseCompactPlaylistLines(response.out)
                 if (compact.isNotEmpty()) return@withContext compact
@@ -502,16 +526,22 @@ class YoutubeDLManager(private val context: Context) {
     private fun parseCompactPlaylistLines(rawOut: String): List<PlaylistEntry> {
         return rawOut.lineSequence()
             .map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith("[") && !it.startsWith("WARNING", ignoreCase = true) }
+            .filter {
+                it.isNotBlank() &&
+                    !it.startsWith("[") &&
+                    !it.startsWith("WARNING", ignoreCase = true) &&
+                    !it.startsWith("ERROR", ignoreCase = true)
+            }
             .mapNotNull { line ->
                 val parts = line.split('\t')
                 if (parts.isEmpty()) return@mapNotNull null
                 val id = parts.getOrNull(0)?.trim().orEmpty()
-                val title = parts.getOrNull(1)?.trim().takeUnless { it.isNullOrBlank() } ?: "Playlist item"
+                val title = parts.getOrNull(1)?.trim().takeUnless { it.isNullOrBlank() } ?: "[Deleted video]"
                 val rawUrl = parts.getOrNull(2)?.trim().orEmpty()
                 val url = when {
                     rawUrl.startsWith("http") -> rawUrl
-                    id.isNotBlank() -> "https://www.youtube.com/watch?v=$id"
+                    YOUTUBE_VIDEO_ID_REGEX.matches(id) -> "https://www.youtube.com/watch?v=$id"
+                    id.startsWith("PL") || id.startsWith("RD") -> "https://www.youtube.com/playlist?list=$id"
                     else -> ""
                 }
                 if (url.isBlank()) {
@@ -560,7 +590,7 @@ class YoutubeDLManager(private val context: Context) {
 
     private fun normalizeYoutubePlaylistUrl(url: String): String {
         return try {
-            val uri = android.net.Uri.parse(url.trim())
+            val uri = url.trim().toUri()
             val host = (uri.host ?: "").lowercase()
             val listId = uri.getQueryParameter("list")
             val isYoutube = host.contains("youtube.com") || host.contains("youtu.be")

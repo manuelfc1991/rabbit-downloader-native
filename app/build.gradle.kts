@@ -93,8 +93,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.work.runtime.ktx)
-    implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    implementation("androidx.biometric:biometric:1.1.0")
+    implementation(libs.androidx.security.crypto)
+    implementation(libs.androidx.biometric)
 
     // Room
     implementation(libs.androidx.room.runtime)

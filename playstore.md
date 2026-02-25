@@ -1,5 +1,8 @@
 # Google Play Store Content: Rabbit Downloader
 
+> Last Updated: 2026-02-25
+
+
 ## 📝 Metadata
 
 ### App Title (Max 30 chars)

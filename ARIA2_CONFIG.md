@@ -1,5 +1,8 @@
 # Aria2 Configuration for Rabbit Downloader
 
+> Last Updated: 2026-02-25
+
+
 ## Overview
 
 Rabbit Downloader now supports custom aria2 configuration through the `aria2.conf` file. This file is bundled with the app and provides additional settings that complement the app's built-in configuration.

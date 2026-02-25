@@ -49,8 +49,12 @@ import androidx.compose.animation.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.*
+import androidx.core.net.toUri
 import kotlin.math.log10
 import kotlin.math.pow
+import com.rabbit.downloader.ui.theme.AppShape
+import com.rabbit.downloader.ui.theme.AppSpacing
+import com.rabbit.downloader.ui.theme.SettingsUiTokens
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -78,22 +82,35 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val selectedTorrentFileIndices by viewModel.selectedTorrentFileIndices.collectAsState()
     val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
+    val useBuiltinVideoPlayer by viewModel.useBuiltinVideoPlayer.collectAsState()
     val streamInfo by viewModel.streamInfo.collectAsState()
 
     LaunchedEffect(streamInfo) {
         streamInfo?.let { info ->
-            val headersToken = info.headers?.takeIf { it.isNotEmpty() }?.let { headers ->
-                val key = java.util.UUID.randomUUID().toString()
-                com.rabbit.downloader.ui.navigation.PlayerHeaderCache.put(key, headers)
-                "__cache__:$key"
-            }
-            navController.navigate(
-                com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(
-                    info.url,
-                    info.title,
-                    headersToken
+            if (useBuiltinVideoPlayer) {
+                val headersToken = info.headers?.takeIf { it.isNotEmpty() }?.let { headers ->
+                    val key = java.util.UUID.randomUUID().toString()
+                    com.rabbit.downloader.ui.navigation.PlayerHeaderCache.put(key, headers)
+                    "__cache__:$key"
+                }
+                navController.navigate(
+                    com.rabbit.downloader.ui.navigation.Screen.Player.createRoute(
+                        info.url,
+                        info.title,
+                        headersToken
+                    )
                 )
-            )
+            } else {
+                try {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(info.url.toUri(), "video/*")
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(android.content.Intent.createChooser(intent, "Open stream with"))
+                } catch (e: Exception) {
+                    android.widget.Toast.makeText(context, "No app found to open stream", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             viewModel.clearStreamInfo()
         }
     }
@@ -214,24 +231,41 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(SettingsUiTokens.rowPaddingHorizontal),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Link Input Section
                 // Link Input Section
-                Text(
-                    "Resource URL",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.align(Alignment.Start).padding(start = 4.dp, bottom = 12.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = AppSpacing.xs, bottom = AppSpacing.md),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Resource URL",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                    if (!isLocalUriInput) {
+                        TextButton(onClick = pasteFromClipboard) {
+                            Icon(
+                                imageVector = Icons.Default.ContentPaste,
+                                contentDescription = "Paste"
+                            )
+                            Spacer(modifier = Modifier.width(AppSpacing.s6))
+                            Text("Paste")
+                        }
+                    }
+                }
 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(8.dp, RoundedCornerShape(20.dp)),
-                    shape = RoundedCornerShape(20.dp),
+                        .shadow(AppSpacing.sm, RoundedCornerShape(AppShape.card)),
+                    shape = RoundedCornerShape(AppShape.card),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                    border = BorderStroke(AppSpacing.xxs, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
                 ) {
                     OutlinedTextField(
                         value = inputDisplayText,
@@ -244,7 +278,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         readOnly = isLocalUriInput,
                         placeholder = { Text("Paste link or magnet here...", color = MaterialTheme.colorScheme.outline) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(AppShape.card),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
@@ -253,25 +287,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         )
                     )
                 }
-                if (!isLocalUriInput) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = pasteFromClipboard) {
-                            Icon(
-                                imageVector = Icons.Default.ContentPaste,
-                                contentDescription = "Paste"
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Paste")
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.xl))
 
                 AnimatedVisibility(
                     visible = metadata != null || torrentMetadata != null || extractedName != null || isFetching,
@@ -298,7 +314,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         }
 
                         if (playlistEntries.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(24.dp))
+                            Spacer(modifier = Modifier.height(AppSpacing.xl))
                             PlaylistPreviewSection(
                                 entries = playlistEntries,
                                 selectedIds = selectedPlaylistEntryIds,
@@ -309,17 +325,17 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         }
 
                         if (metadata != null && !isFetching && !hideQualityPreview && isMediaDetected) {
-                            Spacer(modifier = Modifier.height(24.dp))
+                            Spacer(modifier = Modifier.height(AppSpacing.xl))
                             
                             Text(
                                 "Media Type",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                                modifier = Modifier.padding(start = AppSpacing.xs, bottom = AppSpacing.md)
                             )
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                             ) {
                                 MediaTypeChip(
                                     label = "Video",
@@ -341,12 +357,12 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(24.dp))
+                            Spacer(modifier = Modifier.height(AppSpacing.xl))
                             
                             Text(
                                 if (selectedFormatType == "Video") "Resolution" else "Audio Quality",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                                modifier = Modifier.padding(start = AppSpacing.xs, bottom = AppSpacing.md)
                             )
 
                             val formats = metadata?.formats ?: emptyList()
@@ -381,16 +397,16 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 280.dp)
-                                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)), RoundedCornerShape(16.dp)),
-                                shape = RoundedCornerShape(16.dp),
+                                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)), RoundedCornerShape(AppShape.large)),
+                                shape = RoundedCornerShape(AppShape.large),
                                 color = Color.Transparent
                             ) {
                                 val internalScrollState = rememberScrollState()
                                 Column(
                                     modifier = Modifier
-                                        .padding(8.dp)
+                                        .padding(AppSpacing.sm)
                                         .verticalScroll(internalScrollState),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                                 ) {
                                     if (filteredFormats.isEmpty()) {
                                         FormatItem(
@@ -419,18 +435,18 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     }
                 }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.xxl))
 
                 // Strategy Section
                 Text(
                     "Download Settings",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.align(Alignment.Start).padding(start = 4.dp, bottom = 12.dp)
+                    modifier = Modifier.align(Alignment.Start).padding(start = AppSpacing.xs, bottom = AppSpacing.md)
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg)
                 ) {
                     OptionCard(
                         modifier = Modifier.weight(1f),
@@ -453,14 +469,14 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     )
                 }
 
-                Spacer(modifier = Modifier.height(40.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.s40))
 
                 // Footer Actions
                 // Footer Actions
                 // Footer Actions
                 Row(
                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isMediaDetected) {
@@ -469,14 +485,14 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                             modifier = Modifier
                                 .weight(1f)
                                 .height(64.dp)
-                                .shadow(8.dp, RoundedCornerShape(32.dp)),
-                            shape = RoundedCornerShape(32.dp),
+                                .shadow(AppSpacing.sm, RoundedCornerShape(AppShape.pill)),
+                            shape = RoundedCornerShape(AppShape.pill),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary
                             )
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(AppSpacing.sm))
                             Text(
                                 "STREAM",
                                 style = MaterialTheme.typography.titleSmall.copy(
@@ -525,8 +541,8 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
-                            .shadow(if (canSubmit) 12.dp else 0.dp, RoundedCornerShape(32.dp)),
-                        shape = RoundedCornerShape(32.dp),
+                            .shadow(if (canSubmit) AppSpacing.md else 0.dp, RoundedCornerShape(AppShape.pill)),
+                        shape = RoundedCornerShape(AppShape.pill),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
@@ -535,10 +551,10 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                         Icon(
                             Icons.Default.Download, 
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(AppSpacing.s20),
                             tint = if (canSubmit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.s6))
                         Text(
                             if (startImmediately) "DOWNLOAD" else "QUEUE",
                             style = MaterialTheme.typography.titleSmall.copy(
@@ -551,7 +567,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
                     }
                 }
                 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.xl))
             }
         }
     }
@@ -579,11 +595,11 @@ fun TorrentPreviewSection(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(AppShape.sectionCard),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
     ) {
-        Column(modifier = Modifier.padding(24.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.xl)) {
             Text(
                 text = metadata.name,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -596,9 +612,9 @@ fun TorrentPreviewSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.md))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 AssistChip(
                     onClick = onSelectAll,
                     label = { Text("Select All") }
@@ -609,7 +625,7 @@ fun TorrentPreviewSection(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.sm))
 
             Text(
                 "Selected ${selectedFileIndices.size}/${files.size} • ${formatBytes(selectedSize)}",
@@ -618,10 +634,10 @@ fun TorrentPreviewSection(
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.sm))
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                 modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())
             ) {
                 visibleEntries.forEach { entry ->
@@ -630,7 +646,7 @@ fun TorrentPreviewSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppShape.chip))
                                 .clickable {
                                     expandedFolderIds = if (expanded) {
                                         expandedFolderIds - entry.id
@@ -638,23 +654,23 @@ fun TorrentPreviewSection(
                                         expandedFolderIds + entry.id
                                     }
                                 }
-                                .padding(start = (entry.depth * 16).dp + 8.dp, end = 4.dp, top = 7.dp, bottom = 6.dp),
+                                .padding(start = (entry.depth * 16).dp + AppSpacing.sm, end = AppSpacing.xs, top = 7.dp, bottom = AppSpacing.s6),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = if (expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(AppSpacing.lg)
                             )
-                            Spacer(modifier = Modifier.width(2.dp))
+                            Spacer(modifier = Modifier.width(AppSpacing.xxs))
                             Icon(
                                 imageVector = Icons.Default.Folder,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(AppSpacing.lg)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(AppSpacing.sm))
                             Text(
                                 text = entry.name,
                                 style = MaterialTheme.typography.labelMedium,
@@ -670,9 +686,9 @@ fun TorrentPreviewSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppShape.chip))
                                 .clickable { onToggleFile(file.index, !checked) }
-                                .padding(start = (entry.depth * 16).dp + 4.dp, end = 4.dp),
+                                .padding(start = (entry.depth * 16).dp + AppSpacing.xs, end = AppSpacing.xs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -683,9 +699,9 @@ fun TorrentPreviewSection(
                                 imageVector = Icons.Default.Description,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(AppSpacing.lg)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(AppSpacing.sm))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = entry.name,
@@ -705,16 +721,16 @@ fun TorrentPreviewSection(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.md))
 
             val totalSizeStr = formatBytes(metadata.totalSize)
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(AppShape.chip)
             ) {
                 Text(
                     text = "Total Size: $totalSizeStr",
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -733,11 +749,11 @@ fun PlaylistPreviewSection(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppShape.card),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(AppSpacing.s10)) {
             Text(
                 text = "Playlist (${entries.size} items)",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
@@ -747,36 +763,36 @@ fun PlaylistPreviewSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 AssistChip(onClick = onSelectAll, label = { Text("Select All") })
                 AssistChip(onClick = onClearAll, label = { Text("Clear") })
             }
             Surface(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(AppShape.chip),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(AppSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     entries.forEach { entry ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppShape.chip))
                                 .clickable { onToggle(entry.id, entry.id !in selectedIds) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.s6),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
                                 checked = entry.id in selectedIds,
                                 onCheckedChange = { checked -> onToggle(entry.id, checked) }
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(AppSpacing.sm))
                             Text(
                                 text = entry.title,
                                 maxLines = 1,
@@ -807,15 +823,15 @@ fun PreviewSection(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(AppShape.sectionCard),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(AppSpacing.lg)) {
             if (isFetching) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    CircularProgressIndicator(modifier = Modifier.size(AppSpacing.s20), strokeWidth = AppSpacing.xxs)
+                    Spacer(modifier = Modifier.width(AppSpacing.md))
                     Text("Fetching resource details...", style = MaterialTheme.typography.bodyMedium)
                 }
             } else if (error != null) {
@@ -829,20 +845,20 @@ fun PreviewSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(200.dp)
-                                .clip(RoundedCornerShape(16.dp)),
+                                .clip(RoundedCornerShape(AppShape.chip)),
                             contentScale = ContentScale.Crop
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(AppSpacing.lg))
                     }
                     
-                    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = AppSpacing.xs)) {
                         Text(
                             metadata?.title ?: extractedName ?: "Unknown Resource",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(AppSpacing.xs))
                         Text(
                             metadata?.duration?.let { 
                                 val mins = it / 60
@@ -875,7 +891,7 @@ fun OptionCard(
         modifier = modifier
             .graphicsLayer(scaleX = scale, scaleY = scale)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppShape.card),
         color = if (isSelected) activeColor.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp, 
@@ -883,16 +899,16 @@ fun OptionCard(
         )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(AppSpacing.lg),
             horizontalAlignment = Alignment.Start
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (isSelected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(AppSpacing.xl)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.md))
             Text(
                 title, 
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -921,22 +937,22 @@ fun MediaTypeChip(
         modifier = Modifier
             .clickable(onClick = onClick)
             .height(56.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppShape.chip),
         color = backgroundColor,
         border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(horizontal = AppSpacing.s20),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AppSpacing.s20),
                 tint = contentColor.copy(alpha = if (isSelected) 1f else 0.7f)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.s10))
             Text(
                 label,
                 style = MaterialTheme.typography.titleSmall,
@@ -959,30 +975,30 @@ fun FormatItem(
             .clickable { onClick() }
             .animateContentSize(),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else Color.Transparent,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppShape.card),
         border = BorderStroke(
-            if (isSelected) 2.dp else 1.dp,
+            if (isSelected) AppSpacing.xxs else 1.dp,
             if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
         )
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(AppSpacing.lg),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Extension Badge
             Surface(
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(AppShape.chip)
             ) {
                 Text(
                     text = format.ext.uppercase(),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.lg))
             
             Column(modifier = Modifier.weight(1f)) {
                 val isAudio = format.resolution == null || format.resolution.contains("audio only", ignoreCase = true)
@@ -1026,19 +1042,19 @@ fun FormatItem(
                 Surface(
                     color = MaterialTheme.colorScheme.primary,
                     shape = CircleShape,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(AppSpacing.s28)
                 ) {
                     Icon(
                         Icons.Default.CheckCircle,
                         contentDescription = "Selected",
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(4.dp)
+                        modifier = Modifier.padding(AppSpacing.xs)
                     )
                 }
             } else {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(AppSpacing.xl)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
                 )
             }

@@ -44,7 +44,7 @@ fun MediaMetadataSettingsSection(
     viewModel: SettingsViewModel
 ) {
     SettingsCategory(
-        title = "Media & Metadata",
+        title = "Organization",
         headingColor = MaterialTheme.colorScheme.primary,
         onReset = { viewModel.resetSection(SettingsSection.MEDIA_METADATA) },
         showReset = viewModel.isSectionModified(SettingsSection.MEDIA_METADATA, uiState)
@@ -60,6 +60,12 @@ fun MediaMetadataSettingsSection(
             description = "Disable the 'Available Resolutions' section in media details for a cleaner look.",
             checked = uiState.hideQualityPreview,
             onCheckedChange = { viewModel.updateHideQualityPreview(it) }
+        )
+        SettingSwitchItem(
+            title = "Use Built-in Video Player",
+            description = "Play videos inside Rabbit. Turn off to open videos with external apps.",
+            checked = uiState.useBuiltinVideoPlayer,
+            onCheckedChange = { viewModel.updateUseBuiltinVideoPlayer(it) }
         )
     }
 }
