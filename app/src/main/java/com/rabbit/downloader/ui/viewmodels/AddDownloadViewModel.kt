@@ -916,8 +916,20 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     if (url.startsWith("content://") || url.startsWith("file://")) {
                         val uri = url.toUri()
                         val type = getApplication<android.app.Application>().contentResolver.getType(uri)
-                        val isTorrentFile = type == "application/x-bittorrent" || 
-                                           uri.path?.endsWith(".torrent", ignoreCase = true) == true
+                        val displayName = resolveDisplayNameFromUri(url)
+                        val isTorrentMime =
+                            type == "application/x-bittorrent" ||
+                                type == "application/x-torrent" ||
+                                type == "application/torrent" ||
+                                type == "application/octet-stream" ||
+                                type == "application/x-download"
+                        val isTorrentFile = isTorrentMime ||
+                            uri.path?.endsWith(".torrent", ignoreCase = true) == true ||
+                            displayName?.endsWith(".torrent", ignoreCase = true) == true
+                        Log.d(
+                            "TorrentImportTrace",
+                            "AddDownload local uri classification isTorrent=$isTorrentFile mime=$type displayName=$displayName uri=$url"
+                        )
                         
                         if (isTorrentFile) {
                             val content = withContext(Dispatchers.IO) {
@@ -925,6 +937,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                     getApplication<android.app.Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
                                 } catch (_: Exception) { null }
                             }
+                            Log.d(
+                                "TorrentImportTrace",
+                                "AddDownload local uri read bytes=${content?.size ?: -1} uri=$url"
+                            )
                             if (content != null) {
                                 val base64 = android.util.Base64.encodeToString(content, android.util.Base64.NO_WRAP)
                                 if (repository.findDuplicateDownload(url = url, title = "Torrent File", torrentData = base64) != null) {
@@ -946,7 +962,10 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                     )
                                 )
                                 repository.enqueueDownloadWork()
+                                Log.d("TorrentImportTrace", "AddDownload inserted local torrent and enqueued uri=$url")
                                 return@withContext
+                            } else {
+                                Log.w("TorrentImportTrace", "AddDownload failed to read local torrent uri=$url")
                             }
                         }
                     }

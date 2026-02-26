@@ -1,6 +1,7 @@
 package com.rabbit.downloader.ui.screens
 
 import android.app.Application
+import android.content.Intent
 import com.rabbit.downloader.R
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
@@ -76,6 +77,8 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -151,21 +154,49 @@ fun DashboardScreen(navController: NavController) {
     var downloadToDelete by remember { mutableStateOf<Download?>(null) }
 
     val torrentFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-        onResult = { uri ->
+        contract = ActivityResultContracts.StartActivityForResult(),
+        onResult = { result ->
+            val uri = result.data?.data
+            android.util.Log.d("TorrentImportTrace", "OpenDocument resultCode=${result.resultCode} uri=$uri")
             uri?.let {
                 try {
                     context.contentResolver.takePersistableUriPermission(
                         it,
                         android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
+                    android.util.Log.d("TorrentImportTrace", "Persistable read permission granted for uri=$it")
                 } catch (_: Exception) {
                     // Some providers do not grant persistable permissions; continue with temporary access.
+                    android.util.Log.w("TorrentImportTrace", "Persistable read permission NOT granted for uri=$it")
                 }
+                val type = try { context.contentResolver.getType(it) } catch (_: Exception) { null }
+                android.util.Log.d("TorrentImportTrace", "Picker uri mime=$type uri=$it -> navigate AddDownload")
                 navController.navigate(Screen.AddDownload.createRoute(it.toString()))
             }
         }
     )
+    val launchTorrentPicker = {
+        android.util.Log.d("TorrentImportTrace", "Launching OpenDocument picker from dashboard")
+        (context as? com.rabbit.downloader.MainActivity)?.suppressNextLockPromptOnce()
+        val pickIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "application/x-bittorrent",
+                    "application/x-torrent",
+                    "application/torrent",
+                    "application/octet-stream"
+                )
+            )
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            // Best effort: open picker in Downloads first.
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, MediaStore.Downloads.EXTERNAL_CONTENT_URI)
+        }
+        torrentFilePicker.launch(pickIntent)
+    }
 
     val haptic = LocalHapticFeedback.current
     val tabs = listOf("Active", "Finished")
@@ -433,7 +464,7 @@ fun DashboardScreen(navController: NavController) {
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { torrentFilePicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
+                onClick = launchTorrentPicker,
                 containerColor = MaterialTheme.colorScheme.primary,
                 shape = CircleShape
             ) {
@@ -482,7 +513,7 @@ fun DashboardScreen(navController: NavController) {
                 onResume = { viewModel.resumeDownload(it) },
                 onDelete = { downloadToDelete = it },
                 onAddLink = { navController.navigate(Screen.AddDownload.route) },
-                onImportTorrent = { torrentFilePicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
+                onImportTorrent = launchTorrentPicker,
                 onGoToActive = {
                     viewModel.onTabSelected(0)
                     coroutineScope.launch { pagerState.animateScrollToPage(0) }

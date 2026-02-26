@@ -88,6 +88,7 @@ class DownloadWorker(
     private var lastGlobalSettingsSyncAt = 0L
     private var lastPolicySettingsRefreshAt = 0L
     private var lastRulesSatisfiedState: Boolean? = null
+    private var lastAriaRecoveryAttemptAt = 0L
 
     private var cachedWifiOnly = false
     private var cachedBatteryGuard = true
@@ -937,7 +938,20 @@ class DownloadWorker(
             }
         } catch (e: Exception) {
             Log.e("DownloadWorker", "Failed to sync global settings", e)
+            attemptAriaRecovery(e)
         }
+    }
+
+    private fun attemptAriaRecovery(cause: Exception) {
+        val isConnectFailure = cause is ConnectException || cause.cause is ConnectException
+        if (!isConnectFailure) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastAriaRecoveryAttemptAt < 10_000L) return
+        lastAriaRecoveryAttemptAt = now
+
+        Log.w("DownloadWorker", "RPC unreachable. Attempting aria2 recovery...")
+        aria2Manager.startAria2()
     }
 
     private suspend fun updateStatsAndNotifications(rulesSatisfied: Boolean) {
@@ -1480,6 +1494,9 @@ class DownloadWorker(
     )
 
     private suspend fun fetchAriaSnapshot(rpcToken: String): AriaSnapshot {
+        var rpcFailureCount = 0
+        var firstRpcFailure: Exception? = null
+
         val activeTasks = try {
             val activeReq = JsonRpcRequest(
                 id = UUID.randomUUID().toString(),
@@ -1487,7 +1504,9 @@ class DownloadWorker(
                 params = JsonRpcParams.token(rpcToken)
             )
             ariaRpc.tellActive(activeReq).body()?.result ?: emptyList()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            rpcFailureCount++
+            if (firstRpcFailure == null) firstRpcFailure = e
             emptyList()
         }
 
@@ -1498,7 +1517,9 @@ class DownloadWorker(
                 params = JsonRpcParams.tokenWith(rpcToken, 0, 50)
             )
             ariaRpc.tellWaiting(waitingReq).body()?.result ?: emptyList()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            rpcFailureCount++
+            if (firstRpcFailure == null) firstRpcFailure = e
             emptyList()
         }
 
@@ -1509,8 +1530,15 @@ class DownloadWorker(
                 params = JsonRpcParams.tokenWith(rpcToken, 0, 50)
             )
             ariaRpc.tellStopped(stoppedReq).body()?.result ?: emptyList()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            rpcFailureCount++
+            if (firstRpcFailure == null) firstRpcFailure = e
             emptyList()
+        }
+
+        // If multiple RPC calls fail in the same polling cycle, the local engine is likely down.
+        if (rpcFailureCount >= 2 && firstRpcFailure != null) {
+            attemptAriaRecovery(firstRpcFailure)
         }
 
         return AriaSnapshot(

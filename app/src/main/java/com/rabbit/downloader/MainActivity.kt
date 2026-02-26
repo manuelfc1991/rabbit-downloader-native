@@ -2,6 +2,8 @@ package com.rabbit.downloader
 
 import android.content.Intent
 import android.app.KeyguardManager
+import android.net.Uri
+import android.provider.OpenableColumns
 import com.rabbit.downloader.R
 import android.os.Bundle
 import androidx.lifecycle.ViewModelProvider
@@ -46,10 +48,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        private const val DEFAULT_APP_LOCK_TIMEOUT_SECONDS = 60L
+    }
+
     private var appUnlocked = false
     private var authInProgress = false
+    private var lastBackgroundAtMs: Long = 0L
+    private var skipLockPromptOnce = false
     private val _hideAppContentForLock = MutableStateFlow(false)
     private val hideAppContentForLock: StateFlow<Boolean> = _hideAppContentForLock.asStateFlow()
+
+    fun suppressNextLockPromptOnce() {
+        android.util.Log.d("TorrentImportTrace", "Suppress next app-lock prompt once")
+        skipLockPromptOnce = true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -81,7 +94,8 @@ class MainActivity : ComponentActivity() {
                 val pendingUrl by appViewModel.pendingUrl.collectAsState()
                 val hideContent by hideAppContentForLock.collectAsState()
                 
-                LaunchedEffect(pendingUrl) {
+                LaunchedEffect(pendingUrl, hideContent) {
+                    if (hideContent) return@LaunchedEffect
                     pendingUrl?.let { url ->
                         navController.navigate(Screen.AddDownload.createRoute(url))
                         appViewModel.clearPendingUrl()
@@ -89,7 +103,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val pendingDownloadId by appViewModel.pendingDownloadId.collectAsState()
-                LaunchedEffect(pendingDownloadId) {
+                LaunchedEffect(pendingDownloadId, hideContent) {
+                    if (hideContent) return@LaunchedEffect
                     pendingDownloadId?.let { id ->
                         navController.navigate(Screen.DownloadDetails.createRoute(id))
                         appViewModel.clearPendingDownloadId()
@@ -124,9 +139,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Require auth when app is reopened from background.
-        appUnlocked = false
-        _hideAppContentForLock.value = true
+        // Track when app goes to background; re-locking is evaluated on resume based on timeout.
+        // Keep content tree mounted so in-screen ActivityResult callbacks (torrent picker) survive.
+        lastBackgroundAtMs = System.currentTimeMillis()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -137,6 +152,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?, viewModel: AppViewModel) {
         if (intent == null) return
+        android.util.Log.d("TorrentImportTrace", "handleIntent action=${intent.action} type=${intent.type} data=${intent.data}")
         
         when (intent.action) {
             Intent.ACTION_SEND -> {
@@ -148,22 +164,32 @@ class MainActivity : ComponentActivity() {
                              viewModel.setPendingUrl(text)
                         }
                     }
-                } else if (intent.type == "application/x-bittorrent" || intent.type == "application/octet-stream") {
+                } else {
                     IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)?.let { uri ->
-                        viewModel.addTorrentFile(uri)
+                        if (isTorrentUri(intent, uri)) {
+                            queueTorrentUriForAddDownload(uri, viewModel)
+                        } else {
+                            viewModel.setPendingUrl(uri.toString())
+                        }
+                    }
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = IntentCompat.getParcelableArrayListExtra(
+                    intent,
+                    Intent.EXTRA_STREAM,
+                    android.net.Uri::class.java
+                ).orEmpty()
+                uris.forEach { uri ->
+                    if (isTorrentUri(intent, uri)) {
+                        queueTorrentUriForAddDownload(uri, viewModel)
                     }
                 }
             }
             Intent.ACTION_VIEW -> {
                 intent.data?.let { uri ->
-                    val type = intent.type ?: contentResolver.getType(uri)
-                    val isTorrent = type == "application/x-bittorrent" || 
-                                   type == "application/x-torrent" ||
-                                   type == "application/torrent" ||
-                                   uri.toString().endsWith(".torrent", ignoreCase = true)
-                    
-                    if (isTorrent) {
-                        viewModel.addTorrentFile(uri)
+                    if (isTorrentUri(intent, uri)) {
+                        queueTorrentUriForAddDownload(uri, viewModel)
                     } else {
                         viewModel.setPendingUrl(uri.toString())
                     }
@@ -186,6 +212,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun queueTorrentUriForAddDownload(uri: android.net.Uri, viewModel: AppViewModel) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            android.util.Log.d("TorrentImportTrace", "queueTorrentUriForAddDownload: persistable grant ok uri=$uri")
+        } catch (_: SecurityException) {
+            // Some content providers do not support persistable grants.
+            android.util.Log.w("TorrentImportTrace", "queueTorrentUriForAddDownload: persistable grant denied uri=$uri")
+        } catch (_: Exception) {
+            // Best effort only.
+            android.util.Log.w("TorrentImportTrace", "queueTorrentUriForAddDownload: persistable grant failed uri=$uri")
+        }
+        android.util.Log.d("TorrentImportTrace", "queueTorrentUriForAddDownload: setPendingUrl uri=$uri")
+        viewModel.setPendingUrl(uri.toString())
+    }
+
+    private fun isTorrentUri(intent: Intent, uri: Uri): Boolean {
+        val type = intent.type ?: contentResolver.getType(uri)
+        val uriText = uri.toString()
+        val fromUri = uriText.endsWith(".torrent", ignoreCase = true) ||
+            uri.lastPathSegment?.endsWith(".torrent", ignoreCase = true) == true
+        if (fromUri) return true
+        val fromDisplayName = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(nameIndex)?.endsWith(".torrent", ignoreCase = true) == true
+                } else {
+                    false
+                }
+            } ?: false
+        }.getOrDefault(false)
+        val result = type == "application/x-bittorrent" ||
+            type == "application/x-torrent" ||
+            type == "application/torrent" ||
+            type == "application/octet-stream" ||
+            type == "application/x-download" ||
+            fromDisplayName
+        android.util.Log.d(
+            "TorrentImportTrace",
+            "isTorrentUri result=$result type=$type fromUri=$fromUri fromDisplayName=$fromDisplayName uri=$uriText"
+        )
+        return result
+    }
+
     private fun checkNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -199,14 +272,42 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun maybeRequireAppLock(forcePrompt: Boolean) {
-        if (authInProgress || appUnlocked) return
+        if (authInProgress) return
+        if (skipLockPromptOnce && !forcePrompt) {
+            skipLockPromptOnce = false
+            _hideAppContentForLock.value = false
+            android.util.Log.d("TorrentImportTrace", "maybeRequireAppLock: skipped once (picker return)")
+            return
+        }
         lifecycleScope.launch {
             val requiresLock = refreshAppLockState(promptIfNeeded = false)
             if (!requiresLock) return@launch
-            if (forcePrompt || !appUnlocked) {
+            val shouldPrompt = forcePrompt || shouldPromptForAppLock()
+            android.util.Log.d("TorrentImportTrace", "maybeRequireAppLock requiresLock=$requiresLock shouldPrompt=$shouldPrompt appUnlocked=$appUnlocked")
+            if (shouldPrompt) {
+                appUnlocked = false
+                _hideAppContentForLock.value = true
                 promptForAppUnlock()
+            } else {
+                _hideAppContentForLock.value = false
             }
         }
+    }
+
+    private suspend fun shouldPromptForAppLock(): Boolean {
+        if (!appUnlocked) return true
+        if (lastBackgroundAtMs <= 0L) return false
+        val timeoutMs = getAppLockTimeoutMs()
+        val elapsedMs = System.currentTimeMillis() - lastBackgroundAtMs
+        return elapsedMs >= timeoutMs
+    }
+
+    private suspend fun getAppLockTimeoutMs(): Long = withContext(Dispatchers.IO) {
+        val dao = com.rabbit.downloader.data.AppDatabase.getDatabase(applicationContext).appDao()
+        val timeoutSeconds = dao.getSetting("app_lock_timeout_seconds")
+            ?.toLongOrNull()
+            ?: DEFAULT_APP_LOCK_TIMEOUT_SECONDS
+        timeoutSeconds.coerceAtLeast(0L) * 1000L
     }
 
     private suspend fun refreshAppLockState(promptIfNeeded: Boolean): Boolean {
@@ -246,6 +347,7 @@ class MainActivity : ComponentActivity() {
         authInProgress = false
         if (result.resultCode == RESULT_OK) {
             appUnlocked = true
+            lastBackgroundAtMs = 0L
             _hideAppContentForLock.value = false
         } else {
             _hideAppContentForLock.value = true

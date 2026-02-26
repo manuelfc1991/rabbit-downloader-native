@@ -91,6 +91,7 @@ data class SettingsUiState(
     val debugMode: Boolean = false,
     val showAdvancedSettings: Boolean = false,
     val appLockEnabled: Boolean = false,
+    val appLockTimeoutSeconds: String = "60",
     val hapticEnabled: Boolean = true,
     val useAria2ForYtdlp: Boolean = true,
     val forceCleanStart: Boolean = false,
@@ -178,6 +179,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 debugMode = (settings["debug_mode"] ?: "false").toBoolean(),
                 showAdvancedSettings = (settings["show_advanced_settings"] ?: "false").toBoolean(),
                 appLockEnabled = (settings["app_lock_enabled"] ?: "false").toBoolean(),
+                appLockTimeoutSeconds = settings["app_lock_timeout_seconds"] ?: "60",
                 hapticEnabled = (settings["haptic_enabled"] ?: "true").toBoolean(),
                 useAria2ForYtdlp = (settings["use_aria2_for_ytdlp"] ?: "true").toBoolean(),
                 forceCleanStart = (settings["force_clean_start"] ?: "false").toBoolean()
@@ -411,6 +413,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         _uiState.value = _uiState.value.copy(appLockEnabled = enabled)
         saveSetting("app_lock_enabled", enabled.toString())
+    }
+
+    fun updateAppLockTimeoutSeconds(value: String) {
+        val seconds = value.trim().toLongOrNull()?.coerceAtLeast(0L) ?: return
+        val persisted = seconds.toString()
+        _uiState.value = _uiState.value.copy(appLockTimeoutSeconds = persisted)
+        saveSetting("app_lock_timeout_seconds", persisted)
     }
 
     fun updateHapticEnabled(enabled: Boolean) {

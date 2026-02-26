@@ -154,6 +154,10 @@ fun DownloadDetailsScreen(
     val showFiles = selectedTab == "Files"
     val showNetwork = selectedTab == "Network"
     val showAdvanced = selectedTab == "Advanced"
+    val status = download?.status
+    val isDownloadCompleted = status == "Completed"
+    val isDownloadRunning = status == "Downloading" || status == "Starting" || status == "Seeding"
+    val canEditDownloadControls = !isDownloadRunning && !isDownloadCompleted
     LaunchedEffect(selectedTab) {
         if (selectedTab !in detailsTabs) {
             selectedTab = "Overview"
@@ -412,7 +416,8 @@ fun DownloadDetailsScreen(
                                         },
                                         onRemoveTracker = { viewModel.removeTracker(it) },
                                         onApplyTrackers = { viewModel.applyTrackers() },
-                                        onReannounce = { viewModel.reannounceTrackers() }
+                                        onReannounce = { viewModel.reannounceTrackers() },
+                                        enabled = !isDownloadCompleted
                                     )
                                 }
                             }
@@ -421,7 +426,8 @@ fun DownloadDetailsScreen(
                                 item {
                                     PrioritySection(
                                         current = taskPriority,
-                                        onChange = { viewModel.updateTaskPriority(it) }
+                                        onChange = { viewModel.updateTaskPriority(it) },
+                                        enabled = !isDownloadCompleted
                                     )
                                 }
 
@@ -439,7 +445,8 @@ fun DownloadDetailsScreen(
                                         hasCustomPolicy = hasCustomRetryPolicy,
                                         onBackoffChange = { viewModel.updateRetryBackoffMinutes(it) },
                                         onMaxAttemptsChange = { viewModel.updateRetryMaxAttempts(it) },
-                                        onSave = { viewModel.saveRetryPolicy() }
+                                        onSave = { viewModel.saveRetryPolicy() },
+                                        enabled = !isDownloadCompleted
                                     )
                                 }
                             }
@@ -447,64 +454,23 @@ fun DownloadDetailsScreen(
                             // Sequential and speed limits for aria2 tasks and yt-dlp turbo mode
                             val showAriaControls = download?.engine == "aria2" || (download?.engine == "yt-dlp" && useAria2ForYtdlp)
                             if (showAriaControls) {
-                                val isRunning = download?.status == "Downloading" || download?.status == "Starting" || download?.status == "Seeding"
-                                val isCompleted = download?.status == "Completed"
-                                val canEdit = !isRunning && !isCompleted
+                                val isRunning = isDownloadRunning
+                                val isCompleted = isDownloadCompleted
+                                val canEdit = canEditDownloadControls
                                 val alpha = if (canEdit) 1f else 0.5f
 
-                                if (showAdvanced) {
+                                if (showNetwork) {
                                     item {
                                         download?.let { dl ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = SettingsUiTokens.rowPaddingHorizontal, vertical = AppSpacing.sm)
-                                                    .clip(RoundedCornerShape(AppShape.chip))
-                                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                                    .clickable(enabled = canEdit) { 
-                                                        viewModel.toggleSequential(dl.gid ?: dl.url, !dl.isSequential) 
-                                                    }
-                                                    .padding(SettingsUiTokens.rowPaddingHorizontal),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f).alpha(alpha)) {
-                                                    Text(
-                                                        if (dl.engine == "yt-dlp") "Turbo Sequential" else "Sequential Download",
-                                                        style = MaterialTheme.typography.bodyLarge,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    Text(
-                                                        if (isRunning) {
-                                                            "Pause download to change mode"
-                                                        } else if (dl.engine == "yt-dlp") {
-                                                            "Download video pieces in order (improves stability)"
-                                                        } else {
-                                                            "Download pieces in order (useful for previewing)"
-                                                        },
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                Switch(
-                                                    checked = dl.isSequential,
-                                                    onCheckedChange = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
-                                                    enabled = canEdit,
-                                                    colors = SwitchDefaults.colors(
-                                                        checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                                        checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                                        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                        disabledCheckedThumbColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                                        disabledUncheckedThumbColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                                    )
-                                                )
-                                            }
+                                            SequentialDownloadSection(
+                                                download = dl,
+                                                canEdit = canEdit,
+                                                isRunning = isRunning,
+                                                isCompleted = isCompleted,
+                                                onToggle = { viewModel.toggleSequential(dl.gid ?: dl.url, it) }
+                                            )
                                         }
                                     }
-                                }
-
-                                if (showNetwork) {
                                     item {
                                         download?.let { dl ->
                                             Column(modifier = Modifier.alpha(alpha)) {
@@ -609,6 +575,7 @@ fun DownloadDetailsScreen(
                             */
                         } else {
                             // FILE / TORRENT LAYOUT
+                            val isTorrent = isTorrentDownload
                             if (showOverview) {
                                 item {
                                     FileHeader(
@@ -621,9 +588,16 @@ fun DownloadDetailsScreen(
                                 item {
                                     MainProgressBar(download)
                                 }
+                                if (isTorrent) {
+                                    item {
+                                        TorrentOverviewStatsSection(
+                                            task = aria2Task,
+                                            download = download
+                                        )
+                                    }
+                                }
                             }
-                            
-                            val isTorrent = isTorrentDownload
+
                             if (isTorrent && showNetwork) {
                                 item {
                                     TorrentStatsSection(
@@ -663,11 +637,12 @@ fun DownloadDetailsScreen(
                                         },
                                         onRemoveTracker = { viewModel.removeTracker(it) },
                                         onApplyTrackers = { viewModel.applyTrackers() },
-                                        onReannounce = { viewModel.reannounceTrackers() }
+                                        onReannounce = { viewModel.reannounceTrackers() },
+                                        enabled = !isDownloadCompleted
                                     )
                                 }
                             } else {
-                                if (showOverview) {
+                                if (showOverview && !isTorrent) {
                                     item { FileStatsSection(aria2Task, download) }
                                 }
                                 if (showNetwork && !isTorrent && download?.engine != "aria2") {
@@ -679,7 +654,8 @@ fun DownloadDetailsScreen(
                                 item {
                                     PrioritySection(
                                         current = taskPriority,
-                                        onChange = { viewModel.updateTaskPriority(it) }
+                                        onChange = { viewModel.updateTaskPriority(it) },
+                                        enabled = !isDownloadCompleted
                                     )
                                 }
 
@@ -697,62 +673,35 @@ fun DownloadDetailsScreen(
                                         hasCustomPolicy = hasCustomRetryPolicy,
                                         onBackoffChange = { viewModel.updateRetryBackoffMinutes(it) },
                                         onMaxAttemptsChange = { viewModel.updateRetryMaxAttempts(it) },
-                                        onSave = { viewModel.saveRetryPolicy() }
+                                        onSave = { viewModel.saveRetryPolicy() },
+                                        enabled = !isDownloadCompleted
                                     )
-                                }
-
-                                // Sequential Toggle (for aria2)
-                                item {
-                                    download?.let { dl ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(AppShape.large))
-                                                .padding(AppSpacing.lg),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    "Sequential Download",
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    "Download pieces in order (useful for previewing)",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Switch(
-                                                checked = dl.isSequential,
-                                                onCheckedChange = { viewModel.toggleSequential(dl.gid ?: "", it) },
-                                                colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                                    checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                                                )
-                                            )
-                                        }
-                                    }
                                 }
                             }
                              if (showNetwork && download?.engine == "aria2") {
                                 item {
                                     download?.let { dl ->
+                                        SequentialDownloadSection(
+                                            download = dl,
+                                            canEdit = canEditDownloadControls,
+                                            isRunning = isDownloadRunning,
+                                            isCompleted = isDownloadCompleted,
+                                            onToggle = { viewModel.toggleSequential(dl.gid ?: "", it) }
+                                        )
+                                        Spacer(modifier = Modifier.height(AppSpacing.sm))
                                         SpeedLimitSection(
                                             title = "Download Speed Limit",
                                             currentValue = stagedDL ?: dl.maxDownloadSpeed,
-                                            onValueChange = { viewModel.setStagedDownloadSpeed(it) }
+                                            onValueChange = { if (canEditDownloadControls) viewModel.setStagedDownloadSpeed(it) },
+                                            enabled = canEditDownloadControls
                                         )
                                         if (seedingEnabled) {
                                             Spacer(modifier = Modifier.height(AppSpacing.sm))
                                             SpeedLimitSection(
                                                 title = "Upload Speed Limit",
                                                 currentValue = stagedUL ?: dl.maxUploadSpeed,
-                                                onValueChange = { viewModel.setStagedUploadSpeed(it) }
+                                                onValueChange = { if (canEditDownloadControls) viewModel.setStagedUploadSpeed(it) },
+                                                enabled = canEditDownloadControls
                                             )
                                         }
                                     }
@@ -801,7 +750,7 @@ fun DownloadDetailsScreen(
                                                 Spacer(modifier = Modifier.height(AppSpacing.sm))
                                                 Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                                                     AssistChip(
-                                                        enabled = aria2Task != null,
+                                                        enabled = aria2Task != null && !isDownloadCompleted,
                                                         onClick = {
                                                             download?.gid?.let { gid ->
                                                                 viewModel.selectAllTorrentFiles(gid)
@@ -810,7 +759,7 @@ fun DownloadDetailsScreen(
                                                         label = { Text("Select All") }
                                                     )
                                                     AssistChip(
-                                                        enabled = aria2Task != null,
+                                                        enabled = aria2Task != null && !isDownloadCompleted,
                                                         onClick = {
                                                             download?.gid?.let { gid ->
                                                                 viewModel.clearAllTorrentFiles(gid)
@@ -844,7 +793,7 @@ fun DownloadDetailsScreen(
                                                 isChecked = ariaFile.selected == "true",
                                                 displayName = entry.name,
                                                 depth = entry.depth,
-                                                enabled = aria2Task != null,
+                                                enabled = aria2Task != null && !isDownloadCompleted,
                                                 showCheckbox = showCheckbox,
                                                 onFileClick = if (canOpenFromRow) {
                                                     {
@@ -951,12 +900,12 @@ fun DownloadDetailsScreen(
                     Spacer(modifier = Modifier.height(AppSpacing.xl))
                 }
 
-                val status = download?.status
-                val isCompleted = status == "Completed"
-                val isError = status == "Error" || status?.startsWith("Error") == true
-                val isRunning = status == "Downloading" || status == "Starting" || status == "Seeding" || status?.startsWith("Waiting") == true
-                val isPaused = status == "Paused"
-                val isPendingYt = status == "Pending" && download?.engine == "yt-dlp"
+                val statusForButton = download?.status
+                val isCompleted = statusForButton == "Completed"
+                val isError = statusForButton == "Error" || statusForButton?.startsWith("Error") == true
+                val isRunning = statusForButton == "Downloading" || statusForButton == "Starting" || statusForButton == "Seeding" || statusForButton?.startsWith("Waiting") == true
+                val isPaused = statusForButton == "Paused"
+                val isPendingYt = statusForButton == "Pending" && download?.engine == "yt-dlp"
 
                 val showMainButton = isCompleted || isError || isRunning || isPaused || isPendingYt
 
@@ -1444,20 +1393,6 @@ fun TorrentStatsSection(
     onRetryTorrent: () -> Unit
 ) {
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            InfoItem("Peers", task?.connections ?: "0")
-            InfoItem("Seeds", task?.numSeeders ?: "0")
-            InfoItem("Size", formatSize(task?.totalLength?.toLongOrNull() ?: 0L))
-            
-            val eta = stripYtPhase(download?.eta) ?: "--"
-            if (download?.status != "Completed" && eta != "--") {
-                InfoItem("ETA", eta)
-            }
-        }
-
         TorrentDiagnosticsInline(
             task = task,
             download = download,
@@ -1466,6 +1401,107 @@ fun TorrentStatsSection(
         )
     }
     Spacer(modifier = Modifier.height(AppSpacing.xl))
+}
+
+@Composable
+fun TorrentOverviewStatsSection(
+    task: Aria2Task?,
+    download: Download?
+) {
+    val eta = stripYtPhase(download?.eta) ?: "--"
+    val peers = task?.connections ?: "0"
+    val seeds = task?.numSeeders ?: "0"
+    val size = formatSize(task?.totalLength?.toLongOrNull() ?: 0L)
+    val etaValue = if (download?.status == "Completed") "Done" else eta
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+        shape = RoundedCornerShape(AppShape.mediumPlus),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+    ) {
+        Column(
+            modifier = Modifier.padding(AppSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+        ) {
+            Text(
+                text = "Torrent Overview",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Live torrent health and size snapshot",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                TorrentOverviewStatCard(
+                    label = "Peers",
+                    value = peers,
+                    modifier = Modifier.weight(1f)
+                )
+                TorrentOverviewStatCard(
+                    label = "Seeds",
+                    value = seeds,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                TorrentOverviewStatCard(
+                    label = "Size",
+                    value = size,
+                    modifier = Modifier.weight(1f)
+                )
+                TorrentOverviewStatCard(
+                    label = "ETA",
+                    value = etaValue,
+                    modifier = Modifier.weight(1f),
+                    emphasize = true
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TorrentOverviewStatCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    emphasize: Boolean = false
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(AppShape.medium),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = AppSpacing.s10, vertical = AppSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (emphasize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
 }
 
 @Composable
@@ -1500,6 +1536,7 @@ private fun TorrentDiagnosticsInline(
     val isMagnet = download?.url?.startsWith("magnet:", ignoreCase = true) == true
     val isMetadataPending = isMagnet && task?.bittorrent?.info == null
     val activeLike = download?.status == "Downloading" || download?.status == "Starting" || download?.status?.startsWith("Waiting") == true
+    val retryEnabled = download?.status != "Completed"
 
     val hints = buildList<Triple<String, String?, (() -> Unit)?>> {
         if (!internetValidated) {
@@ -1600,9 +1637,14 @@ private fun TorrentDiagnosticsInline(
                     val hintAction = hint.third
                     if (!hint.second.isNullOrBlank() && hintAction != null) {
                         Spacer(modifier = Modifier.width(AppSpacing.sm))
-                        TextButton(onClick = hintAction) {
+                        val actionLabel = hint.second ?: ""
+                        val isRetryAction = actionLabel.equals("Retry", ignoreCase = true)
+                        TextButton(
+                            onClick = hintAction,
+                            enabled = if (isRetryAction) retryEnabled else true
+                        ) {
                             Text(
-                                text = hint.second ?: "",
+                                text = actionLabel,
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -1709,11 +1751,13 @@ fun TrackerManagementSection(
     onAddTracker: () -> Unit,
     onRemoveTracker: (String) -> Unit,
     onApplyTrackers: () -> Unit,
-    onReannounce: () -> Unit
+    onReannounce: () -> Unit,
+    enabled: Boolean = true
 ) {
     var showAllTrackers by rememberSaveable(trackers) { mutableStateOf(false) }
     val previewLimit = 6
     val visibleTrackers = if (showAllTrackers) trackers else trackers.take(previewLimit)
+    val alpha = if (enabled) 1f else 0.6f
 
     Surface(
         modifier = Modifier
@@ -1723,7 +1767,9 @@ fun TrackerManagementSection(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
         Column(
-            modifier = Modifier.padding(AppSpacing.md),
+            modifier = Modifier
+                .padding(AppSpacing.md)
+                .alpha(alpha),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.s10)
         ) {
             Row(
@@ -1752,11 +1798,12 @@ fun TrackerManagementSection(
                     label = { Text("Add tracker URL") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    enabled = enabled,
                     modifier = Modifier.weight(1f)
                 )
                 Button(
                     onClick = onAddTracker,
-                    enabled = newTrackerUrl.isNotBlank(),
+                    enabled = enabled && newTrackerUrl.isNotBlank(),
                     modifier = Modifier.height(56.dp)
                 ) {
                     Text("Add")
@@ -1790,7 +1837,7 @@ fun TrackerManagementSection(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                TextButton(onClick = { onRemoveTracker(tracker) }) {
+                                TextButton(onClick = { onRemoveTracker(tracker) }, enabled = enabled) {
                                     Text("Remove")
                                 }
                             }
@@ -1798,7 +1845,7 @@ fun TrackerManagementSection(
                     }
                 }
                 if (trackers.size > previewLimit) {
-                    TextButton(onClick = { showAllTrackers = !showAllTrackers }) {
+                    TextButton(onClick = { showAllTrackers = !showAllTrackers }, enabled = enabled) {
                         Text(
                             if (showAllTrackers) {
                                 "Show less"
@@ -1811,10 +1858,10 @@ fun TrackerManagementSection(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                OutlinedButton(onClick = onApplyTrackers, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onApplyTrackers, enabled = enabled, modifier = Modifier.weight(1f)) {
                     Text("Apply")
                 }
-                Button(onClick = onReannounce, modifier = Modifier.weight(1f)) {
+                Button(onClick = onReannounce, enabled = enabled, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(AppSpacing.lg))
                     Spacer(modifier = Modifier.width(AppSpacing.s6))
                     Text("Reannounce")
@@ -1958,7 +2005,7 @@ fun MediaFileEntry(
 }
 
 @Composable
-fun PrioritySection(current: String, onChange: (String) -> Unit) {
+fun PrioritySection(current: String, onChange: (String) -> Unit, enabled: Boolean = true) {
     val options = listOf("High", "Normal", "Low")
     Surface(
         modifier = Modifier
@@ -1978,12 +2025,69 @@ fun PrioritySection(current: String, onChange: (String) -> Unit) {
                 options.forEach { p ->
                     FilterChip(
                         selected = current == p,
+                        enabled = enabled,
                         onClick = { onChange(p) },
                         label = { Text(p) }
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+fun SequentialDownloadSection(
+    download: Download,
+    canEdit: Boolean,
+    isRunning: Boolean,
+    isCompleted: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    val alpha = if (canEdit) 1f else 0.5f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsUiTokens.rowPaddingHorizontal, vertical = AppSpacing.sm)
+            .clip(RoundedCornerShape(AppShape.chip))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .clickable(enabled = canEdit) { onToggle(!download.isSequential) }
+            .padding(SettingsUiTokens.rowPaddingHorizontal),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).alpha(alpha)) {
+            Text(
+                if (download.engine == "yt-dlp") "Turbo Sequential" else "Sequential Download",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (isRunning) {
+                    "Pause download to change mode"
+                } else if (isCompleted) {
+                    "Completed downloads are read-only"
+                } else if (download.engine == "yt-dlp") {
+                    "Download video pieces in order (improves stability)"
+                } else {
+                    "Download pieces in order (useful for previewing)"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = download.isSequential,
+            onCheckedChange = onToggle,
+            enabled = canEdit,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledCheckedThumbColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                disabledUncheckedThumbColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            )
+        )
     }
 }
 
@@ -2856,7 +2960,8 @@ fun RetryPolicySection(
     hasCustomPolicy: Boolean,
     onBackoffChange: (String) -> Unit,
     onMaxAttemptsChange: (String) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    enabled: Boolean = true
 ) {
     Surface(
         modifier = Modifier
@@ -2907,6 +3012,7 @@ fun RetryPolicySection(
                 label = { Text("Backoff Minutes (CSV)") },
                 supportingText = { Text("Example: 1,3,5,10") },
                 singleLine = true,
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
@@ -2921,12 +3027,14 @@ fun RetryPolicySection(
                 label = { Text("Max Attempts") },
                 supportingText = { Text("0 disables auto-retry for this download") },
                 singleLine = true,
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
 
             Button(
                 onClick = onSave,
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(AppShape.medium)
             ) {

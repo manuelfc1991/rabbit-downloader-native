@@ -378,6 +378,9 @@ private fun SettingsCategoryNavCard(
     locked: Boolean,
     onClick: () -> Unit
 ) {
+    val unlockedChipColor = MaterialTheme.colorScheme.primary
+    val unlockedIconTint = MaterialTheme.colorScheme.onPrimary
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -405,14 +408,14 @@ private fun SettingsCategoryNavCard(
                 color = if (locked) {
                     MaterialTheme.colorScheme.surfaceVariant
                 } else {
-                    MaterialTheme.colorScheme.primaryContainer
+                    unlockedChipColor
                 }
             ) {
                 Icon(
                     imageVector = category.icon,
                     contentDescription = null,
                     modifier = Modifier.padding(SettingsUiTokens.categoryHeaderPadding),
-                    tint = if (locked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer
+                    tint = if (locked) MaterialTheme.colorScheme.onSurfaceVariant else unlockedIconTint
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs)) {
