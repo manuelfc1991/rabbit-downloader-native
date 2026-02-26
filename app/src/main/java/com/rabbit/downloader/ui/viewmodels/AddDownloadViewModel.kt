@@ -513,6 +513,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 logDiscovery(sessionId, "Start fetchTorrentMetadata for $url")
                 _error.value = null
+                DownloadRepository.clearDiscoveryReserved(metadataDiscoveryGid)
                 metadataDiscoveryGid = null
                 metadataDiscoveryInfoHash = null
                 metadataDiscoveryTempDir = null
@@ -616,6 +617,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     }
 
                     metadataDiscoveryGid = gid
+                    DownloadRepository.markDiscoveryReserved(gid)
                     var elapsed = 0
                     val maxSeconds = if (useFallbackProfile) 210 else 90
                     while (!metadataFound && elapsed < maxSeconds && isActive && isDiscoverySessionActive(sessionId)) {
@@ -643,6 +645,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                                         gid = existingGid
                                         metadataDiscoveryInfoHash = infoHash
                                         metadataDiscoveryGid = existingGid
+                                        DownloadRepository.markDiscoveryReserved(existingGid)
                                         continue
                                     }
                                 }
@@ -695,6 +698,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                                 metadataDiscoveryInfoHash = resolvedTask.infoHash ?: task.infoHash
                                 metadataDiscoveryGid = resolvedTask.gid
+                                DownloadRepository.markDiscoveryReserved(resolvedTask.gid)
                                 _torrentFiles.value = realFiles
                                 _selectedTorrentFileIndices.value = realFiles.map { it.index }.toSet()
                                 _torrentMetadata.value = TorrentMetadata(
@@ -718,6 +722,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                     if (!metadataFound) {
                         cleanupDiscoveryTask(token, gid)
+                        DownloadRepository.clearDiscoveryReserved(metadataDiscoveryGid)
                         metadataDiscoveryGid = null
                         if (tempDir.exists()) tempDir.deleteRecursively()
                         metadataDiscoveryTempDir = null
@@ -746,6 +751,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     withContext(NonCancellable) {
                         cleanupDiscoveryTask(tokenForCleanup, gidForCleanup)
                     }
+                    DownloadRepository.clearDiscoveryReserved(metadataDiscoveryGid)
                     metadataDiscoveryGid = null
                 }
                 val tempDir = metadataDiscoveryTempDir
@@ -1159,12 +1165,22 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                     val selectionValue = buildTorrentSelectionValue(selectedFileIndices)
                     val persistedSelection = "torrent_select:$selectionValue"
 
-                    if (repository.findDuplicateDownload(url = url, title = metadata.name) != null) {
-                        Log.d("AddDownloadVM", "Duplicate torrent URL ignored: $url")
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(getApplication(), "Download already exists", Toast.LENGTH_SHORT).show()
+                    val duplicate = repository.findDuplicateDownload(url = url, title = metadata.name)
+                    if (duplicate != null) {
+                        val canAdoptRemoteDuplicate =
+                            duplicate.engine == "aria2" &&
+                                duplicate.source == "Remote"
+                        if (!canAdoptRemoteDuplicate) {
+                            Log.d("AddDownloadVM", "Duplicate torrent URL ignored: $url")
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(getApplication(), "Download already exists", Toast.LENGTH_SHORT).show()
+                            }
+                            return@withContext
                         }
-                        return@withContext
+                        Log.i(
+                            "AddDownloadVM",
+                            "Duplicate matched a remote-imported row. Continuing add flow to adopt it as App."
+                        )
                     }
 
                     if (!aria2Manager.isAria2Running()) {
@@ -1415,6 +1431,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
                             source = "App"
                         )
                     )
+                    DownloadRepository.clearDiscoveryReserved(gid)
                     repository.enqueueDownloadWork()
 
                     // Final dedupe pass after DB insert: keep the chosen task and remove non-DB siblings.
@@ -1436,6 +1453,7 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
     private suspend fun cleanupDiscoveryTask(token: String, gid: String?) {
         if (gid.isNullOrBlank()) return
+        DownloadRepository.clearDiscoveryReserved(gid)
         try {
             val removeReq = JsonRpcRequest(
                 id = java.util.UUID.randomUUID().toString(),

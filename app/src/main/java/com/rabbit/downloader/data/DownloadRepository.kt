@@ -30,6 +30,9 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
     companion object {
         // Cooldown for GIDs that were manually deleted to prevent them from being "discovered" as new remote tasks
         private val deletionCooldown = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        // Short-lived reservations for local magnet metadata discovery sessions.
+        // While reserved, orphan import should not label tasks as "Remote".
+        private val localDiscoveryReservation = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         fun markAsDeleted(gid: String?) {
             if (gid == null) return
@@ -42,6 +45,27 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
             // 2 minute cooldown
             if (System.currentTimeMillis() - timestamp > 120000L) {
                 deletionCooldown.remove(gid)
+                return false
+            }
+            return true
+        }
+
+        fun markDiscoveryReserved(gid: String?) {
+            if (gid.isNullOrBlank()) return
+            localDiscoveryReservation[gid] = System.currentTimeMillis()
+        }
+
+        fun clearDiscoveryReserved(gid: String?) {
+            if (gid.isNullOrBlank()) return
+            localDiscoveryReservation.remove(gid)
+        }
+
+        fun isDiscoveryReserved(gid: String?): Boolean {
+            if (gid.isNullOrBlank()) return false
+            val ts = localDiscoveryReservation[gid] ?: return false
+            // Reservation expires quickly so true remote tasks are still importable.
+            if (System.currentTimeMillis() - ts > 180000L) {
+                localDiscoveryReservation.remove(gid)
                 return false
             }
             return true
@@ -390,6 +414,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
 
             if (download.engine == "aria2") {
                 removeAria2Download(gid)
+                purgeAria2TasksByInfoHash(download)
                 cleanupTorrentMetadataFiles(download)
             }
             if (shouldAutoCleanupCancelledTorrent) {
@@ -420,6 +445,7 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
                 removeAria2Download(download.gid)
             }
             if (download.engine == "aria2") {
+                purgeAria2TasksByInfoHash(download)
                 cleanupTorrentMetadataFiles(download)
             }
             if (shouldAutoCleanupCancelledTorrent) {
@@ -432,6 +458,77 @@ class DownloadRepository(private val appDao: AppDao, private val context: androi
         }
         appDao.deleteDownloadById(id)
         notifyWidget()
+    }
+
+    private suspend fun purgeAria2TasksByInfoHash(download: Download) {
+        if (!isTorrentLike(download)) return
+
+        val targetHashes = extractKnownInfoHashes(download)
+        if (targetHashes.isEmpty()) return
+
+        // Safety: if another DB item still references this hash, do not hard-purge engine tasks.
+        val hasSiblingReference = appDao.getAllDownloadsSync()
+            .asSequence()
+            .filter { it.id != download.id }
+            .flatMap { extractKnownInfoHashes(it).asSequence() }
+            .any { it in targetHashes }
+        if (hasSiblingReference) return
+
+        try {
+            val token = "token:${getRpcToken()}"
+            val candidates = linkedSetOf<String>()
+
+            val activeReq = JsonRpcRequest(
+                id = UUID.randomUUID().toString(),
+                method = "aria2.tellActive",
+                params = JsonRpcParams.token(token)
+            )
+            ariaRpc.tellActive(activeReq).body()?.result.orEmpty().forEach { task ->
+                val hash = task.infoHash?.trim()?.lowercase()
+                if (!hash.isNullOrBlank() && hash in targetHashes) candidates += task.gid
+            }
+
+            val waitingReq = JsonRpcRequest(
+                id = UUID.randomUUID().toString(),
+                method = "aria2.tellWaiting",
+                params = JsonRpcParams.tokenOffsetLimit(token, 0, 1000)
+            )
+            ariaRpc.tellWaiting(waitingReq).body()?.result.orEmpty().forEach { task ->
+                val hash = task.infoHash?.trim()?.lowercase()
+                if (!hash.isNullOrBlank() && hash in targetHashes) candidates += task.gid
+            }
+
+            val stoppedReq = JsonRpcRequest(
+                id = UUID.randomUUID().toString(),
+                method = "aria2.tellStopped",
+                params = JsonRpcParams.tokenOffsetLimit(token, 0, 1000)
+            )
+            ariaRpc.tellStopped(stoppedReq).body()?.result.orEmpty().forEach { task ->
+                val hash = task.infoHash?.trim()?.lowercase()
+                if (!hash.isNullOrBlank() && hash in targetHashes) candidates += task.gid
+            }
+
+            candidates.forEach { taskGid ->
+                if (!taskGid.equals(download.gid, ignoreCase = true)) {
+                    removeAria2Download(taskGid)
+                    markAsDeleted(taskGid)
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("DownloadRepository", "Failed purging aria2 tasks by infoHash", e)
+        }
+    }
+
+    private fun extractKnownInfoHashes(download: Download): Set<String> {
+        val hashes = linkedSetOf<String>()
+        val info = download.infoHash?.trim()?.takeIf { it.isNotBlank() }
+        if (info != null) hashes += info.lowercase()
+
+        if (download.url.startsWith("magnet:", ignoreCase = true)) {
+            val raw = download.url.substringAfter("btih:", "").substringBefore("&").trim()
+            if (raw.isNotBlank()) hashes += raw.lowercase()
+        }
+        return hashes
     }
 
     private fun performFileDeletion(download: Download) {

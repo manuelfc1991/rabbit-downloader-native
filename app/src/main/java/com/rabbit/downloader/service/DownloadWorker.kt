@@ -51,6 +51,7 @@ class DownloadWorker(
 ) : CoroutineWorker(context, workerParams) {
     companion object {
         private const val ORPHAN_TORRENT_GRACE_MS = 120000L
+        private const val REMOTE_ORPHAN_IMPORT_GRACE_MS = 20000L
         private const val LOCAL_ACTION_GRACE_MS = 15000L
         private const val MAGNET_PIVOT_GRACE_MS = 30000L
         private val TITLE_PLACEHOLDERS = setOf(
@@ -1038,6 +1039,10 @@ class DownloadWorker(
                 Log.d("DownloadWorker", "Magnet pivoting: ${task.gid} -> $nextGid")
                 repository.updateGid(download.id, nextGid)
                 downloadCache.remove(task.gid)
+                // If nextGid was previously looked up in this cycle, it may be cached as null.
+                // Clear and refresh cache to prevent false orphan import as "Remote".
+                downloadCache.remove(nextGid)
+                downloadCache[nextGid] = repository.getDownloadByGid(nextGid)
                 repository.updateStatus(nextGid, "Starting", notify = false)
             }
         }
@@ -1745,11 +1750,118 @@ class DownloadWorker(
             } catch (_: Exception) {}
             return null
         }
+        if (DownloadRepository.isDiscoveryReserved(task.gid)) {
+            Log.d("DownloadWorker", "Skipping orphan import for reserved local discovery task ${task.gid}")
+            return null
+        }
+
+        // Ignore metadata discovery tasks regardless of remote mode; they are transient.
+        val isMetadataDiscovery = task.bittorrent != null && task.bittorrent.info == null
+        if (isMetadataDiscovery) {
+             Log.d("DownloadWorker", "Ignoring orphaned task ${task.gid} as it appears to be a metadata discovery task.")
+             return null
+        }
 
         // If Remote Access is enabled, assume unknown tasks are new additions from the Web UI
         val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
         if (remoteEnabled) {
-            orphanTorrentFirstSeen.remove(task.gid)
+            val allDownloads = repository.getAllDownloadsSync()
+            val taskInfoHash = task.infoHash?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+
+            // Prefer adopting an app-created torrent row first to avoid relabeling it as "Remote".
+            val recentAppCandidate = allDownloads
+                .asSequence()
+                .filter { existing ->
+                    existing.engine == "aria2" &&
+                        existing.source == "App" &&
+                        !existing.gid.equals(task.gid, ignoreCase = true)
+                }
+                .sortedByDescending { it.timestamp }
+                .firstOrNull { existing ->
+                    val statusLooksQueued = existing.status == "Pending" ||
+                        existing.status == "Starting" ||
+                        existing.status?.startsWith("Waiting") == true
+                    if (!statusLooksQueued) return@firstOrNull false
+
+                    val sameHash = !taskInfoHash.isNullOrBlank() &&
+                        !existing.infoHash.isNullOrBlank() &&
+                        existing.infoHash.equals(taskInfoHash, ignoreCase = true)
+                    val likelyMagnetStub = existing.gid.isNullOrBlank() &&
+                        existing.url.startsWith("magnet:", ignoreCase = true)
+                    sameHash || likelyMagnetStub
+                }
+            if (recentAppCandidate != null) {
+                Log.d("DownloadWorker", "DISCOVERY: Binding orphan task ${task.gid} to app row id=${recentAppCandidate.id}")
+                if (!recentAppCandidate.gid.isNullOrBlank()) {
+                    repository.updateGidByOldGid(recentAppCandidate.gid, task.gid)
+                } else {
+                    repository.updateGid(recentAppCandidate.id, task.gid)
+                }
+                if (!taskInfoHash.isNullOrBlank()) {
+                    repository.updateInfoHash(task.gid, taskInfoHash)
+                }
+                val title = getAria2TaskName(task)
+                if (!title.isNullOrBlank()) {
+                    repository.updateTitle(task.gid, title)
+                }
+                return repository.getDownloadByGid(task.gid)
+            }
+
+            if (!taskInfoHash.isNullOrBlank()) {
+                val existingByHash = allDownloads.firstOrNull { existing ->
+                    existing.engine == "aria2" &&
+                        !existing.infoHash.isNullOrBlank() &&
+                        existing.infoHash.equals(taskInfoHash, ignoreCase = true) &&
+                        !existing.gid.equals(task.gid, ignoreCase = true)
+                }
+                if (existingByHash != null) {
+                    Log.d("DownloadWorker", "DISCOVERY: Merging remote task ${task.gid} with existing hash ${taskInfoHash}")
+                    if (!existingByHash.gid.isNullOrBlank()) {
+                        repository.updateGidByOldGid(existingByHash.gid, task.gid)
+                    } else {
+                        repository.updateGid(existingByHash.id, task.gid)
+                    }
+                    repository.updateInfoHash(task.gid, taskInfoHash)
+                    val title = getAria2TaskName(task)
+                    if (!title.isNullOrBlank()) {
+                        repository.updateTitle(task.gid, title)
+                    }
+                    return repository.getDownloadByGid(task.gid)
+                }
+            }
+
+            // Apply grace only when a local app-created task is likely still binding.
+            // True remote tasks should be imported immediately so they appear in app list.
+            val isTorrentLikeOrphan = task.bittorrent != null ||
+                !task.infoHash.isNullOrBlank() ||
+                task.files.orEmpty().any { !it.uris.isNullOrEmpty() }
+            val localBindingLikely = allDownloads.any { existing ->
+                if (existing.engine != "aria2" || existing.source != "App") return@any false
+                val queued = existing.status == "Pending" ||
+                    existing.status == "Starting" ||
+                    existing.status?.startsWith("Waiting") == true
+                if (!queued) return@any false
+                val recentlyTouched = isRecentlyEdited(existing, LOCAL_ACTION_GRACE_MS)
+                val unresolvedMagnet = existing.gid.isNullOrBlank() &&
+                    existing.url.startsWith("magnet:", ignoreCase = true)
+                recentlyTouched || unresolvedMagnet
+            }
+            if (isTorrentLikeOrphan && localBindingLikely) {
+                val now = System.currentTimeMillis()
+                val firstSeen = orphanTorrentFirstSeen.putIfAbsent(task.gid, now) ?: now
+                val age = now - firstSeen
+                if (age < REMOTE_ORPHAN_IMPORT_GRACE_MS) {
+                    Log.d(
+                        "DownloadWorker",
+                        "Deferring orphan import for task ${task.gid} while local binding is likely (${age}ms/${REMOTE_ORPHAN_IMPORT_GRACE_MS}ms)."
+                    )
+                    return null
+                }
+                orphanTorrentFirstSeen.remove(task.gid)
+            } else {
+                orphanTorrentFirstSeen.remove(task.gid)
+            }
+
             Log.d("DownloadWorker", "DISCOVERY: Detected new remote task ${task.gid}. Importing...")
             val url = task.files?.firstOrNull()?.uris?.firstOrNull()?.uri 
                       ?: task.bittorrent?.info?.name 
@@ -1761,6 +1873,7 @@ class DownloadWorker(
                 title = getAria2TaskName(task) ?: "Remote Download",
                 engine = "aria2",
                 status = "Waiting",
+                infoHash = taskInfoHash,
                 source = "Remote",
                 timestamp = System.currentTimeMillis()
             )
@@ -1770,13 +1883,7 @@ class DownloadWorker(
         }
 
         // If Remote Access is OFF, then an unknown task is likely a "zombie" from a deleted download
-        // BUT: Check if it's a discovery task from the Add Download screen
-        val isMetadataDiscovery = task.bittorrent != null && task.bittorrent.info == null
-        if (isMetadataDiscovery) {
-             Log.d("DownloadWorker", "Ignoring orphaned task ${task.gid} as it appears to be a metadata discovery task.")
-             return null
-        }
-
+        // Metadata discovery tasks are already filtered above.
         // Grace window for unknown torrent tasks to avoid racing against AddDownload metadata flow.
         if (task.bittorrent != null) {
             val now = System.currentTimeMillis()
