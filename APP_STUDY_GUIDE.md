@@ -379,3 +379,124 @@ This is expected during local magnet metadata discovery.
 If you want, next step I can create:
 - a second document with sequence diagrams for magnet flow and remote flow, or
 - a “first bug to fix” checklist targeting the `source=Remote` race only.
+
+## 18) Latest Changes (Updated: February 26, 2026)
+
+### A) Add Download: Magnet preview is now skipped when Remote Access is enabled
+
+What changed:
+- In `AddDownloadScreen`, preview fetch is skipped for `magnet:` input when `remote_enabled=true`.
+- In `AddDownloadViewModel.fetchMetadata()`, a defensive guard also skips magnet metadata discovery when `remote_enabled=true`.
+
+Why:
+- Prevent local preview/discovery tasks for magnets when user intends remote-control mode.
+- Reduce accidental local metadata task creation and related remote/local attribution confusion.
+
+Files:
+- `app/src/main/java/com/rabbit/downloader/ui/screens/AddDownloadScreen.kt`
+- `app/src/main/java/com/rabbit/downloader/ui/viewmodels/AddDownloadViewModel.kt`
+
+### B) Settings inner pages: subtitle text reduced slightly
+
+What changed:
+- Shared settings subtitle/description text now uses a slightly smaller size (`11.sp`).
+- Applied in both:
+  - `SettingSwitchItem`
+  - `SettingClickableItem`
+
+Why:
+- Improve readability density in inner settings pages while keeping hierarchy clear.
+
+File:
+- `app/src/main/java/com/rabbit/downloader/ui/screens/settings/SettingsUiComponents.kt`
+
+## 19) Technical A-Z Index (Code + Architecture)
+
+Use this as a quick lookup map from concept to code.
+
+- A - `Aria2ProcessManager`: starts/stops aria2 binary with current settings (including remote RPC listen behavior).
+- B - `BroadcastReceiver` patterns: network/power triggers feed worker behavior (see worker + scheduling logic).
+- C - Compose screens: `ui/screens/*` render state, delegate actions to ViewModels.
+- D - Database: Room (`AppDatabase`, `AppDao`, `Download`) is UI source of truth.
+- E - Engine reconciliation: worker synchronizes DB rows with aria2/yt-dlp task reality every poll cycle.
+- F - `fetchTorrentMetadata`: magnet/torrent metadata discovery state machine in `AddDownloadViewModel`.
+- G - GID lifecycle: creation, pivot (`followedBy`), dedupe, orphan handling.
+- H - `handleOrphanedTask`: key remote import vs cleanup decision point in worker.
+- I - Intents: app accepts shared links, magnet URIs, and `.torrent` file content URIs.
+- J - JSON-RPC: typed requests/responses under `network/model/*`, sent via `Aria2Client`.
+- K - Kotlin coroutines: ViewModel + worker async orchestration and cancellation handling.
+- L - Local vs Remote source: `Download.source` labels provenance (`App` / `Remote`).
+- M - Magnet flow: metadata-first and direct-add paths, including reservation and pivot logic.
+- N - Notifications: progress + service/status channels updated by worker.
+- O - Orphan tasks: unknown engine tasks are bound/imported/removed based on policy.
+- P - Policy gates: wifi/battery/time/network rules via worker + `service/core` helpers.
+- Q - Queue semantics: `Pending`/`Waiting`/`Paused` transitions guarded against unsafe downgrades.
+- R - Repository layer: `DownloadRepository` centralizes DB writes, settings, and enqueue operations.
+- S - Settings system: stored via repository keys (`remote_enabled`, `hide_quality_preview`, etc.).
+- T - Torrent controls: select-file persistence, metadata save, discovery cleanup, hash matching.
+- U - UI state flows: `StateFlow` in ViewModels drives Compose recomposition.
+- V - Video metadata: `YoutubeDLManager` fetches formats/playlists and stream headers.
+- W - WorkManager: `DownloadWorker` long-running orchestrator loop for sync and policy enforcement.
+- X - eXternal control: remote RPC mode keeps worker alive and permits remote-origin task import.
+- Y - yt-dlp engine: handles extraction/download jobs not suitable for direct aria2 URL mode.
+- Z - Zero-downtime mindset: reconcile and adopt existing tasks when possible to avoid duplicate engine work.
+
+## 20) Code File Index (A to Z by major file/function)
+
+Core:
+- `MainActivity.kt`: startup intent ingestion + worker enqueue.
+- `Aria2ProcessManager.kt`: aria2 process bootstrap/config arguments.
+- `YoutubeDLManager.kt`: metadata extraction + yt-dlp execution.
+- `NotificationHelper.kt`: channels and notification composition.
+
+Data:
+- `data/Download.kt`: entity schema.
+- `data/AppDao.kt`: DB access API.
+- `data/DownloadRepository.kt`: transactional app operations, settings, and work enqueue.
+- `data/AppDatabase.kt`: Room database provider.
+
+Network:
+- `network/Aria2Client.kt`: RPC service entry point.
+- `network/model/*`: RPC request/response models.
+- `network/AriaRpcService.kt`: Retrofit API definition.
+
+Worker + reconciliation:
+- `service/DownloadWorker.kt`: orchestration loop and sync lifecycle.
+- `service/core/EngineTaskMatcher.kt`: task-row matching heuristics.
+- `service/core/AriaTaskStatusMapper.kt`: raw engine status -> app status mapping.
+- `service/core/TaskReconciliationStrategy.kt`: conflict resolution strategy.
+- `service/core/PolicyGateEvaluator.kt`: gating decisions.
+
+Add flow:
+- `ui/viewmodels/AddDownloadViewModel.kt`:
+  - `onUrlChanged`
+  - `fetchMetadata`
+  - `fetchTorrentMetadata`
+  - `addDownload`
+  - `addTorrentDownload`
+- `ui/screens/AddDownloadScreen.kt`: add UI, metadata preview triggers, submit controls.
+
+Settings UI:
+- `ui/screens/SettingsScreen.kt`: top-level settings page.
+- `ui/screens/settings/SettingsUiComponents.kt`: shared rows/cards/text styles for inner pages.
+- `ui/screens/settings/RemoteAccessSection.kt`: remote toggles and RPC-related controls.
+- `ui/screens/settings/AppearanceMediaSections.kt`: appearance/media behavior.
+- `ui/screens/settings/SchedulingNetworkSections.kt`: network/schedule controls.
+- `ui/screens/settings/PerformanceAndOpsSections.kt`: engine/perf/cleanup tools.
+- `ui/screens/settings/SecurityPrivacySection.kt`: lock/privacy/permissions controls.
+- `ui/viewmodels/SettingsViewModel.kt`: state + persistence for all settings sections.
+
+Navigation + screens:
+- `ui/navigation/NavGraph.kt`: route definitions and composable destination graph.
+- `ui/screens/DashboardScreen.kt`: main downloads list and actions.
+- `ui/screens/DownloadDetailsScreen.kt`: per-download detail and controls.
+- `ui/viewmodels/DownloadDetailsViewModel.kt`: detail-level state and actions.
+
+Theme/system:
+- `ui/theme/*`: color/typography/shape/tokens.
+- `ui/theme/DesignSystem.kt`: shared spacing/shape/elevation/settings tokens.
+
+Tests (important starting points):
+- `app/src/test/java/com/rabbit/downloader/service/core/*`
+- `app/src/test/java/com/rabbit/downloader/ui/viewmodels/core/TorrentDiscoveryPolicyTest.kt`
+- `app/src/androidTest/java/com/rabbit/downloader/ui/screens/DownloadListUiTest.kt`

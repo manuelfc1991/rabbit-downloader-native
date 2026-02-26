@@ -96,6 +96,8 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
     val hapticEnabled: StateFlow<Boolean> = _hapticEnabled.asStateFlow()
     private val _useBuiltinVideoPlayer = MutableStateFlow(true)
     val useBuiltinVideoPlayer: StateFlow<Boolean> = _useBuiltinVideoPlayer.asStateFlow()
+    private val _remoteEnabled = MutableStateFlow(false)
+    val remoteEnabled: StateFlow<Boolean> = _remoteEnabled.asStateFlow()
     private var metadataDiscoveryGid: String? = null
     private var metadataDiscoveryInfoHash: String? = null
     private var metadataDiscoveryTempDir: File? = null
@@ -123,6 +125,9 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
             val useBuiltinPlayer = repository.getSetting("use_builtin_video_player", "true")?.toBoolean() ?: true
             _useBuiltinVideoPlayer.value = useBuiltinPlayer
+
+            val remoteEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+            _remoteEnabled.value = remoteEnabled
         }
     }
 
@@ -284,6 +289,12 @@ class AddDownloadViewModel(application: Application) : AndroidViewModel(applicat
 
                 if (PolicyValidator.isRestricted(url)) {
                     _error.value = PolicyValidator.getRestrictedMessage()
+                    _isFetching.value = false
+                    return@launch
+                }
+
+                val remoteAccessEnabled = repository.getSetting("remote_enabled", "false")?.toBoolean() ?: false
+                if (url.startsWith("magnet:") && remoteAccessEnabled) {
                     _isFetching.value = false
                     return@launch
                 }

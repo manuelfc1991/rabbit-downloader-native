@@ -83,6 +83,7 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
     val hideQualityPreview by viewModel.hideQualityPreview.collectAsState()
     val hapticEnabled by viewModel.hapticEnabled.collectAsState()
     val useBuiltinVideoPlayer by viewModel.useBuiltinVideoPlayer.collectAsState()
+    val remoteEnabled by viewModel.remoteEnabled.collectAsState()
     val streamInfo by viewModel.streamInfo.collectAsState()
 
     LaunchedEffect(streamInfo) {
@@ -146,8 +147,11 @@ fun AddDownloadScreen(navController: NavController, initialUrl: String? = null) 
         val isPotentialVideo = trimmed.startsWith("http") && 
             !trimmed.contains(".torrent", ignoreCase = true) && 
             !trimmed.startsWith("magnet:")
+        val shouldSkipMagnetPreview = remoteEnabled && trimmed.startsWith("magnet:")
             
-        if (isPotentialVideo) {
+        if (shouldSkipMagnetPreview) {
+            return@LaunchedEffect
+        } else if (isPotentialVideo) {
             viewModel.fetchMetadata(trimmed)
         } else if (trimmed.startsWith("magnet:") || 
                    trimmed.contains(".torrent", ignoreCase = true) ||

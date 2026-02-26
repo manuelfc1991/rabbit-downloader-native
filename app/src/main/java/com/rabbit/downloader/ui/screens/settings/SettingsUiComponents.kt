@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rabbit.downloader.util.UserAgentPresets
 import com.rabbit.downloader.ui.theme.AppElevation
 import com.rabbit.downloader.ui.theme.AppShape
@@ -113,7 +114,7 @@ fun SettingSwitchItem(
                 Spacer(modifier = Modifier.height(AppSpacing.xxs))
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -157,7 +158,7 @@ fun SettingClickableItem(
                 Spacer(modifier = Modifier.height(SettingsUiTokens.categoryHeaderPadding))
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
