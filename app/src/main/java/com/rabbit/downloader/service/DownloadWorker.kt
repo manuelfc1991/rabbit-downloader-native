@@ -132,7 +132,10 @@ class DownloadWorker(
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
-        return notificationHelper.getForegroundInfo("Initializing Engines...", 0f, null, 0)
+        return notificationHelper.getWaitingForegroundInfo(
+            title = "Initializing Engines...",
+            reason = "Starting download engine..."
+        )
     }
 
     override suspend fun doWork(): Result = coroutineScope {
@@ -297,8 +300,10 @@ class DownloadWorker(
     }
 
     private suspend fun syncActiveYoutubeDLJobs() {
+        val configuredDownloadLimit = repository.getSetting("download_limit", "0") ?: "0"
+        val isAutoThrottle = (configuredDownloadLimit.toIntOrNull() ?: 0) <= 0
         val globalDownloadLimit = resolveAutoThrottleLimitK(
-            repository.getSetting("download_limit", "0") ?: "0"
+            configuredDownloadLimit
         )
         val iterator = activeYoutubeDLJobs.iterator()
         while (iterator.hasNext()) {
@@ -320,6 +325,11 @@ class DownloadWorker(
             // A newly launched job may not have registered its applied limit yet.
             // Avoid false-positive restarts during that startup window.
             val appliedLimit = activeYoutubeDLSpeedLimits[gid] ?: continue
+            // In auto mode, desired limit changes with active-count and can oscillate during starts.
+            // Do not restart running yt-dlp jobs on auto-throttle recalculations.
+            if (isAutoThrottle && download.maxDownloadSpeed <= 0L) {
+                continue
+            }
             if (appliedLimit != desiredLimit) {
                 Log.i("DownloadWorker", "Restarting yt-dlp job $gid to apply new speed limit ($appliedLimit -> $desiredLimit)")
                 youtubeDLManager.stopDownload(gid)
@@ -1965,7 +1975,9 @@ class DownloadWorker(
         val parsedConfigured = configuredLimitK.toIntOrNull() ?: 0
         if (parsedConfigured > 0) return parsedConfigured.toString()
 
-        val activeCount = activeYoutubeDLJobs.size + repository.getDownloadsByStatusSync(listOf("Downloading", "Starting")).size
+        val activeAriaCount = repository.getDownloadsByStatusSync(listOf("Downloading", "Starting"))
+            .count { it.engine == "aria2" }
+        val activeCount = activeYoutubeDLJobs.size + activeAriaCount
         if (activeCount <= 1) return "0"
 
         val targetPerTaskK = if (isWifiConnected()) 4096 else 1024

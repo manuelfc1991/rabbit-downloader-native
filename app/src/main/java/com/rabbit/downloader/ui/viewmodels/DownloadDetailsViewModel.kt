@@ -17,8 +17,11 @@ import com.rabbit.downloader.network.model.Aria2File
 import com.rabbit.downloader.network.model.Aria2Uri
 import com.rabbit.downloader.network.model.JsonRpcParams
 import com.rabbit.downloader.network.model.JsonRpcRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -61,6 +64,7 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     private val _trackerList = MutableStateFlow<List<String>>(emptyList())
     val trackerList: StateFlow<List<String>> = _trackerList.asStateFlow()
     private val _fallbackFiles = MutableStateFlow<List<Aria2File>>(emptyList())
+    private var observeDownloadJob: Job? = null
 
     // Staged UI state for file selections: gid_fileIndex -> isSelected
     private val stagedSelections = MutableStateFlow<Map<String, Boolean>>(emptyMap())
@@ -85,6 +89,8 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun loadDownload(id: Int) {
+        observeDownloadJob?.cancel()
+
         viewModelScope.launch {
             _isLoading.value = true
             
@@ -122,31 +128,26 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
 
         // Start observing this specific download for updates in a separate coroutine
         // This ensures progress updates (from repository) are never blocked by metadata fetching
-        viewModelScope.launch {
-            repository.allDownloads.collect { list ->
-                val updated = list.find { it.id == id }
-                if (updated != null) {
-                    val oldGid = _download.value?.gid
-                    _download.value = updated
-                    if (updated.engine == "aria2" && isTerminalKeepDataStatus(updated.status)) {
-                        loadFallbackFilesFromStorage(updated)
-                    }
-                    
-                    if (updated.gid != null && updated.engine == "aria2") {
-                        // For aria2, we also poll for individual file progress
-                        if (updated.gid != oldGid || updated.status == "Downloading" || updated.status == "Starting") {
-                            fetchAria2Details(updated.gid)
+        observeDownloadJob = viewModelScope.launch {
+            repository.allDownloads
+                .map { list -> list.find { it.id == id } }
+                .distinctUntilChanged()
+                .collect { updated ->
+                    if (updated != null) {
+                        val oldGid = _download.value?.gid
+                        _download.value = updated
+                        if (updated.engine == "aria2" && isTerminalKeepDataStatus(updated.status)) {
+                            loadFallbackFilesFromStorage(updated)
+                        }
+
+                        if (updated.gid != null && updated.engine == "aria2") {
+                            // For aria2, we also poll for individual file progress
+                            if (updated.gid != oldGid || updated.status == "Downloading" || updated.status == "Starting") {
+                                fetchAria2Details(updated.gid)
+                            }
                         }
                     }
                 }
-            }
-        }
-
-        // Observe settings too
-        viewModelScope.launch {
-            repository.allDownloads.collect { // Note: using repository.allDownloads as a trigger is a bit hacky, butrepository doesn't have a settings flow yet. 
-                // Let's just fetch it once and then maybe poll or rely on recomposition when entering screen
-            }
         }
         
         viewModelScope.launch {
@@ -334,42 +335,44 @@ class DownloadDetailsViewModel(application: Application) : AndroidViewModel(appl
         return status == "Completed" || status == "Seeding"
     }
 
-    private fun loadFallbackFilesFromStorage(download: Download): Boolean {
-        val rootPath = download.filePath ?: return false
-        val root = File(rootPath)
-        if (!root.exists()) return false
+    private suspend fun loadFallbackFilesFromStorage(download: Download): Boolean {
+        val list = withContext(Dispatchers.IO) {
+            val rootPath = download.filePath ?: return@withContext emptyList()
+            val root = File(rootPath)
+            if (!root.exists()) return@withContext emptyList()
 
-        val list: List<Aria2File> = if (root.isFile) {
-            listOf(
-                Aria2File(
-                    index = "1",
-                    path = root.absolutePath,
-                    length = root.length().toString(),
-                    completedLength = root.length().toString(),
-                    selected = "true",
-                    uris = emptyList<Aria2Uri>()
-                )
-            )
-        } else {
-            root.walkTopDown()
-                .filter { it.isFile }
-                .filterNot {
-                    val n = it.name.lowercase()
-                    n.endsWith(".aria2") || n.endsWith(".part") || n.endsWith(".tmp") || n.endsWith(".temp")
-                }
-                .sortedBy { it.absolutePath.lowercase() }
-                .mapIndexed { idx, file ->
-                    val size = file.length().coerceAtLeast(0L)
+            if (root.isFile) {
+                listOf(
                     Aria2File(
-                        index = (idx + 1).toString(),
-                        path = file.absolutePath,
-                        length = size.toString(),
-                        completedLength = size.toString(),
+                        index = "1",
+                        path = root.absolutePath,
+                        length = root.length().toString(),
+                        completedLength = root.length().toString(),
                         selected = "true",
                         uris = emptyList<Aria2Uri>()
                     )
-                }
-                .toList()
+                )
+            } else {
+                root.walkTopDown()
+                    .filter { it.isFile }
+                    .filterNot {
+                        val n = it.name.lowercase()
+                        n.endsWith(".aria2") || n.endsWith(".part") || n.endsWith(".tmp") || n.endsWith(".temp")
+                    }
+                    .sortedBy { it.absolutePath.lowercase() }
+                    .mapIndexed { idx, file ->
+                        val size = file.length().coerceAtLeast(0L)
+                        Aria2File(
+                            index = (idx + 1).toString(),
+                            path = file.absolutePath,
+                            length = size.toString(),
+                            completedLength = size.toString(),
+                            selected = "true",
+                            uris = emptyList<Aria2Uri>()
+                        )
+                    }
+                    .toList()
+            }
         }
 
         _fallbackFiles.value = list

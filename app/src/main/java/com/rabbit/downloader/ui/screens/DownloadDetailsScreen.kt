@@ -5,6 +5,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import kotlin.math.*
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
@@ -149,6 +151,19 @@ fun DownloadDetailsScreen(
     } else {
         listOf("Overview", "Network", "Advanced")
     }
+    val torrentRootName = aria2Task?.bittorrent?.info?.name ?: download?.title
+    val torrentTreeEntries = remember(files, torrentRootName) {
+        buildTorrentFileTreeEntries(files, torrentRootName)
+    }
+    var expandedTorrentDirectoryIds by remember(torrentTreeEntries) {
+        mutableStateOf(emptySet<String>())
+    }
+    val visibleTorrentEntries = remember(torrentTreeEntries, expandedTorrentDirectoryIds) {
+        filterVisibleTorrentEntries(
+            entries = torrentTreeEntries,
+            expandedDirectoryIds = expandedTorrentDirectoryIds
+        )
+    }
     var selectedTab by rememberSaveable(id) { mutableStateOf("Overview") }
     val showOverview = selectedTab == "Overview"
     val showFiles = selectedTab == "Files"
@@ -156,8 +171,7 @@ fun DownloadDetailsScreen(
     val showAdvanced = selectedTab == "Advanced"
     val status = download?.status
     val isDownloadCompleted = status == "Completed"
-    val isDownloadRunning = status == "Downloading" || status == "Starting" || status == "Seeding"
-    val canEditDownloadControls = !isDownloadRunning && !isDownloadCompleted
+    val canEditDownloadControls = !isDownloadCompleted
     LaunchedEffect(selectedTab) {
         if (selectedTab !in detailsTabs) {
             selectedTab = "Overview"
@@ -328,7 +342,31 @@ fun DownloadDetailsScreen(
             } else {
 
                 // Main Content Column with Tabs for Aria2
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(detailsTabs, selectedTab) {
+                            var totalHorizontalDrag = 0f
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { _, dragAmount ->
+                                    totalHorizontalDrag += dragAmount
+                                },
+                                onDragCancel = {
+                                    totalHorizontalDrag = 0f
+                                },
+                                onDragEnd = {
+                                    val swipeThreshold = 120f
+                                    val currentIndex = detailsTabs.indexOf(selectedTab).coerceAtLeast(0)
+                                    if (totalHorizontalDrag <= -swipeThreshold && currentIndex < detailsTabs.lastIndex) {
+                                        selectedTab = detailsTabs[currentIndex + 1]
+                                    } else if (totalHorizontalDrag >= swipeThreshold && currentIndex > 0) {
+                                        selectedTab = detailsTabs[currentIndex - 1]
+                                    }
+                                    totalHorizontalDrag = 0f
+                                }
+                            )
+                        }
+                ) {
                                         val isVideo = !isTorrentDownload && (download?.engine == "yt-dlp" || 
                                           download?.title?.lowercase()?.let { title ->
                                               title.endsWith(".mp4") || title.endsWith(".mkv") || 
@@ -349,9 +387,10 @@ fun DownloadDetailsScreen(
                             top = 0.dp,
                             bottom = 160.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(if (showNetwork) AppSpacing.s14 else AppSpacing.md)
+                        verticalArrangement = Arrangement.spacedBy(if (showNetwork) AppSpacing.s14 else AppSpacing.sm)
                     ) {
                         if (isVideo) {
+                            val showAriaControls = download?.engine == "aria2" || (download?.engine == "yt-dlp" && useAria2ForYtdlp)
                             if (showOverview) {
                                 item {
                                     VideoPlayerPreview(
@@ -374,6 +413,24 @@ fun DownloadDetailsScreen(
                                         size = download?.fileSize ?: "---",
                                         source = download?.source
                                     )
+                                }
+                            }
+
+                            if (showNetwork && showAriaControls) {
+                                item {
+                                    download?.let { dl ->
+                                        AriaNetworkControlsSection(
+                                            download = dl,
+                                            canEdit = canEditDownloadControls,
+                                            isCompleted = isDownloadCompleted,
+                                            seedingEnabled = seedingEnabled,
+                                            stagedDownloadSpeed = stagedDL,
+                                            stagedUploadSpeed = stagedUL,
+                                            onToggleSequential = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
+                                            onDownloadSpeedChange = { viewModel.setStagedDownloadSpeed(it) },
+                                            onUploadSpeedChange = { viewModel.setStagedUploadSpeed(it) }
+                                        )
+                                    }
                                 }
                             }
 
@@ -424,22 +481,18 @@ fun DownloadDetailsScreen(
 
                             if (showOverview) {
                                 item {
-                                    PrioritySection(
-                                        current = taskPriority,
-                                        onChange = { viewModel.updateTaskPriority(it) },
+                                    OverviewControlsSection(
+                                        download = download,
+                                        priority = taskPriority,
+                                        onPriorityChange = { viewModel.updateTaskPriority(it) },
+                                        onScheduleChange = { key, time -> viewModel.updateScheduledStartTime(key, time) },
                                         enabled = !isDownloadCompleted
                                     )
-                                }
-
-                                item {
-                                    ScheduleSection(download = download, onScheduleChange = { time ->
-                                        download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
-                                    })
                                 }
                             }
                             if (showAdvanced) {
                                 item {
-                                    RetryPolicySection(
+                                    AdvancedRetryPolicySection(
                                         backoffMinutes = retryBackoffMinutes,
                                         maxAttempts = retryMaxAttempts,
                                         hasCustomPolicy = hasCustomRetryPolicy,
@@ -448,58 +501,6 @@ fun DownloadDetailsScreen(
                                         onSave = { viewModel.saveRetryPolicy() },
                                         enabled = !isDownloadCompleted
                                     )
-                                }
-                            }
-
-                            // Sequential and speed limits for aria2 tasks and yt-dlp turbo mode
-                            val showAriaControls = download?.engine == "aria2" || (download?.engine == "yt-dlp" && useAria2ForYtdlp)
-                            if (showAriaControls) {
-                                val isRunning = isDownloadRunning
-                                val isCompleted = isDownloadCompleted
-                                val canEdit = canEditDownloadControls
-                                val alpha = if (canEdit) 1f else 0.5f
-
-                                if (showNetwork) {
-                                    item {
-                                        download?.let { dl ->
-                                            SequentialDownloadSection(
-                                                download = dl,
-                                                canEdit = canEdit,
-                                                isRunning = isRunning,
-                                                isCompleted = isCompleted,
-                                                onToggle = { viewModel.toggleSequential(dl.gid ?: dl.url, it) }
-                                            )
-                                        }
-                                    }
-                                    item {
-                                        download?.let { dl ->
-                                            Column(modifier = Modifier.alpha(alpha)) {
-                                                SpeedLimitSection(
-                                                    title = "Download Speed Limit",
-                                                    currentValue = stagedDL ?: dl.maxDownloadSpeed,
-                                                    onValueChange = { if (canEdit) viewModel.setStagedDownloadSpeed(it) },
-                                                    enabled = canEdit
-                                                )
-                                                if (seedingEnabled) {
-                                                    Spacer(modifier = Modifier.height(AppSpacing.sm))
-                                                    SpeedLimitSection(
-                                                        title = "Upload Speed Limit",
-                                                        currentValue = stagedUL ?: dl.maxUploadSpeed,
-                                                        onValueChange = { if (canEdit) viewModel.setStagedUploadSpeed(it) },
-                                                        enabled = canEdit
-                                                    )
-                                                }
-                                                if (isRunning) {
-                                                    Text(
-                                                        text = "Pause download to apply new limits",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.error,
-                                                        modifier = Modifier.padding(start = AppSpacing.xl, bottom = AppSpacing.sm)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
                                 }
                             }
                             if (showNetwork && !(download?.engine == "aria2" && aria2Task?.bittorrent != null) && !showAriaControls) {
@@ -599,6 +600,23 @@ fun DownloadDetailsScreen(
                             }
 
                             if (isTorrent && showNetwork) {
+                                if (download?.engine == "aria2") {
+                                    item {
+                                        download?.let { dl ->
+                                            AriaNetworkControlsSection(
+                                                download = dl,
+                                                canEdit = canEditDownloadControls,
+                                                isCompleted = isDownloadCompleted,
+                                                seedingEnabled = seedingEnabled,
+                                                stagedDownloadSpeed = stagedDL,
+                                                stagedUploadSpeed = stagedUL,
+                                                onToggleSequential = { viewModel.toggleSequential(dl.gid ?: dl.url, it) },
+                                                onDownloadSpeedChange = { viewModel.setStagedDownloadSpeed(it) },
+                                                onUploadSpeedChange = { viewModel.setStagedUploadSpeed(it) }
+                                            )
+                                        }
+                                    }
+                                }
                                 item {
                                     TorrentStatsSection(
                                         task = aria2Task,
@@ -652,22 +670,18 @@ fun DownloadDetailsScreen(
 
                             if (showOverview) {
                                 item {
-                                    PrioritySection(
-                                        current = taskPriority,
-                                        onChange = { viewModel.updateTaskPriority(it) },
+                                    OverviewControlsSection(
+                                        download = download,
+                                        priority = taskPriority,
+                                        onPriorityChange = { viewModel.updateTaskPriority(it) },
+                                        onScheduleChange = { key, time -> viewModel.updateScheduledStartTime(key, time) },
                                         enabled = !isDownloadCompleted
                                     )
-                                }
-
-                                item {
-                                    ScheduleSection(download = download, onScheduleChange = { time ->
-                                        download?.let { viewModel.updateScheduledStartTime(it.gid ?: it.url, time) }
-                                    })
                                 }
                             }
                             if (showAdvanced) {
                                 item {
-                                    RetryPolicySection(
+                                    AdvancedRetryPolicySection(
                                         backoffMinutes = retryBackoffMinutes,
                                         maxAttempts = retryMaxAttempts,
                                         hasCustomPolicy = hasCustomRetryPolicy,
@@ -676,35 +690,6 @@ fun DownloadDetailsScreen(
                                         onSave = { viewModel.saveRetryPolicy() },
                                         enabled = !isDownloadCompleted
                                     )
-                                }
-                            }
-                             if (showNetwork && download?.engine == "aria2") {
-                                item {
-                                    download?.let { dl ->
-                                        SequentialDownloadSection(
-                                            download = dl,
-                                            canEdit = canEditDownloadControls,
-                                            isRunning = isDownloadRunning,
-                                            isCompleted = isDownloadCompleted,
-                                            onToggle = { viewModel.toggleSequential(dl.gid ?: "", it) }
-                                        )
-                                        Spacer(modifier = Modifier.height(AppSpacing.sm))
-                                        SpeedLimitSection(
-                                            title = "Download Speed Limit",
-                                            currentValue = stagedDL ?: dl.maxDownloadSpeed,
-                                            onValueChange = { if (canEditDownloadControls) viewModel.setStagedDownloadSpeed(it) },
-                                            enabled = canEditDownloadControls
-                                        )
-                                        if (seedingEnabled) {
-                                            Spacer(modifier = Modifier.height(AppSpacing.sm))
-                                            SpeedLimitSection(
-                                                title = "Upload Speed Limit",
-                                                currentValue = stagedUL ?: dl.maxUploadSpeed,
-                                                onValueChange = { if (canEditDownloadControls) viewModel.setStagedUploadSpeed(it) },
-                                                enabled = canEditDownloadControls
-                                            )
-                                        }
-                                    }
                                 }
                             }
                             if (showFiles && isTorrentDownload && download?.engine == "aria2") {
@@ -719,23 +704,21 @@ fun DownloadDetailsScreen(
                                     val selectedBytes = files
                                         .filter { it.selected == "true" }
                                         .sumOf { it.length.toLongOrNull() ?: 0L }
-                                    val torrentRootName = aria2Task?.bittorrent?.info?.name ?: download?.title
-                                    val torrentTreeEntries = buildTorrentFileTreeEntries(files, torrentRootName)
-                                    val visibleTorrentEntries = filterVisibleTorrentEntries(
-                                        entries = torrentTreeEntries,
-                                        expandedDirectoryIds = torrentTreeEntries
-                                            .asSequence()
-                                            .filter { it.isDirectory }
-                                            .map { it.id }
-                                            .toSet()
-                                    )
 
-                                    item { SectionHeader("Content (${files.size} files)") }
+                                    item {
+                                        Text(
+                                            text = "Content (${files.size} files)",
+                                            modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                     item {
                                         Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.s6),
+                                                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
                                             shape = RoundedCornerShape(AppShape.mediumPlus),
                                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
@@ -780,8 +763,15 @@ fun DownloadDetailsScreen(
                                             TorrentDirectoryItem(
                                                 name = entry.name,
                                                 depth = entry.depth,
-                                                expanded = true,
-                                                onClick = { }
+                                                expanded = entry.id in expandedTorrentDirectoryIds,
+                                                onClick = {
+                                                    expandedTorrentDirectoryIds =
+                                                        if (entry.id in expandedTorrentDirectoryIds) {
+                                                            expandedTorrentDirectoryIds - entry.id
+                                                        } else {
+                                                            expandedTorrentDirectoryIds + entry.id
+                                                        }
+                                                }
                                             )
                                         } else {
                                             val ariaFile = entry.file ?: return@items
@@ -906,11 +896,28 @@ fun DownloadDetailsScreen(
                 val isRunning = statusForButton == "Downloading" || statusForButton == "Starting" || statusForButton == "Seeding" || statusForButton?.startsWith("Waiting") == true
                 val isPaused = statusForButton == "Paused"
                 val isPendingYt = statusForButton == "Pending" && download?.engine == "yt-dlp"
+                val completedResolvedPath = remember(download?.filePath, download?.title, statusForButton) {
+                    if (statusForButton == "Completed") {
+                        resolveExistingDownloadPath(download?.filePath, download?.title)
+                    } else {
+                        null
+                    }
+                }
 
                 val showMainButton = isCompleted || isError || isRunning || isPaused || isPendingYt
+                val isTorrent = isTorrentDownload
+                val isCompletedMedia = if (isCompleted) {
+                    download?.let { dl ->
+                        dl.engine == "yt-dlp" || isPlayableMediaPath(completedResolvedPath)
+                    } == true
+                } else {
+                    false
+                }
+                val showSeedButton = seedingEnabled && isCompleted && isTorrent
+                val showPrimaryButton = !isCompleted || !isTorrent || isCompletedMedia
+                val showActionRow = showMainButton && (showSeedButton || showPrimaryButton)
 
-                if (showMainButton) {
-                    val isTorrent = isTorrentDownload
+                if (showActionRow) {
                     
                     Row(
                         modifier = Modifier
@@ -918,7 +925,7 @@ fun DownloadDetailsScreen(
                             .padding(start = AppSpacing.xl, end = AppSpacing.xl, bottom = AppSpacing.s28),
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                     ) {
-                        if (seedingEnabled && isCompleted && isTorrent) {
+                        if (showSeedButton) {
                             Button(
                                 onClick = { 
                                     if (hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -942,11 +949,12 @@ fun DownloadDetailsScreen(
                             }
                         }
 
-                        Button(
+                        if (showPrimaryButton) {
+                            Button(
                             onClick = { 
                                 val dl = download ?: return@Button
                                 if (isCompleted) {
-                                    val currentPath = resolveExistingDownloadPath(dl.filePath, dl.title)
+                                    val currentPath = completedResolvedPath ?: resolveExistingDownloadPath(dl.filePath, dl.title)
                                     
                                     currentPath?.let { path ->
                                         val isMedia = isPlayableMediaPath(path) || dl.engine == "yt-dlp"
@@ -974,7 +982,7 @@ fun DownloadDetailsScreen(
                                 }
                             },
                             modifier = Modifier
-                                .weight(if (seedingEnabled && isCompleted && isTorrent) 1.4f else 1f)
+                                .weight(if (showSeedButton) 1.4f else 1f)
                                 .height(48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
@@ -983,9 +991,7 @@ fun DownloadDetailsScreen(
                             shape = RoundedCornerShape(AppShape.sectionCard),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = AppSpacing.xxs)
                         ) {
-                            val isMedia = download?.let { dl ->
-                                dl.engine == "yt-dlp" || isPlayableMediaPath(resolveExistingDownloadPath(dl.filePath, dl.title))
-                            } == true
+                            val isMedia = isCompletedMedia
 
                             val icon = when {
                                 isCompleted -> if (isMedia) Icons.Default.PlayArrow else Icons.Default.OpenInNew
@@ -1014,6 +1020,7 @@ fun DownloadDetailsScreen(
                                 fontWeight = FontWeight.Bold, 
                                 fontSize = 14.sp
                             )
+                        }
                         }
                     }
                 }
@@ -1417,89 +1424,44 @@ fun TorrentOverviewStatsSection(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xxs),
         shape = RoundedCornerShape(AppShape.mediumPlus),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
     ) {
         Column(
-            modifier = Modifier.padding(AppSpacing.md),
+            modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
-            Text(
-                text = "Torrent Overview",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Live torrent health and size snapshot",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                TorrentOverviewStatCard(
-                    label = "Peers",
-                    value = peers,
-                    modifier = Modifier.weight(1f)
-                )
-                TorrentOverviewStatCard(
-                    label = "Seeds",
-                    value = seeds,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    Text(
+                        text = "Torrent Overview",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(text = "Live torrent health and size snapshot", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-            ) {
-                TorrentOverviewStatCard(
-                    label = "Size",
-                    value = size,
-                    modifier = Modifier.weight(1f)
-                )
-                TorrentOverviewStatCard(
-                    label = "ETA",
-                    value = etaValue,
-                    modifier = Modifier.weight(1f),
-                    emphasize = true
-                )
-            }
-        }
-    }
-}
 
-@Composable
-private fun TorrentOverviewStatCard(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    emphasize: Boolean = false
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(AppShape.medium),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = AppSpacing.s10, vertical = AppSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Divider(
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                thickness = 1.dp
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (emphasize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                InfoItem("Peers", peers)
+                InfoItem("Seeds", seeds)
+                InfoItem("Size", size)
+                InfoItem("ETA", etaValue)
+            }
         }
     }
 }
@@ -1673,7 +1635,7 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 tint = MaterialTheme.colorScheme.primary
             )
         }
-        Spacer(modifier = Modifier.height(AppSpacing.lg))
+        Spacer(modifier = Modifier.height(AppSpacing.md))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = title,
@@ -1701,7 +1663,7 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 )
             }
         }
-        Spacer(modifier = Modifier.height(AppSpacing.sm))
+        Spacer(modifier = Modifier.height(AppSpacing.xs))
         url?.let {
             Text(
                 text = it,
@@ -1711,7 +1673,7 @@ fun FileHeader(title: String, url: String?, source: String? = "App") {
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(modifier = Modifier.height(AppSpacing.xl))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
     }
 }
 
@@ -1890,12 +1852,12 @@ fun TorrentFileProgressMapSection(files: List<Aria2File>, parentStatus: String?)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.s6),
+            .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
         shape = RoundedCornerShape(AppShape.mediumPlus),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
         Column(
-            modifier = Modifier.padding(AppSpacing.md),
+            modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
         ) {
             Text(
@@ -2005,6 +1967,85 @@ fun MediaFileEntry(
 }
 
 @Composable
+private fun OverviewControlsSection(
+    download: Download?,
+    priority: String,
+    onPriorityChange: (String) -> Unit,
+    onScheduleChange: (String, Long?) -> Unit,
+    enabled: Boolean
+) {
+    PrioritySection(
+        current = priority,
+        onChange = onPriorityChange,
+        enabled = enabled
+    )
+    ScheduleSection(download = download, onScheduleChange = { time ->
+        download?.let { onScheduleChange(it.gid ?: it.url, time) }
+    })
+}
+
+@Composable
+private fun AdvancedRetryPolicySection(
+    backoffMinutes: String,
+    maxAttempts: String,
+    hasCustomPolicy: Boolean,
+    onBackoffChange: (String) -> Unit,
+    onMaxAttemptsChange: (String) -> Unit,
+    onSave: () -> Unit,
+    enabled: Boolean
+) {
+    RetryPolicySection(
+        backoffMinutes = backoffMinutes,
+        maxAttempts = maxAttempts,
+        hasCustomPolicy = hasCustomPolicy,
+        onBackoffChange = onBackoffChange,
+        onMaxAttemptsChange = onMaxAttemptsChange,
+        onSave = onSave,
+        enabled = enabled
+    )
+}
+
+@Composable
+private fun AriaNetworkControlsSection(
+    download: Download,
+    canEdit: Boolean,
+    isCompleted: Boolean,
+    seedingEnabled: Boolean,
+    stagedDownloadSpeed: Long?,
+    stagedUploadSpeed: Long?,
+    onToggleSequential: (Boolean) -> Unit,
+    onDownloadSpeedChange: (Long) -> Unit,
+    onUploadSpeedChange: (Long) -> Unit
+) {
+    val alpha = if (canEdit) 1f else 0.5f
+
+    SequentialDownloadSection(
+        download = download,
+        canEdit = canEdit,
+        isCompleted = isCompleted,
+        onToggle = onToggleSequential
+    )
+    Spacer(modifier = Modifier.height(AppSpacing.sm))
+    Column(modifier = Modifier.alpha(alpha)) {
+        SpeedLimitSection(
+            title = "Download Speed Limit",
+            currentValue = stagedDownloadSpeed ?: download.maxDownloadSpeed,
+            onValueChange = { if (canEdit) onDownloadSpeedChange(it) },
+            enabled = canEdit
+        )
+        if (seedingEnabled) {
+            Spacer(modifier = Modifier.height(AppSpacing.sm))
+            SpeedLimitSection(
+                title = "Upload Speed Limit",
+                currentValue = stagedUploadSpeed ?: download.maxUploadSpeed,
+                onValueChange = { if (canEdit) onUploadSpeedChange(it) },
+                enabled = canEdit
+            )
+        }
+    }
+}
+
+@Composable
 fun PrioritySection(current: String, onChange: (String) -> Unit, enabled: Boolean = true) {
     val options = listOf("High", "Normal", "Low")
     Surface(
@@ -2039,7 +2080,6 @@ fun PrioritySection(current: String, onChange: (String) -> Unit, enabled: Boolea
 fun SequentialDownloadSection(
     download: Download,
     canEdit: Boolean,
-    isRunning: Boolean,
     isCompleted: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
@@ -2062,9 +2102,7 @@ fun SequentialDownloadSection(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                if (isRunning) {
-                    "Pause download to change mode"
-                } else if (isCompleted) {
+                if (isCompleted) {
                     "Completed downloads are read-only"
                 } else if (download.engine == "yt-dlp") {
                     "Download video pieces in order (improves stability)"
@@ -2072,7 +2110,7 @@ fun SequentialDownloadSection(
                     "Download pieces in order (useful for previewing)"
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (isRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Switch(
@@ -2106,8 +2144,8 @@ fun TorrentDirectoryItem(
             .padding(
                 start = (depth * 16).dp + AppSpacing.xl,
                 end = AppSpacing.lg,
-                top = 9.dp,
-                bottom = AppSpacing.sm
+                top = AppSpacing.xs,
+                bottom = AppSpacing.xs
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2170,8 +2208,8 @@ fun SelectableTorrentFileItem(
             .padding(
                 start = (depth * 16).dp + AppSpacing.lg,
                 end = AppSpacing.lg,
-                top = AppSpacing.xs,
-                bottom = AppSpacing.xs
+                top = AppSpacing.xxs,
+                bottom = AppSpacing.xxs
             )
             .then(
                 if (onFileClick != null) {
@@ -2477,7 +2515,7 @@ fun MainProgressBar(download: Download?) {
     
     val progress = download.progress
     
-    Column(modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)) {
+    Column(modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs)) {
         val normalizedStatus = DownloadStatus.fromRaw(download.status)
         val statusColor = when {
             normalizedStatus.isWaiting() -> Color(0xFFFB8C00) // Orange
@@ -2547,7 +2585,7 @@ fun MainProgressBar(download: Download?) {
                 }
             }
         }
-        Spacer(modifier = Modifier.height(AppSpacing.sm))
+        Spacer(modifier = Modifier.height(AppSpacing.xs))
         
         val animatedProgress by animateFloatAsState(
             targetValue = progress / 100f,
@@ -2566,7 +2604,7 @@ fun MainProgressBar(download: Download?) {
             trackColor = statusColor.copy(alpha = 0.2f),
             strokeCap = StrokeCap.Round
         )
-        Spacer(modifier = Modifier.height(AppSpacing.lg))
+        Spacer(modifier = Modifier.height(AppSpacing.sm))
     }
 }
 
