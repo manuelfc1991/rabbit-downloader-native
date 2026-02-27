@@ -1,0 +1,5 @@
+<en-IN>
+- Refreshed UI across key screens for a cleaner layout.
+- Resolved remote access issue.
+- Shortened and clarified settings text.
+</en-IN>
