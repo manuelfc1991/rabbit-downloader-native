@@ -10,12 +10,12 @@ plugins {
 
 android {
     namespace = "com.rabbit.downloader"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.rabbit.downloader"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 20
         versionName = "1.2.0"
 

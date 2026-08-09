@@ -1,0 +1,16 @@
+Rabbit Downloader is a high-performance, multi-protocol download manager for Android, built as a native frontend for the aria2 and yt-dlp engines.
+
+Features:
+
+* Multi-protocol support: HTTP, HTTPS, FTP, BitTorrent (.torrent) and Magnet links
+* Media extraction powered by yt-dlp
+* Remote access (RPC): control your phone's downloads from any PC browser using aria2 web UIs such as AriaNg
+* Night Owl mode: schedule downloads for specific time windows
+* Battery Guard: automatically pauses tasks when the battery drops below 15%
+* Wi-Fi only mode to save mobile data
+* Auto-categorization of finished files into Music, Video, Software and Documents
+* Modern Jetpack Compose interface with Material 3 design and day/night themes
+* Optional app lock (device credential gate on reopen)
+* Encrypted RPC secret storage backed by the Android Keystore
+
+Rabbit Downloader is free software licensed under the GNU GPL v3.

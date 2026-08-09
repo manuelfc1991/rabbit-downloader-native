@@ -1,0 +1,2 @@
+* Target Android 16 (API 36)
+* Latest engine and stability improvements
