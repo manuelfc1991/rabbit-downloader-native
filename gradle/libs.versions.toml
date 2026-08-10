@@ -1,4 +1,10 @@
 [versions]
+# Android platform levels. compileSdk/targetSdk track the latest stable Android
+# release (36 = Android 16). Bump all three together with the AGP that supports them.
+compileSdk = "36"
+targetSdk = "36"
+minSdk = "24"
+
 agp = "8.13.2"
 kotlin = "1.9.24"
 coreKtx = "1.12.0"

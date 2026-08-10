@@ -36,6 +36,9 @@ jobs:
       - name: Assemble release flavors
         run: ./gradlew :app:assembleGithubRelease :app:assemblePlayRelease --no-daemon --stacktrace
 
+      - name: Verify 16 KB page-size alignment of release APKs
+        run: bash scripts/check-16kb-alignment.sh app/build/outputs/apk/github/release/app-github-release.apk app/build/outputs/apk/play/release/app-play-release.apk
+
       - name: Lint githubRelease
         run: ./gradlew :app:lintGithubRelease --no-daemon --stacktrace
 

@@ -25,7 +25,7 @@
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
         android:requestLegacyExternalStorage="true"
-        tools:targetApi="35">
+        tools:targetApi="36">
         
         <!-- Privacy Policy URL (Required for Accessibility Service) -->
         <meta-data

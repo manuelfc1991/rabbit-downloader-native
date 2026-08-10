@@ -8,14 +8,40 @@ plugins {
     // kapt or ksp will be needed for Room later
 }
 
+// ABIs to package, comma separated. Defaults to arm64-v8a.
+//   -Prabbit.abis=x86_64             emulator-only build (smallest)
+//   -Prabbit.abis=arm64-v8a,x86_64   both
+//
+// Shipping builds are arm64-v8a only because the bundled aria2 engine
+// (app/src/main/jniLibs/arm64-v8a/libaria2c.so) exists only for arm64. An
+// arm64-only APK cannot be installed on the standard x86_64 emulator
+// (INSTALL_FAILED_NO_MATCHING_ABIS), so pass x86_64 for emulator testing.
+// yt-dlp/ffmpeg/python ship all four ABIs, so everything except the aria2
+// engine works in such a build; Aria2ProcessManager degrades gracefully when
+// the binary is absent.
+val defaultAbis = listOf("arm64-v8a")
+val selectedAbis: List<String> = (providers.gradleProperty("rabbit.abis").orNull ?: "")
+    .split(",")
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+    .ifEmpty { defaultAbis }
+
+if (selectedAbis != defaultAbis) {
+    logger.lifecycle(
+        "rabbit.abis: packaging $selectedAbis instead of $defaultAbis. " +
+            "The aria2 engine is arm64-only, so torrent/aria2 downloads are unavailable on other ABIs. " +
+            "Do not use this for release builds."
+    )
+}
+
 android {
     namespace = "com.rabbit.downloader"
-    compileSdk = 36
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "com.rabbit.downloader"
-        minSdk = 24
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 20
         versionName = "1.2.0"
 
@@ -25,7 +51,7 @@ android {
         }
 
         ndk {
-            abiFilters.add("arm64-v8a")
+            abiFilters.addAll(selectedAbis)
         }
     }
 
@@ -70,6 +96,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
         jniLibs {
+            // Kept legacy (extracted) packaging on purpose: libaria2c.so is exec()'d as a child
+            // process from nativeLibraryDir, which only works when the loader extracts it.
+            // 16 KB page-size compliance therefore depends on the ELFs themselves being built
+            // with a 16384-byte max-page-size (verify with scripts/check-16kb-alignment.sh).
             useLegacyPackaging = true
             keepDebugSymbols += "**/*.so"
         }
