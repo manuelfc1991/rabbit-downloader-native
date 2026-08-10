@@ -101,7 +101,14 @@ class Aria2ProcessManager(private val context: Context) {
         val binFile = File(binToUse)
         
         if (!binFile.exists()) {
-            Log.e("Aria2", "Binary NOT FOUND at $binToUse")
+            // Expected on non-arm64 ABIs (e.g. an x86_64 emulator built with -Prabbit.abis=x86_64):
+            // the aria2 engine is only bundled for arm64-v8a. yt-dlp downloads still work.
+            Log.e(
+                "Aria2",
+                "Binary NOT FOUND at $binToUse " +
+                    "(abi=${android.os.Build.SUPPORTED_ABIS.firstOrNull()}). " +
+                    "aria2/torrent downloads are unavailable on this ABI."
+            )
             return false
         }
 
