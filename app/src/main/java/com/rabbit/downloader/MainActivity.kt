@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.activity.compose.setContent
@@ -66,6 +67,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        // Android 15+ (API 35) enforces edge-to-edge with no opt-out; opting in explicitly keeps
+        // layout identical on older releases instead of only changing on new devices.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         
         val appViewModel: AppViewModel by lazy {
